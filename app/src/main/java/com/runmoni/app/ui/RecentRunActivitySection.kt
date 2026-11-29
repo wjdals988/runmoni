@@ -51,12 +51,11 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
                     val days = activity.days
                     Text("${days.first().date.format(dateFormat)}–${days.last().date.format(dateFormat)}",
                         style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
-                    FlowRow(Modifier.fillMaxWidth().testTag("recent_run_totals"),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        RecentRunTotal("거리", "${distance(totals.distanceMeters)} km", "recent_run_total_distance")
-                        RecentRunTotal("러닝", "${totals.runCount}회", "recent_run_total_count")
-                        RecentRunTotal("활동 시간", duration(totals.activeDurationMillis), "recent_run_total_time")
-                    }
+                    RecentRunTotals(listOf(
+                        UiMetric("거리", "${distance(totals.distanceMeters)} km", tag = "recent_run_total_distance"),
+                        UiMetric("러닝", "${totals.runCount}회", tag = "recent_run_total_count"),
+                        UiMetric("활동 시간", duration(totals.activeDurationMillis), tag = "recent_run_total_time"),
+                    ))
                     RecentRunDays(days)
                 }
             }
@@ -65,10 +64,30 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
 }
 
 @Composable
-private fun RecentRunTotal(label: String, value: String, tag: String) {
-    Column(Modifier.testTag(tag).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
-        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = RunmoniColors.Ink)
+private fun RecentRunTotals(metrics: List<UiMetric>) {
+    val labelStyle = MaterialTheme.typography.labelMedium
+    val valueStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val gap = RunmoniLayout.ContentGap
+    @Composable fun Total(metric: UiMetric, modifier: Modifier) {
+        Column(modifier.testTag(metric.tag).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(metric.label, style = labelStyle, color = RunmoniColors.Muted)
+            Text(metric.value, style = valueStyle, color = RunmoniColors.Ink)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("recent_run_totals")) {
+        val columnWidth = with(density) { ((maxWidth - gap * (metrics.size - 1)) / metrics.size.toFloat()).roundToPx() }
+        val fits = metrics.all { metric ->
+            measurer.measure(AnnotatedString(metric.label), labelStyle, softWrap = false).size.width <= columnWidth &&
+                measurer.measure(AnnotatedString(metric.value), valueStyle, softWrap = false).size.width <= columnWidth
+        }
+        if (fits) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            metrics.forEach { Total(it, Modifier.weight(1f)) }
+        } else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            metrics.forEach { Total(it, Modifier.fillMaxWidth()) }
+        }
     }
 }
 

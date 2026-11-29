@@ -42,6 +42,12 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.16.0-dev", "2026-11-30", "홈과 코스 비교 · 개발 프리뷰", listOf(
+        "출발 준비 바로 아래에서 바람, 강수와 옷차림을 열 수 있어요.",
+        "다른 탭에서도 러닝 중과 일시정지 상태를 확인하고, 같은 코스의 페이스 변화를 그래프로 봐요.",
+        "오늘 참가한 파티는 시작 시각이 지나도 모임 장소와 채팅에 다시 들어갈 수 있어요.",
+        "옷장 미리보기의 깜빡임을 줄이고 넓은 위젯의 앱에서 재개 아이콘을 선명하게 표시해요.",
+    )),
     AppVersionEntry("0.15.0-dev", "2026-11-29", "러닝 분석과 출발 준비 · 개발 프리뷰", listOf(
         "러닝 시간과 전체 경과를 나란히 보고, 기록이 충분하면 전·후반 페이스를 비교해요.",
         "GPS 경로가 뚜렷하게 겹치는 지난 러닝과 평균 페이스를 날짜순으로 살펴봐요.",

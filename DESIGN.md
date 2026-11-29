@@ -1,3 +1,9 @@
+# 0.16 홈의 출발 판단과 코스 추세
+
+홈은 날짜와 미니미 옆의 날씨 판단, 전체 폭 출발 버튼, 바로 아래 날씨 상세, 최근 기록 순으로 읽는다. 공통 바깥 여백 20·24·32dp와 시스템 한글 산세리프를 쓴다. 종이색 `#FDFEFA`, 어두운 바탕 `#141B19`, 행동색 `#23533D`, 트랙 `#172824`에 실제 페이스를 그리는 경로 블루 `#285E76`와 야외 수치의 라임 `#D4F781`을 맞춘다. 하단 러닝 탭의 모양과 읽기 안내는 기록·일시정지 상태에 따라 바뀐다. [표면과 강조 참고](https://design.google/library/expressive-material-design-google-research) · [배치 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)
+
+같은 코스는 기록 순서대로 실제 페이스를 직선으로 잇고 이번 기록의 점을 크게 그린다. 빠른 페이스를 위에 배치하며 변화 폭이 작아도 축의 30초 이상 범위를 확보한다. 날짜·페이스의 표와 직전 기록 대비를 그래프 곁에서 읽을 수 있다. 그래프가 접힐 만큼 폭이 부족해도 표의 날짜와 수치를 남긴다. [기록 그래프 참고](https://support.garmin.com/en-MY/?faq=V0T9hu0HIa8uj2gi0ea9aA)
+
 # 0.15 출발 동선과 페이스 분석
 
 러닝 준비는 공통 왼쪽 기준선에 제목, 미니미 트랙, 목표·인터벌, 저장한 훈련을 놓는다. 트랙을 따라 휘어지는 선이 기록 중 화면과 연결된다. `#172824` 트랙과 `#C1D5CB` 보조 글자, `#A6DDCE` 기기 저장 표시를 사용한다. 사용자가 고른 훈련에만 약 150ms 동안 선택 색을 적용하며 동작 줄이기에서는 즉시 반영한다. 권한 또는 GPS 안내는 `#F3CC7C` 계열 주의 역할로 하단 고정 시작 조작과 함께 읽는다. [레이아웃 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)

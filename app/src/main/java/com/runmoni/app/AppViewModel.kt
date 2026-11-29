@@ -1185,14 +1185,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         refreshAfterCreation()
     })
     override fun joinParty(id: String) = ignoreJob(work {
-        val party = state.value.parties.firstOrNull { it.id == id } ?: error("파티 정보를 새로고침해 주세요.")
-        val crew = state.value.crews.firstOrNull { it.id == party.crewId } ?: error("먼저 크루에서 파티를 선택해 주세요.")
+        val initial = state.value
+        val party = initial.parties.firstOrNull { it.id == id } ?: error("파티 정보를 새로고침해 주세요.")
+        val crew = initial.crews.firstOrNull { it.id == party.crewId } ?: error("먼저 크루에서 파티를 선택해 주세요.")
         val generation = communityGeneration
+        val firebase = firebaseMode
+        val token = api.token
+        val url = api.baseUrl
+        val client = if (firebase) null else PilotClient(url, token)
+        fun sameConnection(current: AppState): Boolean = generation == communityGeneration && firebase == firebaseMode &&
+            current.communityBackend == initial.communityBackend && current.communityUid == initial.communityUid && current.signedIn &&
+            (if (firebase) firebaseRooms.uid == initial.communityUid else api.token == token && api.baseUrl == url)
+        fun checkAvailable() {
+            val current = state.value
+            check(sameConnection(current)) { "연결이 바뀌었어요. 다시 시도해 주세요." }
+            val latest = current.parties.firstOrNull { it.id == id && it.crewId == crew.id }
+                ?: error("파티 정보를 새로고침해 주세요.")
+            check(latest.startsAtMillis > System.currentTimeMillis()) { "참가 신청 시간이 지났어요." }
+        }
+        checkAvailable()
         try {
-            if (!crew.joined) { if (firebaseMode) firebaseRooms.join(crew.id) else api.request("POST", "/v1/crews/${crew.id}/join") }
-            check(generation == communityGeneration) { "연결이 바뀌었어요. 다시 시도해 주세요." }
-            if (firebaseMode) firebaseRooms.join(id) else api.request("POST", "/v1/parties/$id/join")
-        } finally { if (generation == communityGeneration) runCatching { refreshNow() } }
+            if (!crew.joined) {
+                if (client == null) firebaseRooms.join(crew.id) else client.request("POST", "/v1/crews/${crew.id}/join")
+                checkAvailable()
+            }
+            if (client == null) firebaseRooms.join(id) else client.request("POST", "/v1/parties/$id/join")
+        } finally { if (sameConnection(state.value)) runCatching { refreshNow() } }
     })
     override fun leaveParty(id: String) = ignoreJob(work { if (firebaseMode) firebaseRooms.leave(id) else api.request("DELETE", "/v1/parties/$id/join"); refreshNow() })
     override fun cancelParty(id: String) = ignoreJob(work { if (firebaseMode) firebaseRooms.cancelParty(id) else api.request("POST", "/v1/parties/$id/cancel"); refreshNow() })

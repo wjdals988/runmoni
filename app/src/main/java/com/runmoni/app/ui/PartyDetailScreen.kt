@@ -15,7 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.*
@@ -24,12 +26,15 @@ import com.runmoni.app.domain.*
 internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, onSignIn: () -> Unit = {}, onDismiss: () -> Unit) {
     val party = state.parties.firstOrNull { it.id == original.id } ?: original
     val crew = state.crews.firstOrNull { it.id == party.crewId }
-    var confirmation by remember(party.id, state.communityUid) { mutableStateOf(false) }
-    var deleteRequest by remember(party.id, state.communityUid) { mutableStateOf<Any?>(null) }
+    val clock = LocalPartyWallClock.current
+    val now = rememberPartyScheduleTime(listOf(party.startsAtMillis))
+    val latestState by rememberUpdatedState(state)
+    val interactionContext = remember(party.id, party.crewId, state.communityBackend, state.communityUid, state.signedIn) { Any() }
+    val latestContext by rememberUpdatedState(interactionContext)
+    var confirmation by remember(interactionContext) { mutableStateOf(false) }
+    var deleteRequest by remember(interactionContext) { mutableStateOf<Any?>(null) }
     var pageAlive by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { pageAlive = false; deleteRequest = null } }
-    val deleteContext = remember(party.id, state.communityUid) { Any() }
-    val latestDeleteContext by rememberUpdatedState(deleteContext)
     val canDelete = crew?.isOwner == true || party.isOrganizer
     val latestCanDelete by rememberUpdatedState(canDelete && !state.busy)
     val partyScroll = rememberScrollState()
@@ -83,21 +88,30 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("참가 인원 ${party.participantCount} / ${party.capacity}명",
                                 style = MaterialTheme.typography.bodyLarge)
-                            if (party.isOrganizer || party.joined) Text(if (party.isOrganizer) "파티 주최자" else "참가 중인 파티",
+                            if (party.isOrganizer || party.joined) Text(if (party.isOrganizer) "파티 주최자" else "참가 신청됨",
                                 style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Primary)
                         }
                     }
-                    if (party.cancelled) Text("종료된 파티예요", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                    if (party.cancelled) Text("취소된 파티예요", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                     else if (crew == null) SmallNote("이전 버전에서 만든 파티예요. 새로운 파티는 크루 안에서 만들 수 있어요.")
                     else if (!party.isOrganizer && !party.joined) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(shape = RunmoniShapes.Action, onClick = { if (!state.signedIn) onSignIn() else actions.joinParty(party.id) },
-                                enabled = !state.busy && party.participantCount < party.capacity && party.startsAtMillis >= System.currentTimeMillis(),
+                            Button(shape = RunmoniShapes.Action, onClick = {
+                                val current = latestState
+                                val latestParty = current.parties.firstOrNull { it.id == party.id && it.crewId == party.crewId }
+                                if (pageAlive && latestContext === interactionContext && !current.busy &&
+                                    latestParty != null && current.crews.any { it.id == latestParty.crewId } &&
+                                    latestParty.hasOpenRegistration(clock())) {
+                                    if (current.signedIn) actions.joinParty(latestParty.id) else onSignIn()
+                                }
+                            }, enabled = !state.busy && party.hasOpenRegistration(now),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("join_party_${party.id}")) {
                                 Text(if (!crew.joined) "크루 가입하고 참가" else "파티 참가하기")
                             }
-                            if (party.participantCount >= party.capacity) SmallNote("정원이 가득 찼어요.")
-                            else if (party.startsAtMillis < System.currentTimeMillis()) SmallNote("이미 시작한 파티예요.")
+                            if (party.startsAtMillis <= now) Text("참가 신청 시간이 지났어요.",
+                                style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted,
+                                modifier = Modifier.testTag("party_registration_closed").semantics { liveRegion = LiveRegionMode.Polite })
+                            else if (party.participantCount >= party.capacity) SmallNote("정원이 가득 찼어요.")
                         }
                     }
                     if (party.joined && !party.cancelled && crew?.joined == true) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -120,7 +134,7 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
                     }
                     if (canDelete) ScreenSection("파티 관리") {
                         TextButton(shape = RunmoniShapes.Action, onClick = {
-                            if (pageAlive && latestDeleteContext === deleteContext && latestCanDelete && latestPartyPresent) {
+                            if (pageAlive && latestContext === interactionContext && latestCanDelete && latestPartyPresent) {
                                 deleteRequest = Any(); confirmation = true
                             }
                         }, enabled = !state.busy,
@@ -141,7 +155,7 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
         text = { DialogMessage("크루의 파티 목록에서 사라지고 더 이상 참가하거나 채팅할 수 없어요. 대화 기록과 내 러닝 기록은 보관돼요.") },
         confirmButton = { TextButton(shape = RunmoniShapes.Action, onClick = {
             if (pageAlive && expectedRequest != null && deleteRequest === expectedRequest && confirmation &&
-                latestDeleteContext === deleteContext && latestCanDelete && latestPartyPresent) {
+                latestContext === interactionContext && latestCanDelete && latestPartyPresent) {
                 confirmation = false; deleteRequest = null; actions.deleteParty(party.id)
             }
         }, enabled = !state.busy && canDelete && latestPartyPresent, modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_delete_party")) { Text("삭제", color = MaterialTheme.colorScheme.error) } },

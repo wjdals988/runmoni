@@ -447,11 +447,38 @@ class RunWidgetFactoryTest {
             fun render(state: RunWidgetSnapshot, live: Boolean, width: Int, controls: RunWidgetActions): View {
                 return RunWidgetViews.forSize(display, state, live, width, 160, controls).apply(display, FrameLayout(display))
             }
-            val wide = render(paused, true, 320, actions)
-            val resume = wide.findViewById<View>(R.id.run_widget_control)
-            assertEquals("앱에서 재개", resume.contentDescription.toString())
-            assertTrue(resume.isClickable)
-            assertTrue(wide.findViewById<View>(R.id.run_widget_finish).isClickable)
+            for (mode in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+                val modeContext = context.createConfigurationContext(Configuration(display.resources.configuration).apply {
+                    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+                })
+                val views = RunWidgetViews.forSize(modeContext, paused, true, 320, 160, actions)
+                assertEquals(R.layout.run_widget_wide, views.layoutId)
+                val wide = views.apply(modeContext, FrameLayout(modeContext))
+                val density = modeContext.resources.displayMetrics.density
+                val width = (320 * density).toInt()
+                val height = (160 * density).toInt()
+                wide.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                wide.layout(0, 0, width, height)
+                val resume = wide.findViewById<ImageButton>(R.id.run_widget_control)
+                assertEquals("앱에서 재개", resume.contentDescription.toString())
+                assertTrue(resume.isClickable)
+                assertTrue(wide.findViewById<View>(R.id.run_widget_finish).isClickable)
+
+                // Paint the actual RemoteViews action so a correctly chosen palette
+                // cannot conceal a glyph bound to the same role as its background.
+                val rendered = Bitmap.createBitmap(resume.width, resume.height, Bitmap.Config.ARGB_8888)
+                try {
+                    resume.draw(Canvas(rendered))
+                    val pixels = IntArray(rendered.width * rendered.height)
+                    rendered.getPixels(pixels, 0, rendered.width, 0, 0, rendered.width, rendered.height)
+                    val foreground = modeContext.getColor(R.color.run_widget_on_primary)
+                    val background = modeContext.getColor(R.color.run_widget_primary)
+                    assertTrue("Resume glyph and button fill are both visible for mode $mode",
+                        foreground in pixels && background in pixels)
+                    assertTrue(ColorUtils.calculateContrast(foreground, background) >= 4.5)
+                } finally { rendered.recycle() }
+            }
 
             val confirm = render(paused, true, 320, confirming)
             assertEquals("마치고 저장", confirm.findViewById<Button>(R.id.run_widget_finish).text.toString())
