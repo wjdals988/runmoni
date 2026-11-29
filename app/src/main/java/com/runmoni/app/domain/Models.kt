@@ -169,6 +169,7 @@ data class AppState(
     val lapPaceGuidance: Boolean = false,
     val lapVibration: Boolean = false,
     val plannedRunInterval: RunIntervalPlan? = null,
+    val savedRunTrainings: List<RunTrainingPreset> = emptyList(),
 )
 data class NewCrew(val name: String, val description: String, val region: String, val paceLabel: String)
 data class NewParty(val crewId: String?, val title: String, val kind: PartyKind, val startsAtMillis: Long, val meetingLabel: String, val distanceKm: Double, val paceLabel: String, val capacity: Int, val latitude: Double? = null, val longitude: Double? = null)

@@ -196,13 +196,13 @@ object RunWidgetPublisher {
                 val startToken = if (idle && !starting && ready) cache.startToken() else null
                 val liveActions = session.actions(snapshot, elapsed, finishRetryable)
                 val needsApp = (appRequiredFor != null && appRequiredFor == snapshot?.runId.orEmpty()) ||
-                    ((idle || snapshot == null) && !starting && startToken == null) ||
-                    (snapshot?.phase == RunPhase.PAUSED && !ready && !liveActions.saving && liveActions.retry == null)
+                    ((idle || snapshot == null) && !starting && startToken == null)
                 val actions = if (needsApp) RunWidgetActions(needsApp = true, savedRunId = if (idle) cache.savedRunId() else null)
                 else liveActions.copy(
                     start = startToken,
                     starting = starting,
                     savedRunId = if (idle) cache.savedRunId() else null,
+                    resumeNeedsApp = snapshot?.phase == RunPhase.PAUSED && !ready,
                 )
                 RenderState(renderGeneration, snapshot, session.isLive(snapshot, elapsed), actions)
             }

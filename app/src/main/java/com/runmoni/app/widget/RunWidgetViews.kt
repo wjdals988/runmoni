@@ -154,6 +154,7 @@ internal object RunWidgetViews {
             val label = context.getString(when {
                 actions.savedRunId != null -> R.string.run_widget_result
                 actions.needsApp && idle -> R.string.run_widget_prepare
+                actions.resumeNeedsApp && content.control == RunWidgetControl.RESUME -> R.string.run_widget_resume_in_app
                 else -> R.string.run_widget_open
             })
             val status = actions.status(context) ?: description(content, footer(snapshot, compact = true), idle)
@@ -206,6 +207,7 @@ internal object RunWidgetViews {
         val actionStatus = actions.status(context)
         val idleReady = idle && snapshot?.blocked != true && snapshot?.finishing != true && actionStatus == null
         val durationOnly = layout == R.layout.run_widget_compact
+        val resumeInApp = actions.resumeNeedsApp && content.control == RunWidgetControl.RESUME
         val views = RemoteViews(context.packageName, layout)
         val open = open(context, snapshot)
         views.setViewVisibility(R.id.run_widget_identity, if (idle || minimal) View.VISIBLE else View.GONE)
@@ -231,6 +233,7 @@ internal object RunWidgetViews {
             actions.start != null -> R.string.run_widget_start to
                 RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", actions.start))
             actions.needsApp && idle -> R.string.run_widget_prepare to open
+            resumeInApp -> R.string.run_widget_resume_in_app to open
             else -> R.string.run_widget_open to open
         }
         views.setOnClickPendingIntent(R.id.run_widget_open, primaryAction)
@@ -248,20 +251,29 @@ internal object RunWidgetViews {
                     if (content.control == RunWidgetControl.PAUSE) View.VISIBLE else View.GONE)
             }
             val controls = content.control != null && content.canFinish && !actions.starting && !actions.saving &&
-                !actions.needsApp && actions.retry == null
+                !actions.needsApp && actions.retry == null && (!resumeInApp || (directFinish && !durationOnly))
             views.setViewVisibility(R.id.run_widget_actions, if (controls) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.run_widget_open, if (controls) View.GONE else View.VISIBLE)
             if (controls) {
                 val pause = content.control == RunWidgetControl.PAUSE
-                val controlLabel = context.getString(if (pause) R.string.run_widget_pause else R.string.run_widget_resume)
+                val controlLabel = context.getString(when {
+                    resumeInApp -> R.string.run_widget_resume_in_app
+                    pause -> R.string.run_widget_pause
+                    else -> R.string.run_widget_resume
+                })
                 if (iconControls) views.setImageViewResource(R.id.run_widget_control,
-                    if (pause) R.drawable.run_widget_pause_icon else R.drawable.run_widget_resume_icon)
+                    when {
+                        resumeInApp -> R.drawable.run_widget_open_icon
+                        pause -> R.drawable.run_widget_pause_icon
+                        else -> R.drawable.run_widget_resume_icon
+                    })
                 else views.setTextViewText(R.id.run_widget_control, controlLabel)
-                views.setContentDescription(R.id.run_widget_control, "러닝 $controlLabel")
+                views.setContentDescription(R.id.run_widget_control, if (resumeInApp) controlLabel else "러닝 $controlLabel")
                 val runId = requireNotNull(snapshot).runId
                 val operation = if (pause) RunWidgetOperation.PAUSE else RunWidgetOperation.RESUME
-                val control = actions.live?.let { RunWidgetIntents.pending(context, RunWidgetTap(operation, runId, it)) }
-                    ?: control(context, runId, requireNotNull(content.control))
+                val control = if (resumeInApp) open else
+                    actions.live?.let { RunWidgetIntents.pending(context, RunWidgetTap(operation, runId, it)) }
+                        ?: control(context, runId, requireNotNull(content.control))
                 views.setOnClickPendingIntent(R.id.run_widget_control, control)
                 if (!durationOnly) {
                     val finish = if (directFinish && actions.live != null) RunWidgetIntents.pending(context,

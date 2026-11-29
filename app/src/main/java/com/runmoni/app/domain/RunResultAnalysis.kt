@@ -7,6 +7,16 @@ import kotlin.math.pow
 
 internal data class RunResultSplit(val kilometer: Int, val paceSeconds: Long)
 
+internal data class RunHalfPace(
+    val kilometersPerHalf: Int,
+    val completedKilometers: Int,
+    val frontPaceSeconds: Long,
+    val backPaceSeconds: Long,
+    val excludedTailMeters: Double,
+) {
+    val excludesMiddleKilometer: Boolean get() = completedKilometers % 2 != 0
+}
+
 internal data class RunPaceScale(val ticksSeconds: List<Long>) {
     val fastestSeconds: Long get() = ticksSeconds.first()
     val slowestSeconds: Long get() = ticksSeconds.last()
@@ -19,6 +29,7 @@ internal data class RunResultAnalysis(
     val paceScale: RunPaceScale?,
     val elapsedMillis: Long?,
     val completedKilometers: Int,
+    val halfPace: RunHalfPace?,
 ) {
     val hasMissingSplits: Boolean get() = completedKilometers > splits.size
 
@@ -49,9 +60,24 @@ internal data class RunResultAnalysis(
                 else emptyList()
             val average = if (distance >= 10 && activeMillis > 0) (activeMillis / distance).toLong().takeIf { it > 0 }
                 else null
-            val elapsed = record.elapsedDurationMillis.takeIf { activeMillis > 0 && it / 1_000 > activeMillis / 1_000 }
+            val finished = record.startedAtMillis > 0 && record.finishedAtMillis > record.startedAtMillis
+            val elapsed = record.elapsedDurationMillis.takeIf {
+                finished && activeMillis > 0 && it in activeMillis..(record.finishedAtMillis - record.startedAtMillis)
+            }
+            val halfPace = if (!record.interrupted && finished &&
+                wholeKilometers >= 2 &&
+                splits.size == wholeKilometers && candidates.size == record.splits.size) {
+                val half = wholeKilometers / 2
+                // Average exact stored durations before rounding to the displayed pace.
+                // The time budget above bounds each sum. An unmatched middle
+                // kilometer and the partial tail are outside the comparison.
+                val front = candidates.take(half).sumOf(KmSplit::durationMillis)
+                val back = candidates.takeLast(half).sumOf(KmSplit::durationMillis)
+                RunHalfPace(half, wholeKilometers, front / half / 1_000, back / half / 1_000,
+                    distance - wholeKilometers * 1_000.0)
+            } else null
             val scale = if (splits.size >= 2) scaleFor(splits.map { it.paceSeconds } + listOfNotNull(average)) else null
-            return RunResultAnalysis(splits, fastest, average, scale, elapsed, wholeKilometers)
+            return RunResultAnalysis(splits, fastest, average, scale, elapsed, wholeKilometers, halfPace)
         }
 
         private fun scaleFor(paces: List<Long>): RunPaceScale {

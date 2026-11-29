@@ -8,6 +8,7 @@
     <string name="run_widget_preview_speed">현재 속도 —</string>
     <string name="run_widget_pause">일시정지</string>
     <string name="run_widget_resume">재개</string>
+    <string name="run_widget_resume_in_app">앱에서 재개</string>
     <string name="run_widget_finish">종료</string>
     <string name="run_widget_finish_description">러닝 종료 확인창 열기</string>
     <string name="run_widget_open">러닝 열기</string>

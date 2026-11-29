@@ -426,6 +426,50 @@ class RunWidgetFactoryTest {
         assertEquals(run.id, RunWidgetCache(preferences).savedRunId())
     }
 
+    @Test fun pausedWidgetWithLocationOffCanFinishButResumesThroughTheApp() {
+        val paused = snapshot(run.copy(phase = RunPhase.PAUSED, pauseReason = PauseReason.MANUAL))
+        val elapsed = 1000L
+        val session = RunWidgetSession().apply { observe(paused, live = true, elapsedMillis = elapsed) }
+        val actions = session.actions(paused, elapsed, retryable = false).copy(resumeNeedsApp = true)
+        val ask = RunWidgetTap(RunWidgetOperation.ASK_FINISH, run.id, requireNotNull(actions.live))
+        assertFalse(session.accept(ask.copy(runId = "another-run"), paused, elapsed, retryable = false))
+        assertTrue(session.accept(ask, paused, elapsed, retryable = false))
+        val confirming = session.actions(paused, elapsed, retryable = false).copy(resumeNeedsApp = true)
+        val save = RunWidgetTap(RunWidgetOperation.FINISH, run.id, requireNotNull(confirming.confirmation))
+        created += RunWidgetIntents.pending(context, ask)
+        created += RunWidgetIntents.pending(context, save)
+        created += RunWidgetIntents.pending(context, save.copy(operation = RunWidgetOperation.CANCEL_FINISH))
+        created += RunWidgetIntents.result(context, run.id)
+        rememberIntents(paused)
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val display = context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale = 1f })
+            fun render(state: RunWidgetSnapshot, live: Boolean, width: Int, controls: RunWidgetActions): View {
+                return RunWidgetViews.forSize(display, state, live, width, 160, controls).apply(display, FrameLayout(display))
+            }
+            val wide = render(paused, true, 320, actions)
+            val resume = wide.findViewById<View>(R.id.run_widget_control)
+            assertEquals("앱에서 재개", resume.contentDescription.toString())
+            assertTrue(resume.isClickable)
+            assertTrue(wide.findViewById<View>(R.id.run_widget_finish).isClickable)
+
+            val confirm = render(paused, true, 320, confirming)
+            assertEquals("마치고 저장", confirm.findViewById<Button>(R.id.run_widget_finish).text.toString())
+            assertTrue(confirm.findViewById<View>(R.id.run_widget_finish).isClickable)
+
+            val compact = render(paused, true, 160, confirming)
+            assertTrue(compact.findViewById<View>(R.id.run_widget_open).contentDescription.toString().startsWith("앱에서 재개"))
+            assertNull(compact.findViewById<View>(R.id.run_widget_finish))
+
+            val stale = render(paused, false, 320, RunWidgetActions(resumeNeedsApp = true))
+            assertTrue(stale.findViewById<View>(R.id.run_widget_open).contentDescription.toString().startsWith("러닝 열기"))
+            assertFalse(stale.findViewById<View>(R.id.run_widget_actions)?.visibility == View.VISIBLE)
+
+            val saved = render(snapshot(ActiveRun()), false, 320, RunWidgetActions(needsApp = true, savedRunId = run.id))
+            assertEquals("결과 보기", saved.findViewById<Button>(R.id.run_widget_open).text.toString())
+        }
+    }
+
     /** Native RemoteViews draw with synthetic metrics. Not a launcher/MainActivity screenshot. */
     private fun captureFixture(name: String, state: RunWidgetSnapshot, live: Boolean, widthDp: Int, heightDp: Int,
                                actions: RunWidgetActions = RunWidgetActions()) {

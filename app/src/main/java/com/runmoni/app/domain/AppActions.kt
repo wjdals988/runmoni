@@ -31,6 +31,9 @@ interface AppActions {
     fun setLapVibration(enabled: Boolean) {}
     fun setRunGoal(goal: RunGoal?) {}
     fun setRunInterval(interval: RunIntervalPlan?) {}
+    fun saveRunTraining(preset: RunTrainingPreset) {}
+    fun loadRunTraining(preset: RunTrainingPreset) {}
+    fun removeRunTraining(preset: RunTrainingPreset) {}
     suspend fun prepareTrainingAgain(record: RunRecord, isCurrent: () -> Boolean): Boolean = false
     fun setPublicLocation(enabled: Boolean)
     fun saveUnifiedProfile(name: String, expectedUid: String) { updateProfile(name) }

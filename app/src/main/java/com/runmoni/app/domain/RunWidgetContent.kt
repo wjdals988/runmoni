@@ -16,6 +16,7 @@ internal data class RunWidgetActions(
     val starting: Boolean = false,
     val saving: Boolean = false,
     val needsApp: Boolean = false,
+    val resumeNeedsApp: Boolean = false,
 )
 
 /** Only the last widget metrics. No locations, route, profile, or credentials. */

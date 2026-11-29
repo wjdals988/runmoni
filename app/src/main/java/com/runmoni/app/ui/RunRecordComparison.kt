@@ -11,10 +11,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.runmoni.app.domain.CoursePaceEntry
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunResultAnalysis
+import com.runmoni.app.domain.SameCourseComparison
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,6 +39,11 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
             it.startedAtMillis < current.startedAtMillis }.sortedByDescending { it.startedAtMillis }
     }
     if (candidates.isEmpty()) return
+
+    var sameCourse by remember(current, candidates) { mutableStateOf(emptyList<CoursePaceEntry>()) }
+    LaunchedEffect(current, candidates) {
+        sameCourse = withContext(Dispatchers.Default) { SameCourseComparison.find(current, candidates) }
+    }
 
     var selecting by rememberSaveable(current.id) { mutableStateOf(false) }
     var comparisonId by rememberSaveable(current.id) { mutableStateOf<String?>(null) }
@@ -65,6 +76,7 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
             if (previous != null) TextButton(onClick = { comparisonId = null },
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("비교 닫기") }
         }
+        if (sameCourse.isNotEmpty()) SameCoursePaceTrend(sameCourse)
     }
 
     if (selecting) AlertDialog(onDismissRequest = { selecting = false }, title = { Text("지난 기록 고르기") },
@@ -93,6 +105,33 @@ private fun ComparisonHeading(title: String, record: RunRecord, modifier: Modifi
         Text(title, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
         Text(comparisonDay.format(time), style = dateStyle, color = RunmoniColors.Muted, textAlign = TextAlign.End)
         Text(comparisonTime.format(time), style = dateStyle, color = RunmoniColors.Muted, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun SameCoursePaceTrend(entries: List<CoursePaceEntry>) {
+    val current = entries.last()
+    val previous = entries[entries.lastIndex - 1]
+    Column(Modifier.fillMaxWidth().testTag("record_same_course"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("같은 코스 · 최근 ${entries.size}회", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() })
+        Text("날짜순 평균 페이스", style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Muted)
+        entries.forEach { entry ->
+            val isCurrent = entry == current
+            val date = comparisonDate.format(Instant.ofEpochMilli(entry.startedAtMillis).atZone(ZoneId.systemDefault()))
+            HorizontalDivider(color = RunmoniColors.Line)
+            Row(Modifier.fillMaxWidth().testTag("record_same_course_run_${entry.recordId}")
+                .semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isCurrent) "이번 러닝 · $date" else date, Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, color = if (isCurrent) RunmoniColors.Navy else RunmoniColors.Muted)
+                Text("${formatResultPace(entry.paceSeconds)} /km",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (isCurrent) RunmoniColors.Primary else RunmoniColors.Navy, textAlign = TextAlign.End)
+            }
+        }
+        Text("직전 같은 코스 대비 · ${paceDifference(current.paceSeconds, previous.paceSeconds)}",
+            style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
     }
 }
 

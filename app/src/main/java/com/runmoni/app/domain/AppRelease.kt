@@ -42,6 +42,12 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.15.0-dev", "2026-11-29", "러닝 분석과 출발 준비 · 개발 프리뷰", listOf(
+        "러닝 시간과 전체 경과를 나란히 보고, 기록이 충분하면 전·후반 페이스를 비교해요.",
+        "GPS 경로가 뚜렷하게 겹치는 지난 러닝과 평균 페이스를 날짜순으로 살펴봐요.",
+        "시작 버튼 옆에서 GPS와 위치 권한을 확인하고, 자주 쓰는 목표와 인터벌을 저장해요.",
+        "일시정지 후 GPS가 꺼져도 넓은 위젯에서 끝낸 러닝을 저장할 수 있어요.",
+    )),
     AppVersionEntry("0.14.0-dev", "2026-11-29", "전 화면 사용성 점검 · 개발 프리뷰", listOf(
         "야외 집중에서 남은 인터벌 시간을 크게 읽고 바로 일시정지해요.",
         "홈에서 출발 전 날씨를 확인하고, 구간 지도에서 선택한 기록으로 돌아가요.",

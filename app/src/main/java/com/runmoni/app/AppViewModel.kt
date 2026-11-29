@@ -97,11 +97,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     private var pendingOperations = 0
     private val communityRefresh = Mutex()
     private val wardrobeChanges = Mutex()
+    private val trainingPresetChanges = Mutex()
     private var focusedCrewForParties: String? = null
     private var connectionCheckGeneration = 0L
     private val mutableState = MutableStateFlow(AppState(entry = entry.state.value, profile = readLocalProfile(), runPersistence = app.runs.persistence.value, apiUrl = api.baseUrl, signedIn = !firebaseMode && api.token.isNotBlank(), publicLocation = !firebaseMode && preferences.getBoolean("publicLocation", false), autoPause = preferences.getBoolean("autoPause", false), voiceGuidance = preferences.getBoolean("voiceGuidance", true), communityGuest = firebaseMode || preferences.getBoolean("communityGuest", false), communityBackend = if (firebaseMode) CommunityBackend.FIREBASE else CommunityBackend.HTTP,
         lapPaceGuidance = preferences.getBoolean("lapPaceGuidance", false),
-        lapVibration = preferences.getBoolean("lapVibration", false)))
+        lapVibration = preferences.getBoolean("lapVibration", false),
+        savedRunTrainings = RunTrainingPreset.decode(preferences.all[RunTrainingPreset.StorageKey] as? String)))
     val state: StateFlow<AppState> = mutableState.asStateFlow()
     val requests = MutableSharedFlow<UiRequest>(extraBufferCapacity = 8)
 
@@ -338,6 +340,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun setRunInterval(interval: RunIntervalPlan?) {
         mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunInterval = interval) else it }
     }
+    override fun saveRunTraining(preset: RunTrainingPreset) = changeRunTrainings { current ->
+        val saved = current.savedRunTrainings
+        if (preset == RunTrainingPreset.fromDraft(current) && preset !in saved && saved.size < RunTrainingPreset.Limit)
+            listOf(preset) + saved
+        else null
+    }
+    override fun removeRunTraining(preset: RunTrainingPreset) = changeRunTrainings { current ->
+        current.savedRunTrainings.takeIf { preset in it }?.minus(preset)
+    }
+    override fun loadRunTraining(preset: RunTrainingPreset) {
+        if (app.runs.active.value.phase != RunPhase.IDLE) return
+        mutableState.update { current ->
+            if (current.activeRun.phase == RunPhase.IDLE && !current.runPersistence.finishing && preset in current.savedRunTrainings)
+                current.copy(plannedRunGoal = preset.goal, plannedRunInterval = preset.interval)
+            else current
+        }
+    }
+
+    private fun changeRunTrainings(change: (AppState) -> List<RunTrainingPreset>?) {
+        viewModelScope.launch {
+            trainingPresetChanges.withLock {
+                val current = state.value
+                if (current.activeRun.phase != RunPhase.IDLE || current.runPersistence.finishing ||
+                    app.runs.active.value.phase != RunPhase.IDLE) return@withLock
+                val updated = change(current) ?: return@withLock
+                val saved = withContext(Dispatchers.IO) {
+                    val key = RunTrainingPreset.StorageKey
+                    val committed = preferences.edit().putString(key, RunTrainingPreset.encode(updated)).commit()
+                    // A failed disk commit still changes the in-memory preference.
+                    if (!committed) preferences.edit { putString(key, RunTrainingPreset.encode(current.savedRunTrainings)) }
+                    committed
+                }
+                if (saved) mutableState.update { it.copy(savedRunTrainings = updated) }
+                else permissionDenied("훈련 목록을 저장하지 못했어요. 다시 시도해 주세요.")
+            }
+        }
+    }
+
     override suspend fun prepareTrainingAgain(record: RunRecord, isCurrent: () -> Boolean): Boolean {
         if (!isCurrent() || !RunTrainingPreparation.available(state.value, record)) return false
         val saved = try {
