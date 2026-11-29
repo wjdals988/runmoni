@@ -557,14 +557,16 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         AdaptiveActions(
                             first = { modifier ->
                                 OutlinedButton(onClick = { goalPickerOpen = true }, shape = RunmoniShapes.Action,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = modifier.heightIn(min = 48.dp).testTag("choose_run_goal")) {
                                     Icon(Icons.Outlined.Flag, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(state.plannedRunGoal?.let { "목표 ${it.label} 변경" } ?: "오늘 목표 설정")
+                                    Text(state.plannedRunGoal?.let { "목표 ${it.label}" } ?: "목표 설정")
                                 }
                             },
                             second = { modifier ->
                                 OutlinedButton(onClick = { intervalPickerOpen = true }, shape = RunmoniShapes.Action,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     modifier = modifier.heightIn(min = 48.dp).testTag("choose_run_interval")) {
                                     Icon(Icons.Outlined.Timer, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
