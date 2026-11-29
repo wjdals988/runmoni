@@ -4,6 +4,7 @@ package com.runmoni.app.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
@@ -13,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -28,6 +32,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, onRecord: (RunRecord) -> Unit, onParty: (Party) -> Unit = { onCrew() }, onRetrySave: () -> Unit = {}, onWeather: () -> Unit = {}, onWeatherEntry: () -> Unit = {}) {
     val homeClock = rememberHomeClock()
@@ -39,6 +44,11 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
         recentRunActivity(state.records, today, zone, state.runPersistence.initialized, state.runPersistence.historyUnavailable)
     }
     val todayActivity = recentActivity.days.lastOrNull()?.takeIf { it.runCount > 0 && recentActivity.availability == RecentRunAvailability.READY }
+    val weatherDetails = remember { BringIntoViewRequester() }
+    val weatherHeading = remember { FocusRequester() }
+    val weatherNavigation = rememberCoroutineScope()
+    val hasForecast = state.weather.snapshot != null
+    val forecastStillPresent by rememberUpdatedState(hasForecast)
     ScreenContent(spacing = RunmoniLayout.SectionGap, topPadding = RunmoniLayout.ContentGap) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val besideAvatar = maxWidth >= 240.dp && !largeText
@@ -49,7 +59,9 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (besideAvatar) {
                         HomeHeading(homeClock, compact = false)
-                        Row(Modifier.fillMaxWidth().testTag("home_avatar_conditions_row"),
+                        Row(Modifier.fillMaxWidth().testTag("home_avatar_conditions_row")
+                            .then(if (hasForecast) Modifier.background(RunmoniColors.Paper, RunmoniShapes.Surface)
+                                .padding(end = 12.dp) else Modifier),
                             verticalAlignment = if (state.weather.snapshot == null) Alignment.CenterVertically else Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             HomeRunnerStage(state.profile.avatar, avatarWidth)
@@ -78,19 +90,42 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                         },
                             modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     }
+                    if (hasForecast) TextButton(onClick = {
+                        weatherNavigation.launch {
+                            weatherDetails.bringIntoView()
+                            if (forecastStillPresent) weatherHeading.requestFocus()
+                        }
+                    },
+                        shape = RunmoniShapes.Action, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("home_open_weather_details")) {
+                        Icon(Icons.Outlined.Cloud, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("날씨 자세히")
+                    }
                     if (todayActivity != null) HomeTodaySummary(todayActivity)
                 }
-                // Enlarged text keeps all weather values after the primary action.
-                if (!besideAvatar) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")) {
+                // Enlarged text keeps forecast values after the primary and secondary actions.
+                if (!besideAvatar) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")
+                    .then(if (hasForecast) Modifier.background(RunmoniColors.Paper, RunmoniShapes.Surface)
+                        .padding(horizontal = RunmoniLayout.ContentGap) else Modifier)) {
                     HomeDepartureWeather(state.weather, homeClock, onWeather)
                 }
             }
         }
         RunPersistenceNotice(state.runPersistence, onRetrySave)
         RecentRunActivitySection(recentActivity, onRecord, Modifier.testTag("home_recent_activity"))
-        if (state.weather.snapshot != null) {
+        if (hasForecast) {
             val hasCurrentForecast = state.weather.currentHomeForecast(homeClock) != null
-            HomeWeatherSummary(state.weather, homeClock, showTemperature = !hasCurrentForecast)
+            var headingFocused by remember { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(weatherDetails)
+                .testTag("home_weather_details_target"), verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+                Text("날씨 자세히", style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.fillMaxWidth().focusRequester(weatherHeading)
+                        .onFocusChanged { headingFocused = it.isFocused }.focusable()
+                        .then(if (headingFocused) Modifier.background(RunmoniColors.PrimarySoft, RunmoniShapes.Action) else Modifier)
+                        .testTag("home_weather_details_heading").semantics { heading() })
+                HomeWeatherSummary(state.weather, homeClock, showTemperature = !hasCurrentForecast)
+            }
             HomeWeatherDetails(state.weather, homeClock, onWeather, showAssessmentSummary = false,
                 showRefresh = hasCurrentForecast)
         }

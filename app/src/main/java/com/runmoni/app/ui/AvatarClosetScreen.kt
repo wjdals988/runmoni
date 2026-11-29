@@ -432,13 +432,13 @@ private fun closetCrop(slot: String, avatar: AvatarStyle): ClosetCrop {
 }
 
 @Composable
-private fun ClosetItemThumbnail(avatar: AvatarStyle, slot: String, ready: Boolean, tag: String, modifier: Modifier) {
+internal fun ClosetItemThumbnail(avatar: AvatarStyle, slot: String, ready: Boolean, tag: String, modifier: Modifier) {
     val context = LocalContext.current.applicationContext
     var attempt by remember(avatar, slot) { mutableIntStateOf(0) }
-    // Never label the previous request's image as a newly selected garment.
-    key(context, avatar, slot, ready, attempt) {
-        val prepared by produceState(ClosetThumbnail()) {
-            if (ready) value = try {
+    // The hero redraw only gates missing art. Keep successful art for this exact projection.
+    key(context, avatar, slot, attempt) {
+        val prepared by produceState(ClosetThumbnail(), ready) {
+            if (ready && value.image == null && !value.failed) value = try {
                 ClosetThumbnail(withContext(Dispatchers.Default) { avatarBitmap(context, avatar).asImageBitmap() })
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -1,6 +1,8 @@
 package com.runmoni.app.ui
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
@@ -69,6 +71,27 @@ class ConsumerClosetTest : RunmoniDesignTestBase() {
             assertEquals(6, state.value.profile.avatar.hair)
             assertEquals(1, state.value.profile.avatar.headwear)
         }
+    }
+
+    @Test fun preparedThumbnailStaysVisibleWhileOnlyAFreshProjectionWaitsForTheHero() {
+        val avatar = mutableStateOf(AvatarStyle(hair = 4))
+        val heroDrawn = mutableStateOf(true)
+        compose.setContent { RunmoniTheme {
+            ClosetItemThumbnail(avatar.value, "hair", heroDrawn.value, "thumbnail", Modifier.size(64.dp))
+        } }
+        val loading = hasTestTag("minimi_loading")
+        compose.waitUntil(30_000) { compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("minimi_retry", useUnmergedTree = true).assertDoesNotExist()
+
+        compose.runOnIdle { heroDrawn.value = false }
+        compose.onNodeWithTag("thumbnail").assertIsDisplayed()
+        compose.onNode(loading, useUnmergedTree = true).assertDoesNotExist()
+
+        compose.runOnIdle { avatar.value = avatar.value.copy(hair = 6) }
+        compose.onNode(loading, useUnmergedTree = true).assertIsDisplayed()
+        compose.runOnIdle { heroDrawn.value = true }
+        compose.waitUntil(30_000) { compose.onAllNodes(loading, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("minimi_retry", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test fun fullScreenClosetKeepsPreviewAndInventoryAcrossEveryCategory() {

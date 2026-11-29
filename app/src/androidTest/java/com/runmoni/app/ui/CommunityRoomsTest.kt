@@ -1,11 +1,16 @@
 package com.runmoni.app.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
 
 class CommunityRoomsTest : RunmoniDesignTestBase() {
     private val crew = Crew("open-crew", "한강 저녁 러닝", "퇴근 후 함께 달려요", "서울", "6:00/km", 3, isOpen = true)
@@ -84,6 +89,100 @@ class CommunityRoomsTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("crews_section_1").performClick().assertIsSelected()
         compose.runOnIdle { state.value = state.value.copy(crews = listOf(crew.copy(joined = true, memberCount = 4))) }
         compose.onNodeWithTag("crews_section_1").assertIsSelected()
+    }
+
+    @Test fun sameDayJoinedPartyRemainsReachableThroughTheStartAndMovesToPastAtLocalMidnight() {
+        val zone = ZoneId.systemDefault()
+        val day = LocalDate.of(2026, 11, 27)
+        val start = day.atTime(18, 0, 17).atZone(zone).toInstant().toEpochMilli()
+        val midnight = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val now = mutableLongStateOf(start - 1_000)
+        val attended = party.copy(startsAtMillis = start, joined = true, kind = PartyKind.LOCAL, meetingLabel = "한강공원 2번 입구")
+        val cancelled = attended.copy(id = "cancelled-today", cancelled = true)
+        val nonMemberParty = attended.copy(id = "unjoined-today", joined = false, startsAtMillis = start - 600_000)
+        val state = mutableStateOf(AppState(signedIn = true, communityUid = "runner", serverConnected = true,
+            crews = listOf(crew.copy(joined = true)), parties = listOf(attended, cancelled, nonMemberParty)))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent {
+            CompositionLocalProvider(LocalPartyWallClock provides { now.longValue }) {
+                ViewportBox(Viewport()) { RunmoniTheme { CommunityRoomsScreen(state.value, actions, initialCrewId = crew.id) } }
+            }
+        }
+        val sameDayGroup = hasTestTag("crew_today_joined_parties")
+        val attendedTag = "party_${attended.id}"
+        compose.onNode(sameDayGroup).assertDoesNotExist()
+        compose.onNodeWithTag("crew_next_party").assertExists()
+
+        compose.runOnIdle { now.longValue = start }
+        val row = compose.onNode(hasTestTag(attendedTag) and hasAnyAncestor(sameDayGroup)).performScrollTo().assertIsDisplayed()
+        row.assertHeightIsAtLeast(48.dp).assertTextContains(attended.meetingLabel)
+        compose.onNodeWithTag("crew_next_party").assertDoesNotExist()
+        compose.onNodeWithTag("party_${cancelled.id}").assertDoesNotExist()
+        compose.onNodeWithTag("party_${nonMemberParty.id}").assertDoesNotExist()
+        row.performClick()
+        compose.onNodeWithText(attended.meetingLabel).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("open_party_chat").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { now.longValue = midnight }
+        compose.onNodeWithTag("party_detail").assertIsDisplayed()
+        compose.onNodeWithTag("back_party").performClick()
+        compose.onNode(sameDayGroup).assertDoesNotExist()
+        compose.onNodeWithTag(attendedTag).assertDoesNotExist()
+        compose.onNodeWithTag("crew_past_parties").performScrollTo().performClick()
+        compose.onNodeWithTag(attendedTag).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun openPartyRegistrationClosesAtTheExactScheduledTimeAndRejectsAStaleTap() {
+        val startsAt = 1_800_000_000_137L
+        val now = mutableLongStateOf(startsAt - 5_000)
+        val upcoming = party.copy(startsAtMillis = startsAt)
+        val state = mutableStateOf(AppState(signedIn = true, communityUid = "runner", serverConnected = true,
+            crews = listOf(crew.copy(joined = true)), parties = listOf(upcoming)))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent {
+            CompositionLocalProvider(LocalPartyWallClock provides { now.longValue }) {
+                ViewportBox(Viewport()) { RunmoniTheme { PartyDialog(state.value, upcoming, actions) {} } }
+            }
+        }
+        val join = compose.onNodeWithTag("join_party_${upcoming.id}").performScrollTo().assertIsEnabled()
+        val staleTap = requireNotNull(join.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        compose.runOnIdle {
+            now.longValue = startsAt
+            staleTap()
+            assertTrue(actions.joinedParties.isEmpty())
+        }
+        join.assertIsNotEnabled()
+        compose.onNodeWithTag("party_registration_closed").assertTextEquals("참가 신청 시간이 지났어요.")
+
+        compose.runOnIdle { state.value = state.value.copy(parties = listOf(upcoming.copy(startsAtMillis = startsAt + 60_000))) }
+        compose.onNodeWithTag("party_registration_closed").assertDoesNotExist()
+        join.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(upcoming.id), actions.joinedParties) }
+    }
+
+    @Test fun connectingAProfileAfterThePartyDeadlineDoesNotSubmitThePendingRegistration() {
+        val startsAt = 1_800_000_000_137L
+        val now = mutableLongStateOf(startsAt - 5_000)
+        val upcoming = party.copy(startsAtMillis = startsAt)
+        val state = mutableStateOf(AppState(serverConnected = true, communityBackend = CommunityBackend.FIREBASE,
+            crews = listOf(crew), parties = listOf(upcoming)))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent {
+            CompositionLocalProvider(LocalPartyWallClock provides { now.longValue }) {
+                ViewportBox(Viewport()) { RunmoniTheme {
+                    CommunityRoomsScreen(state.value, actions, initialCrewId = crew.id, initialPartyId = upcoming.id)
+                } }
+            }
+        }
+        val join = compose.onNodeWithTag("join_party_${upcoming.id}").performScrollTo().assertIsEnabled()
+        join.performClick()
+        compose.onNodeWithTag("profile_name").assertExists()
+        compose.runOnIdle {
+            now.longValue = startsAt
+            state.value = state.value.copy(signedIn = true, communityUid = "runner")
+        }
+        compose.onNodeWithTag("party_detail").assertIsDisplayed()
+        join.performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { assertTrue(actions.joinedCrews.isEmpty()); assertTrue(actions.joinedParties.isEmpty()) }
     }
 
     @Test fun failedCrewCreationKeepsDraftAndSuccessOpensCreatedCrew() {

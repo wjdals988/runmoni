@@ -263,7 +263,7 @@ internal object RunWidgetViews {
                 })
                 if (iconControls) views.setImageViewResource(R.id.run_widget_control,
                     when {
-                        resumeInApp -> R.drawable.run_widget_open_icon
+                        resumeInApp -> R.drawable.run_widget_resume_in_app_icon
                         pause -> R.drawable.run_widget_pause_icon
                         else -> R.drawable.run_widget_resume_icon
                     })

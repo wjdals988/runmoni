@@ -152,18 +152,29 @@ internal fun HomeConditions(state: RunningWeatherState, onRefresh: () -> Unit, m
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeDepartureWeather(state: RunningWeatherState, nowMillis: Long, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     val forecast = state.currentHomeForecast(nowMillis)
     val assessment = RunningEnvironmentScore.from(state, nowMillis)
     val advice = weatherAdvice(state, nowMillis)
-    Column(modifier.fillMaxWidth().testTag("home_departure_weather"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxWidth().testTag("home_departure_weather")
+        .then(if (state.snapshot != null) Modifier.padding(top = 8.dp, bottom = 8.dp) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (forecast != null) {
-            WeatherTemperature(forecast.temperatureC, MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("기온", style = MaterialTheme.typography.labelSmall, color = RunmoniColors.Muted)
+                    WeatherTemperature(forecast.temperatureC, MaterialTheme.typography.headlineSmall)
+                }
+                if (assessment != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("러닝 환경", style = MaterialTheme.typography.labelSmall, color = RunmoniColors.Muted)
+                    EnvironmentScore(assessment, environmentTint(assessment.band), compact = true)
+                }
+            }
         }
         if (assessment != null) {
-            Text("러닝 환경", style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
-            EnvironmentScore(assessment, environmentTint(assessment.band))
             Text(assessment.headline, style = MaterialTheme.typography.titleSmall,
                 color = RunmoniColors.Navy, modifier = Modifier.testTag("home_running_guidance"))
         } else if (advice != null) {
@@ -289,14 +300,16 @@ private fun environmentTint(band: RunningEnvironmentBand) = when (band) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EnvironmentScore(assessment: RunningEnvironmentAssessment, tint: Color) {
+private fun EnvironmentScore(assessment: RunningEnvironmentAssessment, tint: Color, compact: Boolean = false) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${assessment.score}점 / 100", color = tint,
-            style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.testTag("home_environment_score"))
-        Text(assessment.band.label, color = tint, style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.align(Alignment.CenterVertically).testTag("home_environment_band"))
+            style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
+                .copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.alignByBaseline().testTag("home_environment_score"))
+        Text(assessment.band.label, color = tint,
+            style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
+            modifier = Modifier.alignByBaseline().testTag("home_environment_band"))
     }
 }
 

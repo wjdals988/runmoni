@@ -1,5 +1,6 @@
 package com.runmoni.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,9 +11,20 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.CoursePaceEntry
@@ -112,26 +124,96 @@ private fun ComparisonHeading(title: String, record: RunRecord, modifier: Modifi
 private fun SameCoursePaceTrend(entries: List<CoursePaceEntry>) {
     val current = entries.last()
     val previous = entries[entries.lastIndex - 1]
-    Column(Modifier.fillMaxWidth().testTag("record_same_course"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("같은 코스 · 최근 ${entries.size}회", style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() })
-        Text("날짜순 평균 페이스", style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Muted)
-        entries.forEach { entry ->
-            val isCurrent = entry == current
-            val date = comparisonDate.format(Instant.ofEpochMilli(entry.startedAtMillis).atZone(ZoneId.systemDefault()))
-            HorizontalDivider(color = RunmoniColors.Line)
-            Row(Modifier.fillMaxWidth().testTag("record_same_course_run_${entry.recordId}")
-                .semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isCurrent) "이번 러닝 · $date" else date, Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium, color = if (isCurrent) RunmoniColors.Navy else RunmoniColors.Muted)
-                Text("${formatResultPace(entry.paceSeconds)} /km",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (isCurrent) RunmoniColors.Primary else RunmoniColors.Navy, textAlign = TextAlign.End)
+    Surface(Modifier.fillMaxWidth().testTag("record_same_course"),
+        shape = RunmoniShapes.Surface, color = RunmoniColors.Paper) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("같은 코스 · 최근 ${entries.size}회", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() })
+            SameCoursePacePlot(entries)
+            Text("직전 같은 코스 대비 · ${paceDifference(current.paceSeconds, previous.paceSeconds)}",
+                style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.RouteBlue)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.forEach { entry ->
+                    val isCurrent = entry == current
+                    val date = comparisonDate.format(Instant.ofEpochMilli(entry.startedAtMillis).atZone(ZoneId.systemDefault()))
+                    HorizontalDivider(color = RunmoniColors.Line)
+                    Row(Modifier.fillMaxWidth().testTag("record_same_course_run_${entry.recordId}")
+                        .semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isCurrent) "이번 러닝 · $date" else date, Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isCurrent) RunmoniColors.Navy else RunmoniColors.Muted)
+                        Text("${formatResultPace(entry.paceSeconds)} /km",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum",
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal),
+                            color = if (isCurrent) RunmoniColors.RouteBlue else RunmoniColors.Navy, textAlign = TextAlign.End)
+                    }
+                }
             }
         }
-        Text("직전 같은 코스 대비 · ${paceDifference(current.paceSeconds, previous.paceSeconds)}",
-            style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+    }
+}
+
+@Composable
+private fun SameCoursePacePlot(entries: List<CoursePaceEntry>) {
+    val paces = remember(entries) { entries.map(CoursePaceEntry::paceSeconds) }
+    val fastest = paces.min()
+    val slowest = paces.max()
+    // Leave at least half a minute on the axis so a one-second change doesn't fill the plot.
+    val margin = maxOf(5L, (31L - (slowest - fastest)) / 2)
+    val top = ((fastest - margin).coerceAtLeast(0L) / 5) * 5
+    val bottom = maxOf(top + 30, ((slowest + margin + 4) / 5) * 5)
+    val topLabel = formatResultPace(top)
+    val bottomLabel = formatResultPace(bottom)
+    val axisStyle = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    val measure = rememberTextMeasurer()
+    val labelSizes = listOf(topLabel, bottomLabel).map { measure.measure(AnnotatedString(it), axisStyle, maxLines = 1).size }
+    val density = LocalDensity.current
+    val axisWidth = with(density) { labelSizes.maxOf { it.width }.toDp() }
+    val axisHeight = with(density) { labelSizes.maxOf { it.height }.toDp() }
+    val line = RunmoniColors.RouteBlue
+    val grid = RunmoniColors.Line
+    val paper = RunmoniColors.Paper
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth - axisWidth < 134.dp) return@BoxWithConstraints
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("기록순 평균 페이스 · 빠를수록 위", style = axisStyle, color = RunmoniColors.Muted)
+            Row(Modifier.fillMaxWidth().height(84.dp + axisHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.width(axisWidth).fillMaxHeight().clearAndSetSemantics { },
+                    horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.SpaceBetween) {
+                    Text(topLabel, style = axisStyle, color = RunmoniColors.Muted, maxLines = 1)
+                    Text(bottomLabel, style = axisStyle, color = RunmoniColors.Muted, maxLines = 1)
+                }
+                Canvas(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp, vertical = axisHeight / 2)
+                    .testTag("record_same_course_plot").clearAndSetSemantics { }) {
+                    val spots = paces.mapIndexed { index, pace ->
+                        Offset(size.width * index / paces.lastIndex, size.height * ((pace - top).toFloat() / (bottom - top)))
+                    }
+                    for (step in 0..2) {
+                        val y = size.height * step / 2
+                        drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                    }
+                    val path = Path().apply {
+                        moveTo(spots.first().x, spots.first().y)
+                        spots.drop(1).forEach { lineTo(it.x, it.y) }
+                    }
+                    val fill = Path().apply {
+                        moveTo(0f, size.height)
+                        spots.forEach { lineTo(it.x, it.y) }
+                        lineTo(size.width, size.height)
+                        close()
+                    }
+                    drawPath(fill, Brush.verticalGradient(listOf(line.copy(alpha = .19f), line.copy(alpha = .03f))))
+                    drawPath(path, line, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    spots.forEachIndexed { index, point ->
+                        val latest = index == spots.lastIndex
+                        drawCircle(paper, if (latest) 7.dp.toPx() else 4.5.dp.toPx(), point)
+                        drawCircle(line, if (latest) 4.5.dp.toPx() else 2.5.dp.toPx(), point)
+                    }
+                }
+            }
+        }
     }
 }
 

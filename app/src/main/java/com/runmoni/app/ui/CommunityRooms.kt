@@ -28,6 +28,7 @@ import java.util.Locale
 @Composable
 internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialCrewId: String? = null,
     initialPartyId: String? = null, navigationEpoch: Int = 0, onSubpageChanged: (Boolean) -> Unit = {}) {
+    val clock = LocalPartyWallClock.current
     var chosenSection by rememberSaveable { mutableStateOf<Int?>(null) }
     val section = chosenSection ?: if (state.crews.any { it.joined }) 0 else 1
     var query by rememberSaveable { mutableStateOf("") }
@@ -84,7 +85,7 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                 actions.joinCrew(id)
             action.startsWith("party:") && selectedPartyId == id -> {
                 val party = state.parties.firstOrNull { it.id == id }
-                if (party != null && party.hasOpenRegistration(System.currentTimeMillis()) && state.crews.any { it.id == party.crewId })
+                if (party != null && party.hasOpenRegistration(clock()) && state.crews.any { it.id == party.crewId })
                     actions.joinParty(id)
             }
         }
@@ -201,11 +202,26 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                             val events = remember(state.parties, selected.id) {
                                 state.parties.filter { it.crewId == selected.id && !it.cancelled }.sortedBy { it.startsAtMillis }
                             }
-                            val now = rememberHomeClock()
-                            val (upcoming, past) = events.partition { it.startsAtMillis >= now }
+                            val startTimes = remember(events) { events.map(Party::startsAtMillis) }
+                            val now = rememberPartyScheduleTime(startTimes)
+                            val zone = ZoneId.systemDefault()
+                            val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                            val (upcoming, started) = events.partition { it.startsAtMillis > now }
+                            val (todayJoined, past) = started.partition {
+                                state.signedIn && selected.joined && it.joined &&
+                                    Instant.ofEpochMilli(it.startsAtMillis).atZone(zone).toLocalDate() == today
+                            }
                             val nextParty = upcoming.firstOrNull().takeIf { selected.joined }
                             var pastExpanded by rememberSaveable { mutableStateOf(false) }
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                if (todayJoined.isNotEmpty()) Column(Modifier.fillMaxWidth().testTag("crew_today_joined_parties"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("오늘 참가한 파티", style = MaterialTheme.typography.titleLarge,
+                                        modifier = Modifier.semantics { heading() })
+                                    todayJoined.asReversed().forEach { todayParty -> key(todayParty.id) {
+                                        CrewScheduleRow(todayParty) { selectedPartyId = todayParty.id }
+                                    } }
+                                }
                                 if (nextParty != null) Column(Modifier.fillMaxWidth().testTag("crew_next_party"),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("다음 파티", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
@@ -216,7 +232,7 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                                             val party = current.parties.firstOrNull { it.id == nextParty.id && it.crewId == selected.id }
                                             if (selectedCrewId == selected.id && current.signedIn && !current.busy &&
                                                 current.crews.any { it.id == selected.id && it.joined } &&
-                                                party != null && party.hasOpenRegistration(System.currentTimeMillis())) {
+                                                party != null && party.hasOpenRegistration(clock())) {
                                                 actions.joinParty(party.id)
                                             }
                                         }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -236,7 +252,8 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                                     }
                                 }
                                 if (state.busy || state.crewPartiesLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                if (upcoming.isEmpty() && !state.busy && !state.crewPartiesLoading && state.serverConnected && state.crewPartiesError == null) {
+                                if (upcoming.isEmpty() && todayJoined.isEmpty() && !state.busy && !state.crewPartiesLoading &&
+                                    state.serverConnected && state.crewPartiesError == null) {
                                     EmptyCard(if (past.isEmpty()) "아직 파티가 없어요" else "예정된 파티가 없어요",
                                         if (selected.joined) "이 크루에서 함께 달릴 일정을 만들어 보세요." else "크루에 가입하면 함께 달릴 파티를 만들고 참가할 수 있어요.")
                                 }
@@ -356,9 +373,6 @@ private fun LeaveCrewAction(crew: Crew, state: AppState, actions: AppActions) {
     }
 }
 
-private fun Party.hasOpenRegistration(nowMillis: Long) =
-    !cancelled && !joined && !isOrganizer && participantCount < capacity && startsAtMillis >= nowMillis
-
 @Composable
 private fun CrewScheduleDays(events: List<Party>, onParty: (String) -> Unit) {
     if (events.isEmpty()) return
@@ -425,7 +439,7 @@ private fun CrewScheduleRow(party: Party, onClick: () -> Unit) {
                 Text("${party.distanceKm} km", style = MaterialTheme.typography.bodyMedium)
                 Text(party.paceLabel, style = MaterialTheme.typography.bodyMedium)
                 Text("${party.participantCount}/${party.capacity}명", style = MaterialTheme.typography.bodyMedium)
-                if (party.joined) Text("참가 중", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Primary)
+                if (party.joined) Text("참가 신청됨", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Primary)
             }
         }
     }

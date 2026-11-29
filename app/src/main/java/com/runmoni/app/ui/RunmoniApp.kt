@@ -15,6 +15,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,6 +64,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState = AppUpdateUiState(), onCheckUpdates: () -> Unit = {}, onExternalAppLink: ((String) -> Unit)? = null) {
     RunmoniTheme {
@@ -273,94 +276,96 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     val selectedContainer = RunmoniColors.PrimarySoft
                     val selectedInk = RunmoniColors.OnPrimarySoft
                     val selectedBorder = RunmoniColors.Primary
+                    val runPhase = state.activeRun.phase.takeIf { state.activeRun.id.isNotBlank() && !state.runPersistence.finishing }
+                    val runStatus = when (runPhase) {
+                        RunPhase.RUNNING -> "기록 중"
+                        RunPhase.PAUSED -> "일시정지 중"
+                        else -> null
+                    }
                     Column {
                         HorizontalDivider(color = RunmoniColors.Line)
-                        if (compactActiveRun || compactExplore) {
-                            // NavigationBar keeps its80dp default height. Measure
-                            // the actual enlarged labels after OS horizontal
-                            // insets, then reserve exactly the space they need.
-                            BoxWithConstraints(Modifier.fillMaxWidth()
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
-                                val navDensity = LocalDensity.current
-                                val navLabelStyle = MaterialTheme.typography.labelMedium
-                                val textMeasurer = rememberTextMeasurer()
-                                val measuredLabels = tabs.flatMap { label ->
+                        BoxWithConstraints(Modifier.fillMaxWidth().testTag("main_navigation")
+                            .windowInsetsPadding(NavigationBarDefaults.windowInsets.union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+                            val navDensity = LocalDensity.current
+                            val style = MaterialTheme.typography.labelMedium
+                            val measurer = rememberTextMeasurer()
+                            val measured = remember(navDensity, style, measurer) {
+                                tabs.flatMap { label ->
                                     listOf(FontWeight.Medium, FontWeight.Bold).map { weight ->
-                                        textMeasurer.measure(AnnotatedString(label),
-                                            style = navLabelStyle.copy(fontWeight = weight),
+                                        measurer.measure(AnnotatedString(label), style = style.copy(fontWeight = weight),
                                             maxLines = 1, softWrap = false)
                                     }
                                 }
-                                val labelWidth = with(navDensity) { measuredLabels.maxOf { it.size.width }.toDp() }
-                                val labelHeight = with(navDensity) { measuredLabels.maxOf { it.size.height }.toDp() }
-                                val navHeight = maxOf(48.dp, labelHeight + 8.dp)
-                                val itemWidth = maxWidth / tabs.size.toFloat()
-                                val showIcons = itemWidth >= labelWidth + 24.dp + 8.dp + 16.dp
-                                val labelOnlyWidth = maxOf(48.dp, labelWidth + 8.dp)
-                                val labelsFit = itemWidth >= labelOnlyWidth
-                                val navigationScroll = rememberScrollState()
-                                Row(Modifier.fillMaxWidth().height(navHeight)
-                                    .then(if (labelsFit) Modifier else Modifier.horizontalScroll(navigationScroll))
-                                    .selectableGroup()) {
-                                    tabs.forEachIndexed { index, label ->
-                                        // In a narrower multiwindow keep all five
-                                        // full labels, omitting decorative icons.
-                                        // Extreme widths/scales scroll48dp-or-wider
-                                        // tabs instead of clipping/shrinking text.
-                                        val item = if (labelsFit) Modifier.weight(1f) else Modifier.width(labelOnlyWidth)
-                                        Row(item.fillMaxHeight()
-                                            .clip(RunmoniShapes.Action)
-                                            .then(if (tab == index) Modifier
-                                                .background(selectedContainer)
-                                                .border(1.dp, selectedBorder, RunmoniShapes.Action) else Modifier)
-                                            .selectable(selected = tab == index, role = Role.Tab, onClick = {
-                                                if (index == 3) { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++ }
-                                                tab = index
-                                            }).testTag(listOf("nav_home", "nav_explore", "nav_run", "nav_crew", "nav_me")[index])
-                                            .padding(horizontal = if (showIcons) 8.dp else 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(if (showIcons) 8.dp else 0.dp)) {
-                                            if (showIcons) Icon(painterResource(icons[index]), null, Modifier.size(24.dp),
-                                                tint = if (tab == index) selectedInk else RunmoniColors.Muted)
-                                            Text(label, style = navLabelStyle.copy(
-                                                fontWeight = if (tab == index) FontWeight.Bold else FontWeight.Medium),
-                                                modifier = Modifier.weight(1f), maxLines = 1, softWrap = false,
-                                                textAlign = if (showIcons) TextAlign.Start else TextAlign.Center,
-                                                color = if (tab == index) selectedInk else RunmoniColors.Muted)
-                                        }
-                                    }
-                                }
                             }
-                        } else {
-                            val navDensity = LocalDensity.current
-                            // Keep a full label line below equal 48dp icon areas. The
-                            // text's real scaled line height determines any extra height.
-                            val navContentHeight = maxOf(72.dp, 48.dp + 4.dp + with(navDensity) {
-                                MaterialTheme.typography.labelMedium.lineHeight.toDp()
-                            } + 8.dp)
-                            val navBottomInset = with(navDensity) { NavigationBarDefaults.windowInsets.getBottom(this).toDp() }
-                            NavigationBar(modifier = Modifier.heightIn(min = navContentHeight + navBottomInset).selectableGroup(),
-                                containerColor = RunmoniColors.Paper, tonalElevation = 0.dp) {
+                            val labelWidth = with(navDensity) { measured.maxOf { it.size.width }.toDp() }
+                            val labelHeight = with(navDensity) { measured.maxOf { it.size.height }.toDp() }
+                            val itemWidth = maxWidth / tabs.size.toFloat()
+                            val minimum = maxOf(48.dp, labelWidth + 8.dp)
+                            val labelsFit = itemWidth >= minimum
+                            val compact = compactActiveRun || compactExplore || !labelsFit
+                            val inlineIcons = itemWidth >= labelWidth + 36.dp + 8.dp + 16.dp
+                            val compactGlyph = itemWidth >= labelWidth + 24.dp
+                            val navHeight = if (compact) maxOf(48.dp, labelHeight + 8.dp) else maxOf(80.dp, 60.dp + labelHeight)
+                            val navigationScroll = rememberScrollState()
+                            val selectedTab = remember { BringIntoViewRequester() }
+                            LaunchedEffect(tab, labelsFit, itemWidth) {
+                                if (!labelsFit) selectedTab.bringIntoView()
+                            }
+                            Row(Modifier.fillMaxWidth().height(navHeight)
+                                .then(if (labelsFit) Modifier else Modifier.horizontalScroll(navigationScroll))
+                                .selectableGroup()) {
                                 tabs.forEachIndexed { index, label ->
-                                    Column(Modifier.weight(1f).heightIn(min = navContentHeight)
-                                        .selectable(selected = tab == index, role = Role.Tab, onClick = {
+                                    val selected = tab == index
+                                    val cue = runStatus?.takeIf { index == 2 }
+                                    val textStyle = style.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                    val iconTint = if (selected) selectedInk else RunmoniColors.Muted
+                                    val indicator: @Composable (Modifier) -> Unit = { modifier ->
+                                        if (cue != null) Icon(
+                                            if (runPhase == RunPhase.RUNNING) Icons.Outlined.FiberManualRecord else Icons.Outlined.Pause,
+                                            contentDescription = null, modifier.size(12.dp).testTag("nav_run_indicator"),
+                                            tint = if (runPhase == RunPhase.RUNNING) RunmoniColors.Primary else RunmoniColors.EnvironmentCaution)
+                                    }
+                                    val item = if (labelsFit) Modifier.weight(1f) else Modifier.width(minimum)
+                                    val tabModifier = item.fillMaxHeight()
+                                        .then(if (selected && !labelsFit) Modifier.bringIntoViewRequester(selectedTab) else Modifier)
+                                        .clip(RunmoniShapes.Action)
+                                        .then(if (compact && selected) Modifier.background(selectedContainer)
+                                            .border(1.dp, selectedBorder, RunmoniShapes.Action) else Modifier)
+                                        .selectable(selected = selected, role = Role.Tab, onClick = {
                                             if (index == 3) { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++ }
                                             tab = index
                                         }).testTag(listOf("nav_home", "nav_explore", "nav_run", "nav_crew", "nav_me")[index])
-                                        .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center) {
-                                        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
-                                            if (tab == index) Box(Modifier.width(56.dp).height(36.dp)
-                                                .background(selectedContainer, RunmoniShapes.Action)
-                                                .border(1.dp, selectedBorder, RunmoniShapes.Action))
-                                            Icon(painterResource(icons[index]), null, Modifier.size(24.dp),
-                                                tint = if (tab == index) selectedInk else RunmoniColors.Muted)
+                                        .semantics { if (cue != null) stateDescription = cue }
+                                    if (compact) {
+                                        Row(tabModifier.padding(horizontal = if (inlineIcons) 8.dp else 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(if (inlineIcons) 8.dp else 0.dp)) {
+                                            if (inlineIcons) Box(Modifier.size(width = 36.dp, height = 24.dp)) {
+                                                Icon(painterResource(icons[index]), null, Modifier.size(24.dp)
+                                                    .align(Alignment.CenterStart), tint = iconTint)
+                                                indicator(Modifier.align(Alignment.TopEnd))
+                                            }
+                                            Text(label, modifier = Modifier.weight(1f), maxLines = 1, softWrap = false,
+                                                textAlign = if (inlineIcons) TextAlign.Start else TextAlign.Center,
+                                                style = textStyle, color = iconTint)
+                                            if (!inlineIcons && compactGlyph) indicator(Modifier)
                                         }
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(label, style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (tab == index) FontWeight.Bold else FontWeight.Medium), maxLines = 1, softWrap = false,
-                                            textAlign = TextAlign.Center, color = if (tab == index) RunmoniColors.Primary else RunmoniColors.Muted,
-                                            modifier = Modifier.fillMaxWidth())
+                                    } else {
+                                        Column(tabModifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center) {
+                                            Box(Modifier.width(56.dp).height(48.dp), contentAlignment = Alignment.Center) {
+                                                if (selected) Box(Modifier.matchParentSize().padding(vertical = 6.dp)
+                                                    .background(selectedContainer, RunmoniShapes.Action)
+                                                    .border(1.dp, selectedBorder, RunmoniShapes.Action))
+                                                Icon(painterResource(icons[index]), null, Modifier.size(24.dp), tint = iconTint)
+                                                indicator(Modifier.align(Alignment.TopEnd).padding(top = 4.dp))
+                                            }
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(label, style = textStyle, maxLines = 1, softWrap = false,
+                                                textAlign = TextAlign.Center, color = if (selected) RunmoniColors.Primary else RunmoniColors.Muted,
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+                                        }
                                     }
                                 }
                             }
