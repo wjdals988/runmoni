@@ -538,7 +538,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                             modifier = Modifier.weight(1f).testTag("run_status").semantics { heading() })
                         if (supportsOutdoor) OutdoorFocusButton(onOpen = { onOutdoorFocus(true) }, compact = false)
                     }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap),
+                    if (run.phase != RunPhase.IDLE) FlowRow(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap),
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         val gpsInk = when (gpsTone) {
                             RunGpsTone.Ready -> RunmoniColors.Green
@@ -550,7 +551,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                             style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted) }
                     }
                 }
-                if (run.phase == RunPhase.IDLE) {
+                if (run.phase == RunPhase.IDLE) RunPreparationArtwork(state.profile.avatar)
+                if (run.phase == RunPhase.IDLE && !persistence.finishing) {
                     Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         AdaptiveActions(
                             first = { modifier ->
@@ -571,28 +573,10 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                             },
                         )
                         state.plannedRunInterval?.let { SmallNote(runIntervalDescription(it)) }
+                        RunTrainingPresets(state, actions)
                     }
                 }
-                if (run.phase == RunPhase.IDLE) Surface(color = RunmoniColors.Paper, shape = RunmoniShapes.Surface) {
-                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            if (maxWidth < 280.dp || LocalDensity.current.fontScale >= 1.3f) {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    RunRecordingDescription()
-                                    StudioAvatarStage(state.profile.avatar, Modifier.width(64.dp).height(96.dp))
-                                }
-                            } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                StudioAvatarStage(state.profile.avatar, Modifier.width(88.dp).height(132.dp))
-                                RunRecordingDescription(Modifier.weight(1f))
-                            }
-                        }
-                        HorizontalDivider(color = RunmoniColors.Outline)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.PhoneAndroid, null, tint = RunmoniColors.Primary)
-                            Text("러닝 기록은 이 기기에 저장돼요", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Navy)
-                        }
-                    }
-                } else RunningMetricPanel(contentPadding = PaddingValues(if (compactLive) 12.dp else 20.dp),
+                if (run.phase != RunPhase.IDLE) RunningMetricPanel(contentPadding = PaddingValues(if (compactLive) 12.dp else 20.dp),
                     spacing = if (compactLive) RunmoniLayout.TightGap else RunmoniLayout.ContentGap) {
                     if (compactLive) {
                         CompactRunStatus(statusTitle, gpsLabel.substringBefore(" · "), gpsTone)
@@ -629,7 +613,6 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     accuracy?.let { SmallNote("GPS 정확도 ±${it.toInt()}m") }
                 }
                 if (run.phase == RunPhase.IDLE) RunSharingPreparation(state, actions, onProfile)
-                if (run.phase == RunPhase.IDLE && (permissionMissing || gpsDisabled)) LocationReadinessCard(permissionMissing, actions)
                 RunPersistenceNotice(persistence, actions::retryRunPersistence)
                 if (run.phase != RunPhase.IDLE && (permissionMissing || gpsDisabled)) LocationReadinessCard(permissionMissing, actions)
                 if (run.phase != RunPhase.IDLE) MapPane(run.points, modifier = Modifier.fillMaxWidth()
@@ -669,7 +652,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         Spacer(Modifier.width(8.dp))
                         Text("홈 화면에 러닝 위젯 추가")
                     }
-                    Text("러닝을 시작한 뒤 홈 화면에서도 기록을 확인해요.",
+                    Text("위치가 준비되면 위젯에서 바로 시작해요. 넓은 위젯에서 마치고 저장할 수 있어요.",
                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                     if (run.interval != null || state.plannedRunInterval != null) {
                         SmallNote("인터벌에서는 회복 시간을 재기 위해 자동 일시정지를 사용하지 않아요.")
@@ -696,8 +679,16 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         Text(if (persistence.saving) "기기에 저장 중" else "저장 다시 시도", style = MaterialTheme.typography.titleMedium)
                     }
                 } else if (run.phase == RunPhase.IDLE) {
-                    Button(onClick = actions::startRun, enabled = !persistence.blocksNewRun && !(persistence.saving && persistence.issue != null), modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start_run"), shape = RunmoniShapes.Action) {
-                        Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("러닝 시작", style = MaterialTheme.typography.titleMedium)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        RunStartLocation(state.locationAccess, actions, Modifier.heightIn(min = 32.dp))
+                        Button(onClick = actions::startRun,
+                            enabled = !persistence.blocksNewRun && !(persistence.saving && persistence.issue != null),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start_run"),
+                            shape = RunmoniShapes.Action) {
+                            Icon(Icons.Outlined.PlayArrow, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("러닝 시작", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 } else AdaptiveActions(
                     first = { modifier -> Button(onClick = { when (run.phase) { RunPhase.RUNNING -> actions.pauseRun(); RunPhase.PAUSED -> actions.resumeRun(); else -> actions.recoverRun() } },
@@ -746,12 +737,6 @@ private fun RunSecondaryMetrics(run: ActiveRun, speedKmh: Double?, onTrack: Bool
         Text("평균 ${averagePace(run.distanceMeters, run.activeDurationMillis)} /km",
             color = detail, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"))
     }
-}
-
-@Composable
-private fun RunRecordingDescription(modifier: Modifier = Modifier) {
-    Text("화면을 꺼도 거리·시간·GPS 경로 기록을 이어가요.", modifier = modifier,
-        style = MaterialTheme.typography.bodyLarge)
 }
 
 @Composable

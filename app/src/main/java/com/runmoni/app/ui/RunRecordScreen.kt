@@ -46,6 +46,7 @@ import com.runmoni.app.domain.CloudAccountState
 import com.runmoni.app.domain.AutomaticBackupRecordState
 import com.runmoni.app.domain.RunPersistenceIssue
 import com.runmoni.app.domain.RunPersistenceState
+import com.runmoni.app.domain.RunHalfPace
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RouteGeometry
 import com.runmoni.app.domain.RunResultAnalysis
@@ -217,12 +218,23 @@ private fun RunRecordPageContent(
                     .align(Alignment.TopCenter).verticalScroll(scroll).testTag("record_detail_scroll")
                     .padding(bottom = RunmoniLayout.SectionGap),
                     verticalArrangement = Arrangement.spacedBy(RunmoniLayout.SectionGap)) {
-                    RunRecordSummary(record, showNewlySavedMotion, onNewlySavedMotionShown,
-                        Modifier.padding(horizontal = gutter).padding(top = RunmoniLayout.ContentGap))
+                    Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = RunmoniLayout.ContentGap),
+                        verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+                        RunRecordSummary(record, analysis.elapsedMillis, showNewlySavedMotion, onNewlySavedMotionShown)
+                        if (record.interrupted) Surface(color = RunmoniColors.EnvironmentCautionWash,
+                            shape = RunmoniShapes.Action) {
+                            RecordStatusLine(Icons.Outlined.WarningAmber,
+                                "중단된 구간이 있어요. 확인되지 않은 거리는 더하지 않았어요.",
+                                Modifier.testTag("record_interrupted").padding(12.dp),
+                                color = RunmoniColors.EnvironmentCaution)
+                        }
+                    }
+
+                    analysis.halfPace?.let { RunRecordHalfPace(it, Modifier.padding(horizontal = gutter)) }
 
                     val fastest = analysis.fastestSplits.firstOrNull()
                     val firstSplit = analysis.splits.firstOrNull()
-                    if (analysis.elapsedMillis != null || record.goal != null || firstSplit != null || hasRoute || onPrepareAgain != null) {
+                    if (record.goal != null || firstSplit != null || hasRoute || onPrepareAgain != null) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = gutter),
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             record.goal?.let { goal ->
@@ -230,10 +242,6 @@ private fun RunRecordPageContent(
                                 Text("목표 ${goal.label} · ${if (outcome.reached) "달성" else "미달성"}",
                                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Ink,
                                     modifier = Modifier.testTag("record_goal_outcome"))
-                            }
-                            analysis.elapsedMillis?.let {
-                                Text("전체 경과 ${duration(it)}", style = MaterialTheme.typography.bodyMedium,
-                                    color = RunmoniColors.Muted, modifier = Modifier.testTag("record_elapsed"))
                             }
                             fastest?.let {
                                 val quickest = formatResultPace(it.paceSeconds)
@@ -316,9 +324,6 @@ private fun RunRecordPageContent(
                                 style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
                                 modifier = Modifier.testTag("record_no_route"))
                         }
-                        if (record.interrupted) Text("중단된 구간이 있어요. 확인되지 않은 거리는 더하지 않았어요.",
-                            style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
-                            modifier = Modifier.testTag("record_interrupted"))
                     }
 
                     RunReflectionSection(record, actions, Modifier.padding(horizontal = gutter),
@@ -441,11 +446,11 @@ internal fun RecordSectionTitle(title: String, icon: ImageVector) {
 }
 
 @Composable
-private fun RunRecordSummary(record: RunRecord, showNewlySavedMotion: Boolean, onNewlySavedMotionShown: () -> Unit,
-    modifier: Modifier = Modifier) {
+private fun RunRecordSummary(record: RunRecord, elapsedMillis: Long?, showNewlySavedMotion: Boolean,
+    onNewlySavedMotionShown: () -> Unit) {
     val largeText = LocalDensity.current.fontScale >= 1.3f
     RunningMetricPanel(contentPadding = PaddingValues(if (largeText) 16.dp else 20.dp),
-        spacing = if (largeText) 8.dp else 12.dp, modifier = modifier, accent = {
+        spacing = if (largeText) 8.dp else 12.dp, accent = {
             NewlySavedTrackCue(record.id, showNewlySavedMotion, onNewlySavedMotionShown,
                 Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp).size(width = 44.dp, height = 10.dp))
         }) {
@@ -455,12 +460,111 @@ private fun RunRecordSummary(record: RunRecord, showNewlySavedMotion: Boolean, o
         RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         val time = duration(record.activeDurationMillis)
+        val elapsed = elapsedMillis?.let(::duration)
+        val elapsedLabel = if (record.interrupted) "저장 경과" else "전체 경과"
         val pace = averagePace(record.distanceMeters, record.activeDurationMillis)
+        val labels = listOfNotNull("러닝 시간 $time", elapsed?.let { "$elapsedLabel $it" }, "평균 $pace /km")
         Box(Modifier.fillMaxWidth().testTag("record_duration_pace")
-            .clearAndSetSemantics { text = AnnotatedString("러닝 시간 $time · 평균 $pace /km") }) {
-            MetricGroup(listOf(UiMetric(if (largeText) "활동 시간" else "러닝 시간", time, tag = "record_active_time"),
-                UiMetric(if (largeText) "평균" else "평균 페이스", pace, "/km", "record_average_pace")),
-                onDark = true, compact = largeText)
+            .clearAndSetSemantics { text = AnnotatedString(labels.joinToString(" · ")) }) {
+            RecordSummaryMetrics(time, elapsed, elapsedLabel, pace, largeText)
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun RecordSummaryMetrics(active: String, elapsed: String?, elapsedLabel: String, pace: String, largeText: Boolean) {
+    val times = listOfNotNull(UiMetric("러닝 시간", active, tag = "record_active_time"),
+        elapsed?.let { UiMetric(elapsedLabel, it, tag = "record_elapsed") })
+    val average = UiMetric(if (largeText && elapsed == null) "평균" else "평균 페이스", pace, "/km", "record_average_pace")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (elapsed != null && (largeText || maxWidth < 312.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+                MetricGroup(times, onDark = true, compact = largeText)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("평균 페이스", color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.alignByBaseline())
+                    Text("$pace /km", color = RunmoniTrack.OnBoard, modifier = Modifier.alignByBaseline()
+                        .testTag("record_average_pace"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Bold))
+                }
+            }
+        } else {
+            MetricGroup(times + average, onDark = true, compact = largeText)
+        }
+    }
+}
+
+@Composable
+private fun RunRecordHalfPace(halves: RunHalfPace, modifier: Modifier) {
+    val middle = halves.kilometersPerHalf
+    val end = halves.completedKilometers
+    val frontLabel = if (halves.excludesMiddleKilometer) "처음" else "전반"
+    val backLabel = if (halves.excludesMiddleKilometer) "마지막" else "후반"
+    val frontRange = "0–$middle km"
+    val backRange = "${end - middle}–$end km"
+    val tail = when {
+        halves.excludedTailMeters == 0.0 -> null
+        halves.excludedTailMeters < 1.0 -> "마지막 1m 미만"
+        else -> "마지막 약 ${halves.excludedTailMeters.toInt()}m"
+    }
+    val excluded = listOfNotNull("가운데 1 km".takeIf { halves.excludesMiddleKilometer }, tail)
+    val coverage = if (excluded.isEmpty()) "완료한 $end km 구간 기준"
+        else "완료한 $end km 기준, ${excluded.joinToString("와 ")} 제외"
+    val difference = halves.frontPaceSeconds - halves.backPaceSeconds
+    val change = when {
+        difference > 0 -> "$backLabel ${duration(difference * 1_000)} /km 빠름"
+        difference < 0 -> "$backLabel ${duration(-difference * 1_000)} /km 느림"
+        else -> "두 구간의 평균 페이스가 같아요"
+    }
+    Surface(modifier.fillMaxWidth().testTag("record_half_pace"), color = RunmoniColors.Paper,
+        shape = RunmoniShapes.Surface) {
+        Column(Modifier.fillMaxWidth().padding(RunmoniLayout.ContentGap),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RecordSectionTitle(if (halves.excludesMiddleKilometer) "처음과 마지막 페이스" else "전·후반 페이스",
+                Icons.Outlined.Speed)
+            Text(coverage, style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted,
+                modifier = Modifier.testTag("record_half_pace_coverage"))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val sideBySide = maxWidth >= 232.dp && LocalDensity.current.fontScale < 1.3f
+                if (sideBySide) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RecordHalfPaceMetric(frontLabel, frontRange, halves.frontPaceSeconds, difference < 0,
+                            "record_front_pace", Modifier.weight(1f))
+                        RecordHalfPaceMetric(backLabel, backRange, halves.backPaceSeconds, difference > 0,
+                            "record_back_pace", Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RecordHalfPaceMetric(frontLabel, frontRange, halves.frontPaceSeconds, difference < 0,
+                            "record_front_pace", Modifier.fillMaxWidth())
+                        RecordHalfPaceMetric(backLabel, backRange, halves.backPaceSeconds, difference > 0,
+                            "record_back_pace", Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            Text(change, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = if (difference == 0L) RunmoniColors.Muted else RunmoniColors.RouteBlue,
+                modifier = Modifier.testTag("record_half_pace_change"))
+        }
+    }
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun RecordHalfPaceMetric(label: String, distanceRange: String, pace: Long, faster: Boolean,
+    tag: String, modifier: Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) { }.testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider(thickness = 2.dp, color = if (faster) RunmoniColors.RouteBlue else RunmoniColors.Outline)
+        Text("$label $distanceRange", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            color = RunmoniColors.Muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(formatResultPace(pace), modifier = Modifier.alignByBaseline(),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"), color = RunmoniColors.Ink)
+            Text("/km", modifier = Modifier.alignByBaseline(), style = MaterialTheme.typography.labelMedium,
+                color = RunmoniColors.Muted)
         }
     }
 }

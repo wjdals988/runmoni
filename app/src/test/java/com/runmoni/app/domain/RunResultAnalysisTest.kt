@@ -58,15 +58,65 @@ class RunResultAnalysisTest {
         assertNull(invalidDistance.averagePaceSeconds)
     }
 
-    @Test fun identicalPacesStillHaveAReadableScaleAndUnchangedElapsedTimeIsHidden() {
+    @Test fun identicalPacesHaveAReadableScaleAndConfirmedElapsedTimeStillAppears() {
         val record = baseline.copy(distanceMeters = 3_000.0, activeDurationMillis = 900_000, elapsedDurationMillis = 900_999,
             splits = (1..3).map { KmSplit(it, 300_000L) })
         val result = RunResultAnalysis.from(record)
 
-        assertNull(result.elapsedMillis)
+        assertEquals(900_999L, result.elapsedMillis)
         val scale = requireNotNull(result.paceScale)
         assertTrue(scale.fastestSeconds < 300L)
         assertTrue(scale.slowestSeconds > 300L)
         assertEquals(3, result.fastestSplits.size)
+    }
+
+    @Test fun elapsedComesFromValidStoredTimeWithoutInferringFromTheTimestamps() {
+        assertNull(RunResultAnalysis.from(baseline.copy(elapsedDurationMillis = 0)).elapsedMillis)
+        assertNull(RunResultAnalysis.from(baseline.copy(elapsedDurationMillis = baseline.activeDurationMillis - 1)).elapsedMillis)
+        assertNull(RunResultAnalysis.from(baseline.copy(elapsedDurationMillis = baseline.finishedAtMillis)).elapsedMillis)
+        assertNull(RunResultAnalysis.from(baseline.copy(finishedAtMillis = 0)).elapsedMillis)
+        assertEquals(baseline.activeDurationMillis,
+            RunResultAnalysis.from(baseline.copy(elapsedDurationMillis = baseline.activeDurationMillis)).elapsedMillis)
+    }
+
+    private val fourSplits = listOf(KmSplit(3, 292_100), KmSplit(1, 301_999), KmSplit(4, 284_900), KmSplit(2, 302_999))
+
+    @Test fun halfPaceUsesEqualCompletedKilometersExactDurationsAndAnExplicitTail() {
+        val record = baseline.copy(distanceMeters = 4_230.5, activeDurationMillis = 1_300_000, splits = fourSplits)
+        val comparison = requireNotNull(RunResultAnalysis.from(record).halfPace)
+
+        assertEquals(2, comparison.kilometersPerHalf)
+        assertEquals(302L, comparison.frontPaceSeconds)
+        assertEquals(288L, comparison.backPaceSeconds)
+        assertEquals(230.5, comparison.excludedTailMeters, 0.0)
+        assertEquals(0.0, requireNotNull(RunResultAnalysis.from(record.copy(distanceMeters = 4_000.0)).halfPace).excludedTailMeters, 0.0)
+    }
+
+    @Test fun oddCompletedKilometersCompareEqualEndsWithoutAveragingTheMiddleKilometer() {
+        val record = baseline.copy(distanceMeters = 5_230.0, finishedAtMillis = 1_800_000, activeDurationMillis = 1_690_000,
+            splits = fourSplits.map { if (it.kilometer == 3) it.copy(durationMillis = 390_000) else it } + KmSplit(5, 300_000))
+        val comparison = requireNotNull(RunResultAnalysis.from(record).halfPace)
+
+        assertEquals(5, comparison.completedKilometers)
+        assertEquals(2, comparison.kilometersPerHalf)
+        assertTrue(comparison.excludesMiddleKilometer)
+        assertEquals(302L, comparison.frontPaceSeconds)
+        assertEquals(292L, comparison.backPaceSeconds)
+        assertEquals(230.0, comparison.excludedTailMeters, 0.0)
+    }
+
+    @Test fun incompleteInterruptedOrContradictorySplitsCannotCreateAHalfComparison() {
+        val record = baseline.copy(distanceMeters = 4_230.0, activeDurationMillis = 1_300_000, splits = fourSplits)
+        val invalid = listOf(
+            record.copy(splits = fourSplits.drop(1)),
+            record.copy(splits = fourSplits + KmSplit(2, 270_000)),
+            record.copy(splits = fourSplits + KmSplit(5, 270_000)),
+            record.copy(splits = fourSplits.map { if (it.kilometer == 4) it.copy(durationMillis = 0) else it }),
+            record.copy(activeDurationMillis = 1_000_000),
+            record.copy(interrupted = true),
+            record.copy(finishedAtMillis = 0),
+        )
+
+        invalid.forEach { assertNull(RunResultAnalysis.from(it).halfPace) }
     }
 }

@@ -106,7 +106,73 @@ class RunRecordScreenUiTest : RunmoniDesignTestBase() {
         assertTrue(share.positionInRoot.y + share.size.height <= body.top + 1f)
         capture("run-result-320-font2-fixture")
         compose.onNodeWithTag("record_goal_outcome").performScrollTo().assertTextEquals("목표 3 km · 달성")
-        compose.onNodeWithTag("record_elapsed").performScrollTo().assertTextEquals("전체 경과 21:40")
+        compose.onNodeWithTag("record_duration_pace").performScrollTo().assertTextContains("전체 경과 21:40", substring = true)
+    }
+
+    @Test fun summaryAlignsStoredTimesShowsEqualDistancePacesAndDisclosesInterruptionsBeforeAnalysis() {
+        val full = recordPageFixture().copy(interrupted = false, distanceMeters = 4_230.5, activeDurationMillis = 1_250_000,
+            points = emptyList(), splits = listOf(KmSplit(1, 301_999), KmSplit(2, 302_999), KmSplit(3, 292_100), KmSplit(4, 284_900)))
+        val record = mutableStateOf(full)
+        val viewport = mutableStateOf(Viewport(411, 1f))
+        val actions = RunmoniUiTest.FakeActions(mutableStateOf(AppState(records = listOf(full))))
+        compose.setContent { OfflineRecordPageFixture { ViewportBox(viewport.value) {
+            Box(Modifier.height(520.dp)) { RunRecordScreen(record.value, actions, onBack = {}, onShare = {}) }
+        } } }
+        val minutes = compose.onNodeWithTag("record_duration_pace")
+        val active = compose.onNodeWithTag("record_active_time", useUnmergedTree = true)
+        val elapsed = compose.onNodeWithTag("record_elapsed", useUnmergedTree = true)
+        fun assertTimesShareARow() {
+            val left = active.assertIsDisplayed().getUnclippedBoundsInRoot()
+            val right = elapsed.assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertEquals(left.top.value, right.top.value, 1f)
+            assertTrue("Elapsed time starts after the active time", right.left > left.left)
+        }
+        assertTimesShareARow()
+        minutes.assertTextContains("러닝 시간 20:50 · 전체 경과 21:40", substring = true)
+        val coverage = compose.onNodeWithTag("record_half_pace_coverage")
+        coverage.assertIsDisplayed().assertTextEquals("완료한 4 km 기준, 마지막 약 230m 제외")
+        val front = compose.onNodeWithTag("record_front_pace")
+        val back = compose.onNodeWithTag("record_back_pace")
+        front.assertTextContains("전반 0–2 km").assertTextContains("5:02")
+        back.assertTextContains("후반 2–4 km").assertTextContains("4:48")
+        val change = compose.onNodeWithTag("record_half_pace_change")
+        change.assertTextEquals("후반 00:14 /km 빠름")
+        assertEquals(front.getUnclippedBoundsInRoot().top.value, back.getUnclippedBoundsInRoot().top.value, 1f)
+        capture("run-result-equal-halves-411-fixture")
+
+        compose.runOnIdle { viewport.value = Viewport(320, 2f) }
+        assertTimesShareARow()
+        front.performScrollTo().assertIsDisplayed()
+        assertTrue("Large text reflows the paces without horizontally clipping either",
+            back.getUnclippedBoundsInRoot().top >= front.getUnclippedBoundsInRoot().bottom)
+        noTextOverflow("equal-distance result at 320dp and 200%")
+
+        compose.runOnIdle {
+            viewport.value = Viewport(411, 1f)
+            record.value = full.copy(distanceMeters = 5_230.5, finishedAtMillis = full.startedAtMillis + 1_710_000,
+                elapsedDurationMillis = 1_710_000, activeDurationMillis = 1_600_000,
+                splits = full.splits.take(3) + listOf(KmSplit(4, 295_000), KmSplit(5, 311_000)))
+        }
+        compose.onNodeWithTag("record_distance").performScrollTo()
+        coverage.assertIsDisplayed().assertTextEquals("완료한 5 km 기준, 가운데 1 km와 마지막 약 230m 제외")
+        front.assertTextContains("처음 0–2 km")
+        back.assertTextContains("마지막 3–5 km")
+        change.assertTextEquals("마지막 00:01 /km 느림")
+        capture("run-result-odd-distance-411-fixture")
+
+        compose.runOnIdle {
+            record.value = full.copy(interrupted = true)
+        }
+        compose.onNodeWithTag("record_distance").performScrollTo()
+        compose.onNodeWithTag("record_half_pace").assertDoesNotExist()
+        compose.onNodeWithTag("record_interrupted").assertIsDisplayed()
+            .assertTextContains("확인되지 않은 거리는 더하지 않았어요.", substring = true)
+        minutes.assertTextContains("저장 경과 21:40", substring = true)
+        capture("run-result-interrupted-411-fixture")
+
+        compose.runOnIdle { record.value = full.copy(elapsedDurationMillis = 0, distanceMeters = 3_000.0) }
+        elapsed.assertDoesNotExist()
+        compose.onNodeWithTag("record_half_pace").assertDoesNotExist()
     }
 
     @Test fun missingKilometerDoesNotSelectAnotherPointAndOnlyPastRunsCanBeCompared() {
@@ -244,7 +310,7 @@ class RunRecordScreenUiTest : RunmoniDesignTestBase() {
         } }
         compose.onNodeWithTag("record_detail_page").assertIsDisplayed()
         compose.onNodeWithTag("record_distance").assertTextEquals("3.21 km")
-        compose.onNodeWithTag("record_duration_pace").assertTextEquals("러닝 시간 20:00 · 평균 6′13″ /km")
+        compose.onNodeWithTag("record_duration_pace").assertTextEquals("러닝 시간 20:00 · 저장 경과 21:40 · 평균 6′13″ /km")
         compose.onNodeWithTag("export_run").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(first.id), actions.exports) }
         compose.onNodeWithTag("delete_run").performScrollTo().performClick()
