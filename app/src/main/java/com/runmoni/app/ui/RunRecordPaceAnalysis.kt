@@ -105,11 +105,12 @@ private fun RunPaceChart(splits: List<RunResultSplit>, completedKilometers: Int,
     val lastSelection by rememberUpdatedState(onSelect)
     val density = LocalDensity.current
     val measure = rememberTextMeasurer()
-    val tickWidth = with(density) {
-        scale.ticksSeconds.maxOf { measure.measure(AnnotatedString(formatResultPace(it)), axisStyle).size.width }.toDp()
+    val tickSizes = scale.ticksSeconds.map { seconds ->
+        measure.measure(AnnotatedString(formatResultPace(seconds)), axisStyle, maxLines = 1).size
     }
-    val tickHeight = with(density) { axisStyle.lineHeight.toDp() }
-    val chartHeight = maxOf(136.dp, tickHeight * scale.ticksSeconds.size)
+    val tickWidth = with(density) { tickSizes.maxOf { it.width }.toDp() }
+    val tickHeight = with(density) { tickSizes.maxOf { it.height }.toDp() }
+    val chartHeight = maxOf(136.dp, tickHeight * tickSizes.size)
 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth - tickWidth >= 120.dp) Column(Modifier.fillMaxWidth().clip(RunmoniShapes.Surface)
