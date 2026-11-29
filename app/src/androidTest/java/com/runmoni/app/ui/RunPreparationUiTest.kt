@@ -18,6 +18,8 @@ class RunPreparationUiTest : RunmoniDesignTestBase() {
         }
         compose.setContent { ViewportBox(Viewport(360)) { RunmoniApp(state.value, actions) } }
         compose.onNodeWithTag("nav_run").performClick()
+        compose.onNodeWithTag("choose_run_goal").assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithTag("choose_run_interval").assertHeightIsEqualTo(48.dp)
         val bar = hasAnyAncestor(hasTestTag("run_control_bar"))
         compose.onNode(hasTestTag("app_permission_settings") and bar)
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
@@ -57,6 +59,8 @@ class RunPreparationUiTest : RunmoniDesignTestBase() {
         }
         compose.setContent { ViewportBox(Viewport(390)) { RunmoniApp(state.value, actions) } }
         compose.onNodeWithTag("nav_run").performClick()
+        compose.onNodeWithTag("choose_run_goal").assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithTag("choose_run_interval").assertHeightIsEqualTo(48.dp)
         compose.onNodeWithTag("save_run_training").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("load_run_training_0").performScrollTo().assertIsSelected()
         capture("run-start-saved-training-390-fixture")
