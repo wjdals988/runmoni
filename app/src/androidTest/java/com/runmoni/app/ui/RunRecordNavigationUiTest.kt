@@ -59,7 +59,7 @@ class RunRecordNavigationUiTest : RunmoniDesignTestBase() {
             .assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("record_detail_page").assertDoesNotExist()
         compose.onNodeWithTag("nav_run").assertIsSelected()
-        compose.onNodeWithTag("choose_run_goal").performScrollTo().assertTextContains("목표 5 km 변경")
+        compose.onNodeWithTag("choose_run_goal").performScrollTo().assertTextEquals("목표 5 km")
         compose.onNodeWithTag("choose_run_interval").performScrollTo().assertTextContains("인터벌 변경")
         compose.onNodeWithText("달리기 00:45 · 회복 01:00 · 4회").assertExists()
         compose.onNodeWithTag("start_run").assertIsDisplayed().assertIsEnabled()

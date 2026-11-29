@@ -1,5 +1,8 @@
 # 0.15.0-dev 러닝 분석과 출발 준비 · 2026-11-29 한국 시간
 
+기존 배포 키로 서명한 `0.15.0-dev/code40`를 한국 시간 23:31에 공개했다. APK 출처는 `c5e798e96998e947f65efced870f33fa4a309d37`이며 크기는 176,701,792바이트다. SHA-256은 `f4e7d1d604e68c00b3775f143bd8f7c06785c03738590453f168aab90467282d`다. 서명 CI에서 JVM 311개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.15.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46270874629)
+
+- API 29에서 앱 APK를 같은 바이트로 유지해 Android 검사 25개를 확인했다. 공개 APK를 앱 업데이트 피드에 연결했다. [검토 화면과 검증 범위](docs/app-review/2026-11-29-runner-refinement/README.md) · [업데이트 피드](updates/android.json)
 - 결과 상단에서 러닝 시간, 확인한 경과 시간과 중단 여부를 읽고, 같은 길이의 기록된 전·후반 구간을 비교한다.
 - GPS 경로와 방향이 분명히 일치하는 이전 러닝의 평균 페이스를 날짜순으로 비교한다.
 - 시작 버튼과 GPS·위치 권한 상태를 같은 영역에 배치하고, 거리·시간 목표와 인터벌을 기기에 저장해 다시 불러온다.

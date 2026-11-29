@@ -8,3 +8,20 @@
 | 같은 코스 | 시간순 GPS 경로, 진행 방향과 거리가 충분히 비슷한 이전 기록의 평균 페이스를 날짜순으로 보여 준다. | GPS가 희박하거나 중단·역방향인 기록은 자동 비교에서 제외한다. 직접 고른 두 기록은 비교할 수 있다. |
 
 기본 글씨 크기의 일반 전화기에서 읽는 순서와 수치 정렬을 기준으로 잡았다. 빠른 단계 변화는 위치에 따라 나타나는 숫자 또는 색으로 읽을 수 있다. 저장한 훈련의 선택 색은 약 150ms 동안 바뀌며 동작 줄이기에서는 즉시 바뀐다. [표면과 모션 기준](../../../DESIGN.md)
+
+## 화면
+
+API 29 에뮬레이터에서 검토용 러닝과 권한 상태를 적용했다. 실제 위치 정보를 포함하지 않았다.
+
+| 흐름 | 캡처 |
+| --- | --- |
+| 출발 준비 | [위치 권한과 시작 버튼](run-start-permission-360-fixture.png) · [저장한 훈련](run-start-saved-training-390-fixture.png) |
+| 러닝 결과 | [러닝 시간과 전·후반 페이스](run-result-equal-halves-411-fixture.png) · [홀수 거리 앞뒤 비교](run-result-odd-distance-411-fixture.png) · [중단 기록의 상단 안내](run-result-interrupted-411-fixture.png) |
+| 코스 비교 | [같은 코스의 날짜순 페이스 부분](same-course-comparison-360-fixture.png) |
+| 달리는 중 | [다크 모드의 야외 집중 화면](palette-outdoor-390-dark-fixture.png) |
+
+## 검증 범위
+
+- 서명 CI의 JVM 테스트 311개, 린트 오류 0개를 확인했다. 기존 배포 키와 APK의 출처·SHA-256을 릴리스와 대조했다. [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46270874629) · [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.15.0-dev)
+- API 29에서 출발 준비·훈련 4개, 결과·코스 비교 5개, 야외 집중 3개, 위젯·알림·백그라운드 기록 11개를 통과했다. 같은 앱 APK에서 목표 버튼 문구를 교정한 훈련 복귀와 화면이 꺼진 동안 같은 세션의 시간 진행을 두 번의 검사로 확인했다.
+- AOSP 런처 종단 검사는 System UI 응답 문제로 위젯을 추가하는 단계까지 확인하지 못했다. 화면이 꺼진 동안의 서비스와 위젯·알림 조작은 각각 검사했다. Pixel·Galaxy 실기기 잠금 화면과 야외 GPS는 검증 경계로 남겼다.

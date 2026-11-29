@@ -206,6 +206,50 @@ class RecorderServiceTest {
             scenario.close()
         }
     }
+
+    @Test fun foregroundRunKeepsItsIdentityAndTimeWithTheDisplayAsleep() {
+        val app = ApplicationProvider.getApplicationContext<RunmoniApplication>()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION).forEach {
+            device.executeShellCommand("pm grant ${app.packageName} $it")
+        }
+        runBlocking { withTimeout(10_000) { app.runs.retryPersistence() } }
+        assertEquals(RunPhase.IDLE, app.runs.active.value.phase)
+        assertNull(runBlocking { app.runs.dao.unfinished() })
+        assertTrue("start with the display awake", device.isScreenOn)
+
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        var runId: String? = null
+        try {
+            scenario.onActivity { RunTrackingService.command(it, RunTrackingService.START) }
+            until { app.runs.active.value.phase == RunPhase.RUNNING }
+            val started = app.runs.active.value
+            runId = started.id
+            device.sleep()
+            until { !device.isScreenOn }
+            until {
+                val current = app.runs.active.value
+                !device.isScreenOn && current.id == started.id && current.phase == RunPhase.RUNNING &&
+                    current.activeDurationMillis >= started.activeDurationMillis + 3_000
+            }
+            assertFalse("the display stayed asleep during the timing observation", device.isScreenOn)
+        } finally {
+            try {
+                if (!device.isScreenOn) device.wakeUp()
+                device.executeShellCommand("wm dismiss-keyguard")
+                runId?.let { id ->
+                    if (app.runs.active.value.id == id) {
+                        RunTrackingService.command(app, RunTrackingService.FINISH, id)
+                        until { app.runs.active.value.phase == RunPhase.IDLE }
+                    }
+                    if (runBlocking { app.runs.record(id) } != null) runBlocking { app.runs.delete(id) }
+                }
+            } finally {
+                scenario.close()
+            }
+        }
+    }
+
     private fun until(condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + 10000
         while (!condition() && SystemClock.elapsedRealtime() < deadline) Thread.sleep(50)
