@@ -1,5 +1,9 @@
 # 0.16.0-dev 홈의 출발 판단과 코스 추세 · 2026-11-30 한국 시간
 
+기존 배포 키로 서명한 `0.16.0-dev/code41`를 한국 시간 00:34에 공개했다. APK 출처는 `e9ac5070896502ce93ad33cbfa06b1a6b1da80b8`이며 크기는 176,734,616바이트다. SHA-256은 `97905b759373fb769a06afd8eaa06aaeaebf8cf50cc980776b226a94695be696`다. 서명 CI에서 JVM 테스트 311개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.16.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46277387955)
+
+API 29 에뮬레이터에서 Android 검사 22개를 확인했다. 공개 APK를 앱 업데이트 피드에 연결한다. [검토 화면과 검증 범위](docs/app-review/interface-polish-0.16/README.md) · [업데이트 피드](updates/android.json)
+
 - 홈에서 날씨 판단을 묶고 출발 버튼과 상세를 가까이 둔다. 하단 러닝 탭에 실제 기록·일시정지 상태를 표시한다.
 - 같은 코스의 날짜별 평균 페이스를 그래프로 보고 이번 기록과 직전 기록의 차이를 읽는다.
 - 시작 시각이 지난 당일 참가 파티를 바로 열고, 시작과 동시에 새 참가의 가능 여부를 갱신한다.

@@ -1,19 +1,19 @@
 {
   "preview": {
-    "version": "0.15.0-dev",
-    "versionCode": 40,
-    "fileName": "runmoni-0.15.0-dev.apk",
-    "sizeBytes": 176701792,
-    "sha256": "f4e7d1d604e68c00b3775f143bd8f7c06785c03738590453f168aab90467282d",
+    "version": "0.16.0-dev",
+    "versionCode": 41,
+    "fileName": "runmoni-0.16.0-dev.apk",
+    "sizeBytes": 176734616,
+    "sha256": "97905b759373fb769a06afd8eaa06aaeaebf8cf50cc980776b226a94695be696",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "c5e798e96998e947f65efced870f33fa4a309d37",
+    "sourceRevision": "e9ac5070896502ce93ad33cbfa06b1a6b1da80b8",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.15.0-dev/runmoni-0.15.0-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.15.0-dev",
-    "notes": "전·후반 페이스와 같은 코스 비교, 출발 전 GPS, 훈련 저장과 위젯 종료를 개선했습니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.16.0-dev/runmoni-0.16.0-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.16.0-dev",
+    "notes": "홈 날씨, 러닝 탭, 같은 코스 그래프, 당일 참가 파티와 위젯·옷장 미리보기를 개선했습니다."
   },
   "schemaVersion": 1,
   "stable": null
