@@ -89,6 +89,7 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
     }
     val center = state.discoveryCenter ?: own?.let { RouteMapCenter(it.latitude, it.longitude) }
     val sharingEnabled = state.sharingPreferenceEnabled || state.publicLocation
+    val sharingPrepared = state.sharingPreferenceEnabled && !state.publicLocation && !state.sharing.busy
     val needsProfile = panel == DiscoveryPanel.RUNNERS && !state.signedIn && !sharingEnabled
     val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("runner_discovery")) {
@@ -134,19 +135,21 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
                         }
                     },
                 )
-                if (sharingEnabled) Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
-                    .padding(start = pageGutter(), end = pageGutter(), top = 4.dp, bottom = 8.dp)
-                    .testTag("runner_discovery_sharing_controls")) {
+                if (sharingEnabled) Row(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
+                    .padding(horizontal = pageGutter()).testTag("runner_discovery_sharing_controls"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(when {
-                        state.publicLocation -> "내 위치 공유 중"
-                        state.sharing.busy -> "위치 공유 연결 중…"
-                        else -> "공유 준비됨 · 러닝을 시작하면 약 100m 단위 위치를 공유해요."
+                        state.publicLocation -> "위치 공유 중"
+                        state.sharing.busy -> "공유 연결 중"
+                        else -> "공유 준비됨"
                     }, style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Primary,
-                        modifier = Modifier.testTag(if (state.publicLocation || state.sharing.busy) "runner_sharing_status" else "runner_sharing_prepared")
+                        modifier = Modifier.weight(1f).testTag(if (sharingPrepared) "runner_sharing_prepared" else "runner_sharing_status")
                             .semantics { liveRegion = LiveRegionMode.Polite })
-                    DiscoveryAction(if (state.publicLocation) "내 위치 공유 끄기" else "위치 공유 설정 끄기",
-                        { actions.setPublicLocation(false) }, "toggle_runner_sharing")
-                    state.sharing.error?.let { Text(it, color = RunmoniColors.CoralInk, style = MaterialTheme.typography.bodySmall) }
+                    val stopLabel = if (state.publicLocation) "내 위치 공유 끄기" else "위치 공유 설정 끄기"
+                    TextButton(onClick = { actions.setPublicLocation(false) }, shape = RunmoniShapes.Action,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("toggle_runner_sharing")
+                            .semantics { contentDescription = stopLabel }) { Text("끄기") }
                 }
             }
             if (panel != null || lookupActive) Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
@@ -176,11 +179,13 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
                 modifier = Modifier.fillMaxWidth().then(if (constrained) Modifier.height(mapHeight) else Modifier.weight(1f)),
                 interactiveMap = true, followCenter = center, onBoundsChanged = actions::setDiscoveryBounds,
                 recenterRequest = recenterRequest)
-            if (!sharingEnabled && (canLookup || state.sharing.error != null)) Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
+            if ((canLookup && !sharingEnabled) || sharingPrepared || state.sharing.error != null) Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
                 .padding(horizontal = pageGutter(), vertical = 12.dp).testTag("runner_discovery_details"),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (canLookup) DiscoveryAction(if (state.sharing.busy) "연결 중…" else "러닝 위치 공유 설정",
+                if (canLookup && !sharingEnabled) DiscoveryAction(if (state.sharing.busy) "연결 중…" else "러닝 위치 공유 설정",
                     { actions.setPublicLocation(true) }, "toggle_runner_sharing", enabled = !state.sharing.busy)
+                if (sharingPrepared) Text("러닝을 시작하면 약 100m 단위 위치를 공유해요.",
+                    style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                 state.sharing.error?.let { Text(it, color = RunmoniColors.CoralInk, style = MaterialTheme.typography.bodySmall) }
             }
         }
