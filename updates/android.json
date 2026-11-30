@@ -1,19 +1,19 @@
 {
   "preview": {
-    "version": "0.16.0-dev",
-    "versionCode": 41,
-    "fileName": "runmoni-0.16.0-dev.apk",
-    "sizeBytes": 176734616,
-    "sha256": "97905b759373fb769a06afd8eaa06aaeaebf8cf50cc980776b226a94695be696",
+    "version": "0.17.0-dev",
+    "versionCode": 42,
+    "fileName": "runmoni-0.17.0-dev.apk",
+    "sizeBytes": 176816536,
+    "sha256": "7f41c6e37a6722fabc46bca43a8474ce0cb5d7e06f95711575269b3d5c50d8d1",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "e9ac5070896502ce93ad33cbfa06b1a6b1da80b8",
+    "sourceRevision": "8f086a6934b9e78208d9fd16c69742fb38be927b",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.16.0-dev/runmoni-0.16.0-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.16.0-dev",
-    "notes": "홈 날씨, 러닝 탭, 같은 코스 그래프, 당일 참가 파티와 위젯·옷장 미리보기를 개선했습니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.17.0-dev/runmoni-0.17.0-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.17.0-dev",
+    "notes": "주간 활동, 야외 목표, 1km 구간 분석과 기록 날짜 이동을 개선하고 지도 위에 내 위치 공유 끄기를 배치했습니다."
   },
   "schemaVersion": 1,
   "stable": null
