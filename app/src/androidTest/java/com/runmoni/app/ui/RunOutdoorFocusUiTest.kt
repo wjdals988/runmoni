@@ -14,6 +14,8 @@ import com.runmoni.app.domain.ActiveRun
 import com.runmoni.app.domain.AppAppearance
 import com.runmoni.app.domain.AppState
 import com.runmoni.app.domain.LocationAccess
+import com.runmoni.app.domain.RunGoal
+import com.runmoni.app.domain.RunGoalKind
 import com.runmoni.app.domain.RunIntervalPlan
 import com.runmoni.app.domain.RunPersistenceState
 import com.runmoni.app.domain.RunPhase
@@ -73,7 +75,8 @@ class RunOutdoorFocusUiTest : RunmoniDesignTestBase() {
 
     @Test fun shortLargeTextWindowKeepsDistanceGpsAndRunControlsUsable() {
         val state = mutableStateOf(AppState(activeRun = ActiveRun(id = "outdoor-focus", phase = RunPhase.RUNNING,
-            distanceMeters = 5_230.0, activeDurationMillis = 1_200_000, currentPaceSecondsPerKm = 233, accuracyMeters = 6f),
+            distanceMeters = 5_230.0, activeDurationMillis = 1_200_000, currentPaceSecondsPerKm = 233,
+            accuracyMeters = 6f, goal = RunGoal(RunGoalKind.DISTANCE, 6)),
             locationAccess = LocationAccess(true, true), runPersistence = RunPersistenceState(initialized = true)))
         val actions = RunmoniUiTest.FakeActions(state)
         compose.setContent { ViewportBox(Viewport(320, 2f)) {
@@ -83,6 +86,7 @@ class RunOutdoorFocusUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("open_run_outdoor").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         fullyVisible("run_distance", "running_scroll_viewport").assertTextEquals("5.23")
         fullyVisible("gps_status", "running_scroll_viewport").assertTextEquals("GPS 수신 중")
+        fullyVisible("outdoor_run_goal", "running_scroll_viewport").assertTextEquals("6 km 목표 · 770 m 남음")
         fullyVisible("close_run_outdoor", "running_scroll_viewport", minimumTarget = true)
         fullyVisible("pause_run", "run_control_bar", minimumTarget = true)
         fullyVisible("finish_run", "run_control_bar", minimumTarget = true)
@@ -90,7 +94,9 @@ class RunOutdoorFocusUiTest : RunmoniDesignTestBase() {
 
         compose.runOnIdle { state.value = state.value.copy(locationAccess = LocationAccess(true, false)) }
         fullyVisible("gps_status", "running_scroll_viewport").assertTextEquals("GPS 꺼짐")
+        compose.onNodeWithTag("outdoor_run_goal").assertTextEquals("6 km 목표 · 770 m 남음 (기록 기준)")
         compose.onNodeWithTag("pause_run").performClick()
+        compose.onNodeWithTag("outdoor_run_goal").assertTextEquals("6 km 목표 · 770 m 남음 (기록 기준)")
         fullyVisible("resume_run", "run_control_bar", minimumTarget = true)
         compose.onNodeWithTag("finish_run").performClick()
         compose.onNodeWithTag("cancel_finish_run").performClick()
@@ -118,6 +124,33 @@ class RunOutdoorFocusUiTest : RunmoniDesignTestBase() {
         fullyVisible("pause_run", "run_control_bar", minimumTarget = true)
         fullyVisible("finish_run", "run_control_bar", minimumTarget = true)
         capture("run-outdoor-interval-320-font2-fixture")
+    }
+
+    @Test fun configuredTimeGoalUsesActiveTimeAndYieldsToTheCurrentInterval() {
+        val run = ActiveRun(id = "outdoor-goal", phase = RunPhase.RUNNING, distanceMeters = 2_740.0,
+            activeDurationMillis = 1_020_000, currentPaceSecondsPerKm = 368, accuracyMeters = 6f,
+            goal = RunGoal(RunGoalKind.DURATION, 20), interval = RunIntervalPlan(120, 60, 6))
+        val state = mutableStateOf(AppState(activeRun = run, locationAccess = LocationAccess(true, true),
+            runPersistence = RunPersistenceState(initialized = true)))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent { ViewportBox(Viewport(390, 1f)) {
+            CompositionLocalProvider(LocalRunmoniMotionEnabled provides false) { RunmoniApp(state.value, actions) }
+        } }
+        compose.onNodeWithTag("nav_run").performClick()
+        compose.onNodeWithTag("open_run_outdoor").performClick()
+        compose.onNodeWithTag("outdoor_interval_stage").assertTextEquals("회복 6/6회")
+        compose.onNodeWithTag("outdoor_run_goal").assertDoesNotExist()
+
+        compose.runOnIdle { state.value = state.value.copy(activeRun = run.copy(activeDurationMillis = 1_080_000)) }
+        compose.onNodeWithTag("outdoor_interval_stage").assertTextEquals("인터벌 완료 · 기록 계속")
+        val goal = fullyVisible("outdoor_run_goal", "running_scroll_viewport")
+        goal.assertTextEquals("20분 목표 · 2:00 남음")
+        capture("outdoor-goal-390")
+
+        compose.onNodeWithTag("pause_run").performClick()
+        goal.assertTextEquals("20분 목표 · 2:00 남음")
+        compose.runOnIdle { state.value = state.value.copy(activeRun = run.copy(activeDurationMillis = 1_200_000)) }
+        goal.assertTextEquals("20분 목표 달성")
     }
 
     @Test fun intervalFocusUsesCurrentAndNextPhaseAndMovesOnlyOnTheAdjacentLiveTransition() {

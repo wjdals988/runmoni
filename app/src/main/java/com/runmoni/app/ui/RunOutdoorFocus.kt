@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.runmoni.app.domain.ActiveRun
+import com.runmoni.app.domain.RunGoalKind
 import com.runmoni.app.domain.RunIntervalPlan
 import com.runmoni.app.domain.RunIntervalProgress
 import com.runmoni.app.domain.RunIntervalStage
@@ -113,6 +116,31 @@ internal fun OutdoorRunPanel(
             Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_pace"))
         }
+        if (!timingInterval) OutdoorRunGoal(run, gpsTone)
+    }
+}
+
+@Composable
+private fun OutdoorRunGoal(run: ActiveRun, gpsTone: RunGpsTone) {
+    val goal = run.goal ?: return
+    val distanceGoal = goal.kind == RunGoalKind.DISTANCE
+    if (distanceGoal && (!run.distanceMeters.isFinite() || run.distanceMeters < 0)) return
+
+    val progress = goal.progress(run.distanceMeters, run.activeDurationMillis)
+    val recorded = distanceGoal && (run.phase != RunPhase.RUNNING || gpsTone != RunGpsTone.Ready)
+    val label = when {
+        progress.reached -> "${goal.label} 목표 달성"
+        recorded -> "${goal.label} 목표 · ${progress.remainingLabel} 남음 (기록 기준)"
+        else -> "${goal.label} 목표 · ${progress.remainingLabel} 남음"
+    }
+    val ink = if (progress.reached) RunmoniTrack.Recovery else RunmoniTrack.Detail
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(if (progress.reached) Icons.Outlined.CheckCircle else Icons.Outlined.Flag, null,
+            Modifier.size(16.dp), tint = ink)
+        Text(label, color = ink, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.testTag("outdoor_run_goal").then(
+                if (progress.reached) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier))
     }
 }
 

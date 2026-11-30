@@ -89,4 +89,22 @@ class RecentRunActivityTest {
         assertEquals(RecentRunAvailability.UNAVAILABLE, result.availability)
         assertNull(result.totals)
     }
+
+    @Test fun selectionTracksCalendarDatesAcrossTheRollingWindowAndKeepsLoggedZeroDistance() {
+        val first = run("first", "2026-11-07T15:00:00Z", 3200.0).completed()
+        val zeroDistance = run("stopped", "2026-11-13T15:30:00Z", 0.0).completed()
+        val records = listOf(zeroDistance, first)
+        val firstDate = today.minusDays(6)
+        val emptyDate = today.minusDays(2)
+        val history = recentRunActivity(records, today, seoul, initialized = true, historyUnavailable = false)
+
+        assertEquals(RecentRunDay(today, 0.0, 1, 360_000), history.selectedDay(null))
+        assertEquals(firstDate, history.selectedDay(firstDate.toEpochDay())?.date)
+        assertEquals(RecentRunDay(emptyDate, 0.0, 0, 0), history.selectedDay(emptyDate.toEpochDay()))
+
+        val rolled = recentRunActivity(records, today.plusDays(1), seoul, initialized = true, historyUnavailable = true)
+        assertEquals(today, rolled.selectedDay(firstDate.toEpochDay())?.date)
+        assertEquals(emptyDate, rolled.selectedDay(emptyDate.toEpochDay())?.date)
+        assertNull(recentRunActivity(emptyList(), today, seoul, initialized = false, historyUnavailable = false).selectedDay(null))
+    }
 }

@@ -7,6 +7,13 @@ import kotlin.math.pow
 
 internal data class RunResultSplit(val kilometer: Int, val paceSeconds: Long)
 
+internal data class RunLapPaceSpread(
+    val fastest: List<RunResultSplit>,
+    val slowest: List<RunResultSplit>,
+) {
+    val differenceSeconds: Long get() = slowest.first().paceSeconds - fastest.first().paceSeconds
+}
+
 internal data class RunHalfPace(
     val kilometersPerHalf: Int,
     val completedKilometers: Int,
@@ -30,6 +37,7 @@ internal data class RunResultAnalysis(
     val elapsedMillis: Long?,
     val completedKilometers: Int,
     val halfPace: RunHalfPace?,
+    val lapPaceSpread: RunLapPaceSpread?,
 ) {
     val hasMissingSplits: Boolean get() = completedKilometers > splits.size
 
@@ -61,6 +69,11 @@ internal data class RunResultAnalysis(
             val average = if (distance >= 10 && activeMillis > 0) (activeMillis / distance).toLong().takeIf { it > 0 }
                 else null
             val finished = record.startedAtMillis > 0 && record.finishedAtMillis > record.startedAtMillis
+            val lapPaceSpread = if (finished && fastest.isNotEmpty()) {
+                val slowestPace = splits.maxOf { it.paceSeconds }
+                // Ranking and spread use the same whole seconds shown in the plot and table.
+                RunLapPaceSpread(fastest, splits.filter { it.paceSeconds == slowestPace })
+            } else null
             val elapsed = record.elapsedDurationMillis.takeIf {
                 finished && activeMillis > 0 && it in activeMillis..(record.finishedAtMillis - record.startedAtMillis)
             }
@@ -77,7 +90,7 @@ internal data class RunResultAnalysis(
                     distance - wholeKilometers * 1_000.0)
             } else null
             val scale = if (splits.size >= 2) scaleFor(splits.map { it.paceSeconds } + listOfNotNull(average)) else null
-            return RunResultAnalysis(splits, fastest, average, scale, elapsed, wholeKilometers, halfPace)
+            return RunResultAnalysis(splits, fastest, average, scale, elapsed, wholeKilometers, halfPace, lapPaceSpread)
         }
 
         private fun scaleFor(paces: List<Long>): RunPaceScale {

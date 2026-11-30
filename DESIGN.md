@@ -1,3 +1,7 @@
+# 0.17 훈련량과 목표의 시각화
+
+홈의 주간 거리는 종이색 표면에서 경로 블루 막대의 높이로 비교한다. 날짜는 시간순으로 배치하고 거리·횟수·활동 시간은 선택한 날짜 아래에서 같은 숫자 기준선에 맞춘다. 기록이 있는 날과 값이 없는 날을 구별한다. 야외 집중의 거리 화면은 짙은 트랙 표면에 남은 목표와 달성 문구를 놓는다. 구간별 차이와 기록일 선택은 앱 고유의 경로색·포레스트 조작색과 시스템 한글 서체를 사용한다. [다섯 기준과 반영 목록](docs/app-review/runner-training-0.17/README.md) · [기존 레이아웃 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)
+
 # 0.16 홈의 출발 판단과 코스 추세
 
 홈은 날짜와 미니미 옆의 날씨 판단, 전체 폭 출발 버튼, 바로 아래 날씨 상세, 최근 기록 순으로 읽는다. 공통 바깥 여백 20·24·32dp와 시스템 한글 산세리프를 쓴다. 종이색 `#FDFEFA`, 어두운 바탕 `#141B19`, 행동색 `#23533D`, 트랙 `#172824`에 실제 페이스를 그리는 경로 블루 `#285E76`와 야외 수치의 라임 `#D4F781`을 맞춘다. 하단 러닝 탭의 모양과 읽기 안내는 기록·일시정지 상태에 따라 바뀐다. [표면과 강조 참고](https://design.google/library/expressive-material-design-google-research) · [배치 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)
