@@ -213,8 +213,10 @@ class RunShareUiTest : RunmoniDesignTestBase() {
                             choose("run_share_style_choices", "run_share_style_2")
                             choose("run_share_tone_choices", "run_share_tone_1")
                             choose("run_share_placement_choices", "run_share_placement_0")
+                            fullyVisible("run_share_inclusion").performClick()
                             compose.onNodeWithTag("run_share_name").performScrollTo()
-                            action("run_share_name")
+                                .assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+                            compose.onNodeWithTag("close_run_share_inclusion").assertIsDisplayed().performClick()
                             compose.runOnIdle {
                                 assertEquals(RunShareStyle.STAMP, draft.value.style)
                                 assertEquals(RunShareTextTone.DARK, draft.value.textTone)
@@ -329,11 +331,13 @@ class RunShareUiTest : RunmoniDesignTestBase() {
         assertEquals("내 페이스로 ", restored.caption)
         assertEquals(RunShareStyle.CLEAN, restored.style)
         assertEquals(.25f, restored.recordY, 0f)
+        assertFalse(restored.showRoute)
         val custom = restored.copy(style = RunShareStyle.STAMP, textTone = RunShareTextTone.DARK,
-            recordX = .23f, recordY = .63f)
+            recordX = .23f, recordY = .63f, showRoute = true)
         val saverScope = object : SaverScope { override fun canBeSaved(value: Any) = true }
-        val saved = with(RunShareDraftSaver) { saverScope.save(custom) }
-        assertEquals(custom, RunShareDraftSaver.restore(requireNotNull(saved)))
+        val saved = requireNotNull(with(RunShareDraftSaver) { saverScope.save(custom) })
+        assertEquals(custom, RunShareDraftSaver.restore(saved))
+        assertFalse(requireNotNull(RunShareDraftSaver.restore((saved as List<*>).dropLast(1))).showRoute)
         val draft = mutableStateOf(RunShareDraft())
         val tool = mutableStateOf(1)
         val attached = mutableStateOf(true)

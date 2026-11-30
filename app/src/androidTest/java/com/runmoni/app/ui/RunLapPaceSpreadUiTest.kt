@@ -10,6 +10,29 @@ import com.runmoni.app.domain.RunRecord
 import org.junit.Test
 
 class RunLapPaceSpreadUiTest : RunmoniDesignTestBase() {
+    @Test fun checkpointTableShowsRecordedActiveTimeAndLeavesTimesAfterGapsUnknown() {
+        val record = RunRecord("checkpoints", 1_730_000_000_000, 1_730_002_200_000,
+            distanceMeters = 5_250.0, activeDurationMillis = 1_800_000, elapsedDurationMillis = 2_200_000,
+            splits = listOf(KmSplit(1, 304_900), KmSplit(2, 302_900), KmSplit(3, 301_000), KmSplit(5, 298_000)))
+        val actions = RunmoniUiTest.FakeActions(mutableStateOf(AppState(records = listOf(record))))
+        val viewport = mutableStateOf(Viewport(390, 1f))
+        compose.setContent { RunmoniTheme(darkTheme = false) { ViewportBox(viewport.value) {
+            RunRecordScreen(record, actions, onBack = {}, onShare = {})
+        } } }
+
+        compose.onNodeWithTag("record_split_2").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("record_split_2").assertTextContains("10:07")
+            .assertContentDescriptionEquals("1–2 km, 페이스 5:02 /km, 누적 러닝 시간 10:07")
+        compose.onNodeWithTag("record_selected_split").assertTextContains("2km까지 누적 러닝 시간 10:07")
+        compose.onNodeWithTag("record_split_5").assertTextContains("—")
+        compose.onNodeWithTag("record_checkpoint_table").performScrollTo()
+        capture("run-checkpoints-390")
+        compose.runOnIdle { viewport.value = Viewport(320, 1.45f) }
+        compose.onNodeWithTag("record_split_5").performScrollTo().performClick().assertIsSelected()
+            .assertTextContains("누적 확인 불가")
+        compose.onNodeWithTag("record_split_3").assertTextContains("누적 15:08")
+    }
+
     @Test fun darkResultShowsMeasuredPaceSpreadAndJumpsToEachSavedExtreme() {
         val record = RunRecord("lap-spread", 1_730_000_000_000, 1_730_002_650_000,
             distanceMeters = 8_240.0, activeDurationMillis = 2_500_000, elapsedDurationMillis = 2_650_000,

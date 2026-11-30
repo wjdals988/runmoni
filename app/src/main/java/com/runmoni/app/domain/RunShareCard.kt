@@ -37,6 +37,7 @@ data class RunShareDraft(
     val textTone: RunShareTextTone = RunShareTextTone.LIGHT,
     val recordX: Float = .5f,
     val recordY: Float = if (placement == RunSharePlacement.TOP) .25f else .80f,
+    val showRoute: Boolean = false,
 ) {
     /** Call at the rendering/export boundary; editable text should retain its trailing spaces while typing. */
     fun normalized() = copy(

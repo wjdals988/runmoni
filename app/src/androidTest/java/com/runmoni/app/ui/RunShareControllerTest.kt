@@ -6,18 +6,25 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunRecord
+import com.runmoni.app.domain.RunShareContent
+import com.runmoni.app.domain.RunShareDraft
+import com.runmoni.app.domain.TrackPoint
+import com.runmoni.app.sharing.RunShareCardRenderer
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.*
@@ -183,6 +190,119 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
                 val root = File(app.cacheDir, "exports/run-shares").canonicalFile
                 ownedCacheFiles().filterNot { it in beforeCache }.forEach { File(root, it).delete() }
                 assertEquals("Original owned gallery rows are preserved", before.keys, ownedImages().keys)
+            }
+        }
+    }
+
+    @Test fun routeInclusionIsOptInAndThePrivateExportMatchesTheLatestPreview() {
+        val before = ownedImages()
+        val beforeCache = ownedCacheFiles()
+        val now = System.currentTimeMillis()
+        val start = now - 1_200_000L
+        val record = RunRecord("route-privacy-synthetic-run", start, now,
+            distanceMeters = 5230.0, activeDurationMillis = 1_200_000L, points = listOf(
+                TrackPoint(0, 0.0, 0.0, 5f, start),
+                TrackPoint(1, 0.0, .001, 5f, start + 22_000),
+                TrackPoint(2, .0005, .001, 5f, start + 42_000),
+                TrackPoint(3, .0005, .0002, 5f, start + 65_000),
+            ))
+        val avatar = AvatarStyle(top = 1, bottom = 1, shoes = 2)
+        val nickname = "FixturePrivacyName"
+        val visible = mutableStateOf(true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val chooserMonitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_CHOOSER),
+            Instrumentation.ActivityResult(Activity.RESULT_CANCELED, Intent()), true)
+        try {
+            compose.setContent {
+                if (visible.value) RunmoniTheme(darkTheme = false) {
+                    ViewportBox(Viewport(390, 1f)) {
+                        RunShareScreen(record, avatar, nickname, recordAvailable = true,
+                            authorize = { true }, onBack = { visible.value = false })
+                    }
+                }
+            }
+            fun waitForExactPreview() {
+                compose.waitUntil(120_000) {
+                    compose.onAllNodes(hasTestTag("save_run_share") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            val inclusion = compose.onNodeWithTag("run_share_inclusion")
+            val routeChoice = compose.onNodeWithTag("run_share_route")
+            val close = compose.onNodeWithTag("close_run_share_inclusion")
+            val routePreview = compose.onNode(hasContentDescription("경로 윤곽 포함", substring = true))
+            val nicknamePreview = compose.onNode(hasContentDescription(nickname, substring = true))
+            val datePreview = compose.onNode(hasContentDescription(requireNotNull(RunShareContent.from(record)).date, substring = true))
+            waitForExactPreview()
+            inclusion.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "경로 숨김"))
+            routePreview.assertDoesNotExist()
+            datePreview.assertIsDisplayed()
+            inclusion.performClick()
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag("run_share_route") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            routeChoice.assertIsOff().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+            capture("share-route-options-390")
+            routeChoice.performClick().assertIsOn()
+            compose.onNodeWithTag("run_share_name").performScrollTo().performClick().assertIsOn()
+            close.performClick()
+            waitForExactPreview()
+            routePreview.assertIsDisplayed()
+            nicknamePreview.assertIsDisplayed()
+            capture("share-route-enabled-390")
+            val oldSave = compose.onNodeWithTag("save_run_share").fetchSemanticsNode().config[RecordActionSnapshot]
+            val oldShare = compose.onNodeWithTag("send_run_share").fetchSemanticsNode().config[RecordActionSnapshot]
+
+            inclusion.performClick()
+            val hideRoute = requireNotNull(routeChoice.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            compose.runOnIdle {
+                hideRoute.invoke()
+                oldSave.invoke()
+                oldShare.invoke()
+            }
+            routeChoice.assertIsOff()
+            compose.onNodeWithTag("run_share_name").performScrollTo().performClick().assertIsOff()
+            compose.onNodeWithTag("run_share_date").performScrollTo().performClick().assertIsOff()
+            close.performClick()
+            waitForExactPreview()
+            assertEquals(before.keys, ownedImages().keys)
+            assertEquals(beforeCache, ownedCacheFiles())
+            assertEquals(0, chooserMonitor.hits)
+            routePreview.assertDoesNotExist()
+            nicknamePreview.assertDoesNotExist()
+            datePreview.assertDoesNotExist()
+            capture("share-route-hidden-390")
+            compose.waitUntil(30_000) {
+                compose.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && compose.activity.hasWindowFocus()
+            }
+            compose.onNodeWithTag("save_run_share").performClick()
+            compose.waitUntil(90_000) { compose.onAllNodesWithTag("run_share_message").fetchSemanticsNodes().isNotEmpty() }
+            val saved = ownedImages().filterKeys { it !in before }.values.single()
+            val output = app.contentResolver.openInputStream(saved.uri)!!.use { BitmapFactory.decodeStream(it)!! }
+            val source = avatarBitmap(app, avatar, 2, running = true)
+            val expected = RunShareCardRenderer.render(requireNotNull(RunShareContent.from(record)),
+                RunShareDraft(showDate = false), null, source)
+            fun pixels(bitmap: Bitmap) = IntArray(bitmap.width * bitmap.height).also {
+                bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            }
+            try {
+                assertEquals(0, saved.pending)
+                assertArrayEquals("Gallery PNG matches the exact private draft after hiding all optional information",
+                    pixels(expected), pixels(output))
+            } finally {
+                expected.recycle()
+                output.recycle()
+            }
+        } finally {
+            try {
+                compose.runOnIdle { visible.value = false }
+                compose.waitForIdle()
+            } finally {
+                instrumentation.removeMonitor(chooserMonitor)
+                ownedImages().filterKeys { it !in before }.values.forEach { app.contentResolver.delete(it.uri, null, null) }
+                val root = File(app.cacheDir, "exports/run-shares").canonicalFile
+                ownedCacheFiles().filterNot { it in beforeCache }.forEach { File(root, it).delete() }
+                assertEquals(before.keys, ownedImages().keys)
             }
         }
     }

@@ -5,7 +5,7 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 
-internal data class RunResultSplit(val kilometer: Int, val paceSeconds: Long)
+internal data class RunResultSplit(val kilometer: Int, val paceSeconds: Long, val cumulativeActiveMillis: Long?)
 
 internal data class RunLapPaceSpread(
     val fastest: List<RunResultSplit>,
@@ -55,13 +55,22 @@ internal data class RunResultAnalysis(
             // The durations of disjoint completed kilometers fit inside the active timer.
             // Subtraction also handles malformed historical values without an overflow.
             var timeRemaining = activeMillis
-            val splits = if (candidates.all { split ->
-                    if (split.durationMillis > timeRemaining) false
-                    else {
-                        timeRemaining -= split.durationMillis
-                        true
-                    }
-                }) candidates.map { RunResultSplit(it.kilometer, it.durationMillis / 1_000) } else emptyList()
+            val durationsFit = candidates.all { split ->
+                if (split.durationMillis > timeRemaining) false
+                else {
+                    timeRemaining -= split.durationMillis
+                    true
+                }
+            }
+            var cumulativeMillis = 0L
+            val splits = if (durationsFit) candidates.mapIndexed { index, split ->
+                // A missing or ambiguous kilometer makes all later passage times unknown.
+                val passage = if (split.kilometer == index + 1) {
+                    cumulativeMillis += split.durationMillis
+                    cumulativeMillis
+                } else null
+                RunResultSplit(split.kilometer, split.durationMillis / 1_000, passage)
+            } else emptyList()
 
             val fastestPace = splits.minOfOrNull { it.paceSeconds }
             val fastest = if (splits.size >= 2 && !record.interrupted) splits.filter { it.paceSeconds == fastestPace }

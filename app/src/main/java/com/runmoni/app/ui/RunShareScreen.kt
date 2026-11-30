@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
@@ -66,7 +68,7 @@ import kotlinx.coroutines.flow.conflate
 internal val RunShareDraftSaver = listSaver<RunShareDraft, Any>(
     save = { listOf(it.ratio.name, it.theme.name, it.placement.name, it.caption, it.showDate, it.showName,
         it.showAvatar, it.avatarX, it.avatarY, it.avatarScale, it.photoZoom, it.photoX, it.photoY,
-        it.style.name, it.textTone.name, it.recordX, it.recordY) },
+        it.style.name, it.textTone.name, it.recordX, it.recordY, it.showRoute) },
     restore = { values -> runCatching {
         RunShareDraft(RunShareRatio.valueOf(values[0] as String), RunShareTheme.valueOf(values[1] as String),
             RunSharePlacement.valueOf(values[2] as String), values[3] as String, values[4] as Boolean,
@@ -75,15 +77,17 @@ internal val RunShareDraftSaver = listSaver<RunShareDraft, Any>(
                 // Thirteen-field drafts predate styles and independent record placement.
                 if (values.size >= 17) old.copy(style = RunShareStyle.valueOf(values[13] as String),
                     textTone = RunShareTextTone.valueOf(values[14] as String),
-                    recordX = values[15] as Float, recordY = values[16] as Float) else old
+                    recordX = values[15] as Float, recordY = values[16] as Float,
+                    showRoute = values.getOrNull(17) as? Boolean ?: false) else old
             }
     }.getOrNull() },
 )
 
 private data class SharePhoto(val uri: String, val bitmap: Bitmap)
 private data class ShareRenderInput(val content: RunShareContent, val draft: RunShareDraft,
-    val photo: Bitmap?, val avatar: Bitmap?, val name: String)
+    val photo: Bitmap?, val avatar: Bitmap?, val name: String, val route: RunShareRoute?)
 private data class RenderedShare(val input: ShareRenderInput, val bitmap: Bitmap)
+private data class ShareRoutePreparation(val outline: RunShareRoute?)
 
 internal enum class ShareExportDestination { Gallery, Chooser }
 
@@ -118,7 +122,24 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     var exportJob by remember { mutableStateOf<Job?>(null) }
     val available by rememberUpdatedState(recordAvailable)
     val content = remember(record) { RunShareContent.from(record) }
-    val normalized = draft.normalized()
+    var preparedRoute by remember(record.id, record.points) {
+        mutableStateOf<ShareRoutePreparation?>(if (record.points.size < 2) ShareRoutePreparation(null) else null)
+    }
+    LaunchedEffect(record.id, record.points) {
+        if (preparedRoute == null) {
+            preparedRoute = ShareRoutePreparation(withContext(Dispatchers.Default) { RunShareRoute.from(record.points) })
+        }
+    }
+    val outline = preparedRoute?.outline
+    val normalized = draft.normalized().copy(showRoute = draft.showRoute && outline != null)
+    val includedName = if (normalized.showName) RunShareText.clean(runnerName, 32) else ""
+    val resolvingRequestedRoute = draft.showRoute && preparedRoute == null
+    LaunchedEffect(preparedRoute) {
+        if (preparedRoute != null && outline == null && draft.showRoute) {
+            editRevision++
+            draft = draft.copy(showRoute = false)
+        }
+    }
     LaunchedEffect(recordAvailable, content) {
         if (!recordAvailable || content == null) { operation++; exportJob?.cancel(); exportDestination = null }
     }
@@ -158,8 +179,9 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     }
     val photoReady = !photoLoading && (savedPhotoUri == null || photo?.uri == savedPhotoUri) &&
         (requestedPhotoUri == null || requestedPhotoUri == photo?.uri)
-    val input = content?.let { ShareRenderInput(it, normalized, photo?.bitmap,
-        if (normalized.showAvatar) avatarImage else null, if (normalized.showName) runnerName else "") }
+    val input = content?.takeUnless { resolvingRequestedRoute }?.let { ShareRenderInput(it, normalized, photo?.bitmap,
+        if (normalized.showAvatar) avatarImage else null, includedName,
+        outline.takeIf { normalized.showRoute }) }
     val renderInput by rememberUpdatedState(input)
     LaunchedEffect(Unit) {
         // One worker follows the latest draft while a gesture is still moving.
@@ -172,7 +194,8 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
             try {
                 val bitmap = withContext(Dispatchers.Default) {
                     ensureActive()
-                    RunShareCardRenderer.render(candidate.content, candidate.draft, candidate.photo, candidate.avatar, candidate.name).also { produced = it }
+                    RunShareCardRenderer.render(candidate.content, candidate.draft, candidate.photo, candidate.avatar,
+                        candidate.name, candidate.route).also { produced = it }
                 }
                 ensureActive(); rendered = RenderedShare(candidate, bitmap); adopted = true
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -202,7 +225,7 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         val ticket = ++operation
         fun stillCurrent() = alive && available && ticket == operation && renderedEditRevision == editRevision &&
-            authorize() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            latestInput == input && authorize() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         exportDestination = if (toGallery) ShareExportDestination.Gallery else ShareExportDestination.Chooser
         operationError = null; message = null
         // These immutable values describe the exact preview, not a later selection.
@@ -240,7 +263,11 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         normalized.showAvatar && avatarError -> "미니미를 불러오지 못했어요. 미니미 표시를 끄거나 편집 화면을 다시 열어 주세요."
         else -> photoError ?: renderError
     }
-    val preview = rendered
+    val preview = rendered?.takeIf { frame ->
+        (!frame.input.draft.showDate || normalized.showDate && frame.input.content.date == content?.date) &&
+            (frame.input.name.isBlank() || frame.input.name == includedName) &&
+            (frame.input.route == null || normalized.showRoute && frame.input.route === outline)
+    }
     val displayedPhoto = photo?.bitmap?.takeIf { photoReady && preview?.input?.photo === it }
     val exporting = exportDestination != null
     RunShareEditorUi(draft, tool, preview?.bitmap, photo?.bitmap != null,
@@ -278,6 +305,7 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
             val run = frame.content
             listOf("공유 이미지 미리보기", "거리 ${run.distance} km, 러닝 시간 ${run.duration}, 평균 페이스 ${run.pace} /km",
                 run.date.takeIf { frame.draft.showDate }, frame.name.takeIf { it.isNotBlank() },
+                "경로 윤곽 포함".takeIf { frame.route != null },
                 frame.draft.caption.takeIf { it.isNotBlank() })
                 .filterNotNull().joinToString(". ")
         } ?: "공유 이미지 미리보기",
@@ -285,7 +313,7 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         previewDraft = preview?.input?.draft ?: draft,
         exportError = operationError,
         exportDestination = exportDestination,
-        photoTransformReady = displayedPhoto != null)
+        photoTransformReady = displayedPhoto != null, routeAvailable = outline != null, routePreparing = preparedRoute == null)
 }
 
 /** Controls and preview share one draft; Native layout tests inject only the already-rendered bitmap. */
@@ -296,11 +324,12 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
     onTransform: (Offset, Offset, Float) -> Unit, onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit,
     previewDescription: String = "공유 이미지 미리보기", photoClearable: Boolean = photoPresent,
     previewDraft: RunShareDraft = draft, exportError: String? = null, exportDestination: ShareExportDestination? = null,
-    photoTransformReady: Boolean = photoPresent) {
+    photoTransformReady: Boolean = photoPresent, routeAvailable: Boolean = false, routePreparing: Boolean = false) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     val latestTransform by rememberUpdatedState(onTransform)
     var photoPositionExpanded by rememberSaveable { mutableStateOf(false) }
+    var showInclusion by rememberSaveable { mutableStateOf(false) }
     // API29 adds only residual occlusion after classic fitting, never raw IME twice.
     val contentInsets = legacyEditablePageWindowPolicy()
         ?: WindowInsets.safeDrawing.union(WindowInsets.ime)
@@ -310,9 +339,25 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
           // IME and short windows can leave less room than the two export actions.
           // Keep Back fixed and let those actions join the single body scroll.
           val scrollFooter = maxHeight < 280.dp || LocalDensity.current.fontScale >= 1.3f && maxHeight < 420.dp
+          val showInclusionLabel = maxWidth >= 360.dp && LocalDensity.current.fontScale < 1.3f
+          val routeIncluded = routeAvailable && draft.showRoute
           Column(Modifier.fillMaxSize()) {
             PageTopBar("기록 공유", onBack, closeLabel = "러닝 기록으로 돌아가기",
-                closeTag = "close_run_share", compact = true)
+                closeTag = "close_run_share", compact = true) {
+                val button = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("run_share_inclusion")
+                    .semantics { stateDescription = if (routeIncluded) "경로 윤곽 포함" else "경로 숨김" }
+                if (showInclusionLabel) TextButton(onClick = { showInclusion = true }, enabled = editable,
+                    shape = RunmoniShapes.Action, modifier = button,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Column {
+                        Text("포함 정보", style = MaterialTheme.typography.labelMedium)
+                        Text(if (routeIncluded) "경로 윤곽 포함" else "경로 숨김", style = MaterialTheme.typography.labelSmall,
+                            color = RunmoniColors.Muted)
+                    }
+                } else IconButton(onClick = { showInclusion = true }, enabled = editable, modifier = button) {
+                    Icon(if (routeIncluded) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, "포함 정보")
+                }
+            }
             HorizontalDivider(color = RunmoniColors.Line)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val compact = scrollFooter || LocalDensity.current.fontScale >= 1.3f || maxWidth < 360.dp
@@ -445,12 +490,6 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                     singleLine = true,
                                     supportingText = { Text("${draft.caption.codePointCount(0, draft.caption.length)} / 60") },
                                     enabled = editable, modifier = Modifier.fillMaxWidth().testTag("run_share_caption"))
-                                ToggleRow("날짜", "러닝한 날짜를 표시해요.", draft.showDate,
-                                    { onDraft(draft.copy(showDate = it)) }, editable, "run_share_date")
-                                ToggleRow("닉네임", "현재 기기 프로필 이름을 표시해요.", draft.showName,
-                                    { onDraft(draft.copy(showName = it)) }, editable, "run_share_name")
-                                Text("거리·시간·페이스는 저장한 기록을 사용해요. GPS 경로는 공유 이미지에 넣지 않아요.",
-                                    style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                             }
                             else -> {
                                 ToggleRow("내 미니미", "현재 착용한 옷차림을 넣어요.", draft.showAvatar,
@@ -478,6 +517,26 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
           }
         }
     }
+    if (showInclusion) DismissibleAlertDialog(onDismissRequest = { showInclusion = false },
+        title = { Text("포함 정보") },
+        confirmButton = {
+            TextButton(onClick = { showInclusion = false }, shape = RunmoniShapes.Action,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("close_run_share_inclusion")) { Text("완료") }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToggleRow("경로 윤곽", when {
+                    routeAvailable -> "경로 모양으로 장소를 알아볼 수 있어요."
+                    routePreparing -> "저장된 경로를 확인하는 중이에요."
+                    else -> "확인할 수 있는 저장 경로가 없어요."
+                }, routeAvailable && draft.showRoute, { onDraft(draft.copy(showRoute = it)) },
+                    editable && routeAvailable, "run_share_route")
+                ToggleRow("날짜", "러닝한 날짜를 표시해요.", draft.showDate,
+                    { onDraft(draft.copy(showDate = it)) }, editable, "run_share_date")
+                ToggleRow("닉네임", "현재 기기 프로필 이름을 표시해요.", draft.showName,
+                    { onDraft(draft.copy(showName = it)) }, editable, "run_share_name")
+            }
+        })
 }
 
 @Composable

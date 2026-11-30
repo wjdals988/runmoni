@@ -1,0 +1,82 @@
+package com.runmoni.app.domain
+
+/** Canvas fractions only. No absolute coordinates, timestamps, map data or endpoints. */
+data class RunShareRoutePoint(val x: Float, val y: Float)
+
+class RunShareRoute private constructor(val segments: List<List<RunShareRoutePoint>>) {
+    companion object {
+        private const val MaxSourcePoints = 100_000
+        private const val MaxDrawingPoints = 1_024
+
+        fun from(points: List<TrackPoint>): RunShareRoute? {
+            if (points.size !in 2..MaxSourcePoints) return null
+            val runs = buildList<List<RouteMapPoint>> {
+                for (segment in RouteGeometry.from(points).segments) {
+                    fun addIfDrawable(start: Int, end: Int) {
+                        if (end - start >= 2) {
+                            val part = segment.subList(start, end)
+                            val first = part.first()
+                            if (part.any { it.x != first.x || it.y != first.y }) add(part)
+                        }
+                    }
+                    var start = 0
+                    for (index in 1 until segment.size) {
+                        if (!canConnect(segment[index - 1].point, segment[index].point)) {
+                            addIfDrawable(start, index)
+                            start = index
+                        }
+                    }
+                    addIfDrawable(start, segment.size)
+                }
+            }
+            val baseCounts = runs.map { minOf(3, it.size) }
+            val base = baseCounts.sum()
+            if (runs.isEmpty() || base > MaxDrawingPoints) return null
+
+            var minX = Double.POSITIVE_INFINITY
+            var maxX = Double.NEGATIVE_INFINITY
+            var minY = Double.POSITIVE_INFINITY
+            var maxY = Double.NEGATIVE_INFINITY
+            for (segment in runs) for (point in segment) {
+                minX = minOf(minX, point.x)
+                maxX = maxOf(maxX, point.x)
+                minY = minOf(minY, point.y)
+                maxY = maxOf(maxY, point.y)
+            }
+            val span = maxOf(maxX - minX, maxY - minY)
+            if (!span.isFinite() || span <= 0.0) return null
+            val centerX = (minX + maxX) / 2
+            val centerY = (minY + maxY) / 2
+            val extras = runs.sumOf { it.size.toLong() } - base
+            val budget = MaxDrawingPoints - base
+            fun normalizedPoint(point: RouteMapPoint) = RunShareRoutePoint(
+                (.5 + (point.x - centerX) / span).toFloat().coerceIn(0f, 1f),
+                (.5 + (point.y - centerY) / span).toFloat().coerceIn(0f, 1f),
+            )
+            val normalized = runs.mapIndexedNotNull { index, segment ->
+                val minimum = baseCounts[index]
+                val count = if (extras <= budget) segment.size
+                    else minimum + (budget.toLong() * (segment.size - minimum) / extras).toInt()
+                val samples = MutableList(count) { sample ->
+                    normalizedPoint(segment[(sample.toLong() * segment.lastIndex / (count - 1)).toInt()])
+                }
+                if (samples.any { it != samples.first() }) return@mapIndexedNotNull samples
+                // Uniform samples of a closed loop can all land on its start.
+                if (count < 3) return@mapIndexedNotNull null
+                val interior = segment.asSequence().map(::normalizedPoint).firstOrNull { it != samples.first() }
+                    ?: return@mapIndexedNotNull null
+                samples[count / 2] = interior
+                samples
+            }
+            return normalized.takeIf { it.isNotEmpty() }?.let(::RunShareRoute)
+        }
+
+        private fun canConnect(before: TrackPoint, after: TrackPoint): Boolean {
+            if (before.recordedAtMillis <= 0 || after.recordedAtMillis <= before.recordedAtMillis) return false
+            val elapsed = after.recordedAtMillis - before.recordedAtMillis
+            if (elapsed > 60_000L) return false
+            val distance = RunEngine.haversineMeters(before.latitude, before.longitude, after.latitude, after.longitude)
+            return distance <= 8.0 * elapsed / 1_000
+        }
+    }
+}

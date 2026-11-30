@@ -11,9 +11,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.runmoni.app.data.AppearancePreferences
 import com.runmoni.app.domain.ActiveRun
+import com.runmoni.app.domain.AppActions
 import com.runmoni.app.domain.AppAppearance
 import com.runmoni.app.domain.AppState
 import com.runmoni.app.domain.LocationAccess
+import com.runmoni.app.domain.PauseReason
 import com.runmoni.app.domain.RunGoal
 import com.runmoni.app.domain.RunGoalKind
 import com.runmoni.app.domain.RunIntervalPlan
@@ -151,6 +153,68 @@ class RunOutdoorFocusUiTest : RunmoniDesignTestBase() {
         goal.assertTextEquals("20분 목표 · 2:00 남음")
         compose.runOnIdle { state.value = state.value.copy(activeRun = run.copy(activeDurationMillis = 1_200_000)) }
         goal.assertTextEquals("20분 목표 달성")
+    }
+
+    @Test fun finishConfirmationShowsLiveMetricsAndCancellingKeepsTheRecorderPhase() {
+        val run = ActiveRun(id = "outdoor-finish", phase = RunPhase.RUNNING, distanceMeters = 2_580.0,
+            activeDurationMillis = 922_000, currentPaceSecondsPerKm = 367, accuracyMeters = 6f)
+        val state = mutableStateOf(AppState(activeRun = run, locationAccess = LocationAccess(true, true),
+            runPersistence = RunPersistenceState(initialized = true)))
+        val viewport = mutableStateOf(Viewport(390, 1f))
+        val delegate = RunmoniUiTest.FakeActions(state)
+        val savedIds = mutableListOf<String>()
+        val actions = object : AppActions by delegate {
+            override fun finishRun(expectedRunId: String) {
+                savedIds += expectedRunId
+                assertEquals(state.value.activeRun.id, expectedRunId)
+                delegate.finishRun()
+            }
+        }
+        compose.setContent { ViewportBox(viewport.value) {
+            CompositionLocalProvider(LocalRunmoniMotionEnabled provides false) { RunmoniApp(state.value, actions) }
+        } }
+        compose.onNodeWithTag("nav_run").performClick()
+        compose.onNodeWithTag("open_run_outdoor").performClick()
+        compose.onNodeWithTag("finish_run").performClick()
+        val status = compose.onNodeWithTag("finish_run_status")
+        status.assertTextEquals("이 화면을 보는 동안에도 기록하고 있어요.")
+        compose.onNodeWithTag("finish_run_distance").assertTextEquals("2.58 km")
+        compose.onNodeWithTag("finish_run_time").assertTextEquals("15:22")
+        compose.runOnIdle {
+            assertEquals(0, delegate.pauses)
+            assertTrue(savedIds.isEmpty())
+            state.value = state.value.copy(activeRun = run.copy(distanceMeters = 2_590.0, activeDurationMillis = 924_000))
+        }
+        compose.onNodeWithTag("finish_run_distance").assertTextEquals("2.59 km")
+        compose.onNodeWithTag("finish_run_time").assertTextEquals("15:24")
+        fullyVisible("confirm_finish_run", "form_dialog", minimumTarget = true)
+        capture("outdoor-finish-confirmation-390-fixture")
+        compose.runOnIdle { state.value = state.value.copy(activeRun = state.value.activeRun.copy(
+            phase = RunPhase.PAUSED, pauseReason = PauseReason.AUTOMATIC)) }
+        status.assertTextEquals("자동 일시정지 중이에요. 움직임이 확인되면 다시 기록해요.")
+        compose.runOnIdle { state.value = state.value.copy(activeRun = state.value.activeRun.copy(
+            phase = RunPhase.RUNNING, pauseReason = null)) }
+        fullyVisible("cancel_finish_run", "form_dialog", minimumTarget = true).performClick()
+        compose.onNodeWithTag("pause_run").assertIsDisplayed().performClick()
+
+        compose.runOnIdle { viewport.value = Viewport(320, 2f) }
+        compose.onNodeWithTag("finish_run").performClick()
+        status.assertTextEquals("취소해도 일시정지 상태가 유지돼요.")
+        compose.onNodeWithTag("finish_run_time").assertTextEquals("15:24")
+        fullyVisible("confirm_finish_run", "form_dialog", minimumTarget = true)
+        capture("outdoor-finish-confirmation-font2-fixture")
+        fullyVisible("cancel_finish_run", "form_dialog", minimumTarget = true).performClick()
+        compose.onNodeWithTag("resume_run").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(1, delegate.pauses)
+            assertEquals(0, delegate.resumes)
+            assertTrue(savedIds.isEmpty())
+        }
+
+        compose.onNodeWithTag("finish_run").performClick()
+        fullyVisible("confirm_finish_run", "form_dialog", minimumTarget = true).performClick()
+        compose.onNodeWithTag("confirm_finish_run").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(listOf(run.id), savedIds) }
     }
 
     @Test fun intervalFocusUsesCurrentAndNextPhaseAndMovesOnlyOnTheAdjacentLiveTransition() {

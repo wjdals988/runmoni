@@ -104,6 +104,11 @@ internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilomete
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${splitRange(selected)} · ${formatResultPace(selected.paceSeconds)} /km",
                             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = RunmoniColors.Ink)
+                        selected.cumulativeActiveMillis?.let {
+                            Text("${selected.kilometer}km까지 누적 러닝 시간 ${duration(it)}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                color = RunmoniColors.RouteBlue)
+                        }
                         listOfNotNull(averageComparison, previousComparison).forEach { comparison ->
                             Text(comparison, style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
                         }
@@ -262,24 +267,58 @@ private fun RunSplitTable(splits: List<RunResultSplit>, selectedKilometer: Int, 
         if (selectedIndex >= 0) page = selectedIndex / SplitsPerPage
     }
     val animate = rememberPageAnimationsEnabled()
-    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (index in firstIndex until lastIndex) key(splits[index].kilometer) {
-            val split = splits[index]
-            val selected = split.kilometer == selectedKilometer
-            val fill by animateColorAsState(if (selected) RunmoniColors.BlueWash else RunmoniColors.Paper,
-                animationSpec = if (animate) tween(150) else snap(), label = "선택 구간")
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RunmoniShapes.Action).background(fill)
-                .selectable(selected, role = Role.RadioButton) { onSelect(split.kilometer) }
-                .testTag("record_split_${split.kilometer}").padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(splitRange(split), modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"))
-                Text("${formatResultPace(split.paceSeconds)} /km", modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum",
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal))
-                if (selected) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.RouteBlue)
-                else Spacer(Modifier.size(16.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("record_checkpoint_table")) {
+        val compact = maxWidth / LocalDensity.current.fontScale < 264.dp
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("1km 통과 기록", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() })
+            Text("누적은 출발부터 해당 지점까지의 러닝 시간이에요. 일시정지는 제외해요.",
+                style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+            if (splits.any { it.cumulativeActiveMillis == null }) {
+                Text("앞선 구간 기록이 빠진 지점은 누적 시간을 표시할 수 없어요.",
+                    style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+            }
+            if (!compact) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("구간", "페이스 /km", "누적 시간").forEachIndexed { index, title ->
+                        Text(title, Modifier.weight(1f), color = RunmoniColors.Muted,
+                            textAlign = if (index == 0) TextAlign.Start else TextAlign.End,
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    Spacer(Modifier.size(16.dp))
+                }
+            }
+            for (index in firstIndex until lastIndex) key(splits[index].kilometer) {
+                val split = splits[index]
+                val selected = split.kilometer == selectedKilometer
+                val fill by animateColorAsState(if (selected) RunmoniColors.BlueWash else RunmoniColors.Paper,
+                    animationSpec = if (animate) tween(150) else snap(), label = "선택 구간")
+                val pace = formatResultPace(split.paceSeconds)
+                val passage = split.cumulativeActiveMillis?.let(::duration)
+                val numbers = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum",
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RunmoniShapes.Action).background(fill)
+                    .selectable(selected, role = Role.RadioButton) { onSelect(split.kilometer) }
+                    .testTag("record_split_${split.kilometer}").semantics {
+                        contentDescription = "${splitRange(split)}, 페이스 $pace /km, 누적 러닝 시간 ${passage ?: "확인 불가"}"
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (compact) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(splitRange(split), style = MaterialTheme.typography.titleSmall)
+                            Text("페이스 $pace /km", style = numbers)
+                            Text("누적 ${passage ?: "확인 불가"}", style = numbers, color = RunmoniColors.RouteBlue)
+                        }
+                    } else {
+                        Text(splitRange(split), Modifier.weight(1f), style = numbers)
+                        Text(pace, Modifier.weight(1f),
+                            textAlign = TextAlign.End, style = numbers)
+                        Text(passage ?: "—", Modifier.weight(1f), textAlign = TextAlign.End, style = numbers, color = RunmoniColors.RouteBlue)
+                    }
+                    if (selected) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.RouteBlue)
+                    else Spacer(Modifier.size(16.dp))
+                }
             }
         }
     }
