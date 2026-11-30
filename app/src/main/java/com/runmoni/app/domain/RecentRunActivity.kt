@@ -14,6 +14,10 @@ data class RecentRunActivity(
     val latestCompleted: RunRecord? = null,
 )
 
+/** Select by calendar date so a rolling week or a layout change cannot move the choice to a different day. */
+internal fun RecentRunActivity.selectedDay(requestedEpochDay: Long?): RecentRunDay? =
+    days.firstOrNull { it.date.toEpochDay() == requestedEpochDay } ?: days.lastOrNull { it.runCount > 0 }
+
 /** Calendar days from the caller's canonical history, never the active recording. */
 fun recentRunActivity(records: List<RunRecord>, today: LocalDate, zone: ZoneId,
     initialized: Boolean, historyUnavailable: Boolean): RecentRunActivity {

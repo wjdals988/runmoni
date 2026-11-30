@@ -42,6 +42,13 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.17.0-dev", "2026-11-30", "주간 러닝과 구간 분석 · 개발 프리뷰", listOf(
+        "홈에서 최근 7일 중 하루를 골라 그날의 거리, 횟수와 러닝 시간을 봐요.",
+        "야외 집중의 거리 화면에서 목표까지 얼마나 남았는지와 달성 여부를 확인해요.",
+        "기록된 1km 구간의 페이스 차이를 보고 가장 빠르거나 느린 구간을 골라요.",
+        "러닝 기록이 있는 날짜로 바로 이동하고, 현재 기간으로 돌아와요.",
+        "주변 러너 지도 위에서 내 위치 공유를 바로 끌 수 있어요.",
+    )),
     AppVersionEntry("0.16.0-dev", "2026-11-30", "홈과 코스 비교 · 개발 프리뷰", listOf(
         "출발 준비 바로 아래에서 바람, 강수와 옷차림을 열 수 있어요.",
         "다른 탭에서도 러닝 중과 일시정지 상태를 확인하고, 같은 코스의 페이스 변화를 그래프로 봐요.",

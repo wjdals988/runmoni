@@ -1,34 +1,60 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.runmoni.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.RecentRunActivity
 import com.runmoni.app.domain.RecentRunAvailability
 import com.runmoni.app.domain.RecentRunDay
 import com.runmoni.app.domain.RunRecord
+import com.runmoni.app.domain.selectedDay
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val RecentDayLabel = DateTimeFormatter.ofPattern("M/d", Locale.KOREAN)
+private val RecentDayHeading = DateTimeFormatter.ofPattern("M월 d일 E요일", Locale.KOREAN)
+private val RecentDayDescription = DateTimeFormatter.ofPattern("yyyy년 M월 d일 E요일", Locale.KOREAN)
+
 @Composable
 internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (RunRecord) -> Unit, modifier: Modifier = Modifier) {
+    var requestedEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    val cached = activity.availability == RecentRunAvailability.CACHED
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RunmoniLayout.ContentGap)) {
-        if (activity.availability == RecentRunAvailability.CACHED) Text("마지막으로 불러온 기록 기준",
+        if (cached) Text("마지막으로 불러온 기록 기준",
             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
             modifier = Modifier.testTag("recent_run_activity_cached"))
         activity.latestCompleted?.let { latest ->
@@ -44,19 +70,25 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
                 totals == null -> Text("최근 7일의 합계를 표시할 수 없어요. 기록 목록을 다시 확인해 주세요.",
                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
                     modifier = Modifier.testTag("recent_run_activity_unavailable"))
-                totals.runCount == 0 -> Text("최근 7일에 저장된 러닝이 없어요.", style = MaterialTheme.typography.bodyMedium,
+                totals.runCount == 0 -> Text(
+                    if (cached) "불러온 기록에 최근 7일 러닝이 없어요." else "최근 7일에 저장된 러닝이 없어요.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = RunmoniColors.Muted, modifier = Modifier.testTag("recent_run_activity_empty"))
                 else -> {
                     val dateFormat = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
                     val days = activity.days
                     Text("${days.first().date.format(dateFormat)}–${days.last().date.format(dateFormat)}",
                         style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
-                    RecentRunTotals(listOf(
+                    RecentRunMetrics(listOf(
                         UiMetric("거리", "${distance(totals.distanceMeters)} km", tag = "recent_run_total_distance"),
                         UiMetric("러닝", "${totals.runCount}회", tag = "recent_run_total_count"),
                         UiMetric("활동 시간", duration(totals.activeDurationMillis), tag = "recent_run_total_time"),
-                    ))
-                    RecentRunDays(days)
+                    ), Modifier.testTag("recent_run_totals"))
+                    activity.selectedDay(requestedEpochDay)?.let { selected ->
+                        RecentRunDays(days, selected, cached, animateSelection = requestedEpochDay == selected.date.toEpochDay(),
+                            onSelect = { requestedEpochDay = it.date.toEpochDay() })
+                        RecentRunSelectedDay(selected, cached)
+                    }
                 }
             }
         }
@@ -64,7 +96,7 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
 }
 
 @Composable
-private fun RecentRunTotals(metrics: List<UiMetric>) {
+private fun RecentRunMetrics(metrics: List<UiMetric>, modifier: Modifier = Modifier) {
     val labelStyle = MaterialTheme.typography.labelMedium
     val valueStyle = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum")
     val density = LocalDensity.current
@@ -77,7 +109,7 @@ private fun RecentRunTotals(metrics: List<UiMetric>) {
             Text(metric.value, style = valueStyle, color = RunmoniColors.Ink)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxWidth().testTag("recent_run_totals")) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val columnWidth = with(density) { ((maxWidth - gap * (metrics.size - 1)) / metrics.size.toFloat()).roundToPx() }
         val fits = metrics.all { metric ->
             measurer.measure(AnnotatedString(metric.label), labelStyle, softWrap = false).size.width <= columnWidth &&
@@ -92,55 +124,100 @@ private fun RecentRunTotals(metrics: List<UiMetric>) {
 }
 
 @Composable
-private fun RecentRunDays(days: List<RecentRunDay>) {
+private fun RecentRunDays(days: List<RecentRunDay>, selected: RecentRunDay, cached: Boolean,
+    animateSelection: Boolean, onSelect: (RecentRunDay) -> Unit) {
     val density = LocalDensity.current
-    val textMeasurer = rememberTextMeasurer()
-    val dateFormat = DateTimeFormatter.ofPattern("M/d", Locale.KOREAN)
-    val dateStyle = MaterialTheme.typography.bodySmall
-    val valueStyle = dateStyle.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val dateStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    val valueStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+    val animate = animateSelection && rememberPageAnimationsEnabled() && LocalInputModeManager.current.inputMode == InputMode.Touch
+    val peak = days.maxOf { it.distanceMeters }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val labelWidth = with(density) { (maxWidth / days.size - 4.dp).toPx() }
-        val labelsFit = days.all { day ->
-            val value = if (day.runCount == 0) "—" else distance(day.distanceMeters)
-            textMeasurer.measure(AnnotatedString(value), style = valueStyle).size.width <= labelWidth &&
-                textMeasurer.measure(AnnotatedString(day.date.format(dateFormat)), style = dateStyle).size.width <= labelWidth
+        val availableWidth = maxWidth
+        val dateWidth = with(density) {
+            days.maxOf { day ->
+                measurer.measure(AnnotatedString(day.date.format(RecentDayLabel)),
+                    style = dateStyle.copy(fontWeight = FontWeight.Bold), softWrap = false).size.width
+            }.toDp()
         }
-        if (density.fontScale >= 1.3f || !labelsFit) {
-            Column(Modifier.fillMaxWidth().testTag("recent_run_activity_rows"),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                days.forEach { day ->
-                    Column(Modifier.fillMaxWidth().testTag("recent_run_day_${day.date}")
-                        .semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(day.date.format(DateTimeFormatter.ofPattern("M월 d일 E요일", Locale.KOREAN)),
-                            style = MaterialTheme.typography.titleSmall, color = RunmoniColors.Navy)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${distance(day.distanceMeters)} km", style = MaterialTheme.typography.titleMedium,
-                                color = RunmoniColors.Primary)
-                            Text("${day.runCount}회", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Navy)
-                        }
-                        Text("활동 시간 ${duration(day.activeDurationMillis)}", style = MaterialTheme.typography.bodyMedium,
-                            color = RunmoniColors.Muted)
+        val valueWidth = with(density) {
+            days.maxOf { measurer.measure(AnnotatedString(it.distanceLabel()), style = valueStyle, softWrap = false).size.width }.toDp()
+        }
+        val plotFits = density.fontScale < 1.3f && availableWidth / days.size.toFloat() >= maxOf(48.dp, maxOf(dateWidth, valueWidth) + 8.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+            Text(if (plotFits) "하루 거리 (km)" else "날짜 선택",
+                style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
+            if (plotFits) {
+                Row(Modifier.fillMaxWidth().selectableGroup().background(RunmoniColors.Paper, RunmoniShapes.Surface)
+                    .testTag("recent_run_activity_plot")) {
+                    days.forEach { day ->
+                        // The tallest bar is the actual week's maximum. All bars share zero.
+                        val height = if (peak > 0.0) 60.dp * (day.distanceMeters / peak).toFloat() else 0.dp
+                        RecentRunDayOption(day, day.date == selected.date, cached, animate, dateStyle, valueStyle,
+                            height, onClick = { onSelect(day) }, modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                val cellWidth = minOf(availableWidth, maxOf(64.dp, dateWidth + 8.dp))
+                FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("recent_run_activity_rows"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    days.forEach { day ->
+                        RecentRunDayOption(day, day.date == selected.date, cached, animate, dateStyle, valueStyle,
+                            barHeight = null, onClick = { onSelect(day) }, modifier = Modifier.width(cellWidth))
                     }
                 }
             }
+        }
+    }
+}
+
+private fun RecentRunDay.distanceLabel(): String = if (runCount == 0) "—" else distance(distanceMeters)
+
+@Composable
+private fun RecentRunDayOption(day: RecentRunDay, selected: Boolean, cached: Boolean, animate: Boolean,
+    dateStyle: TextStyle, valueStyle: TextStyle, barHeight: Dp?, onClick: () -> Unit, modifier: Modifier) {
+    val fill by animateColorAsState(if (selected) RunmoniColors.BlueWash else RunmoniColors.Paper,
+        animationSpec = if (animate) tween(120) else snap(), label = "주간 기록 날짜 선택")
+    val spokenData = if (day.runCount == 0) {
+        if (cached) "불러온 러닝 없음" else "저장된 러닝 없음"
+    } else {
+        "거리 ${day.distanceLabel()}킬로미터, 러닝 ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}"
+    }
+    Column(modifier.heightIn(min = 48.dp).clip(RunmoniShapes.Action).background(fill)
+        .then(if (selected) Modifier.border(1.dp, RunmoniColors.RouteBlue, RunmoniShapes.Action) else Modifier)
+        .selectable(selected, role = Role.RadioButton, onClick = onClick)
+        .semantics { contentDescription = "${day.date.format(RecentDayDescription)}, $spokenData" }
+        .testTag("recent_run_day_${day.date}").padding(vertical = if (barHeight == null) 4.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (barHeight != null) Box(Modifier.fillMaxWidth().height(61.dp), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(RunmoniColors.Line))
+            if (barHeight > 0.dp) Box(Modifier.width(16.dp).height(barHeight).background(RunmoniColors.RouteBlue)
+                .testTag("recent_run_bar_${day.date}"))
+        }
+        Text(day.date.format(RecentDayLabel), modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {},
+            style = dateStyle.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
+            color = if (selected) RunmoniColors.Ink else RunmoniColors.Muted, textAlign = TextAlign.Center)
+        if (barHeight != null) Text(day.distanceLabel(), modifier = Modifier.padding(horizontal = 4.dp).clearAndSetSemantics {},
+            style = valueStyle, color = if (day.runCount > 0) RunmoniColors.Ink else RunmoniColors.Muted, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun RecentRunSelectedDay(day: RecentRunDay, cached: Boolean) {
+    Column(Modifier.fillMaxWidth().testTag("recent_run_selected_day"),
+        verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+        Text(day.date.format(RecentDayHeading), style = MaterialTheme.typography.titleSmall, color = RunmoniColors.Ink,
+            modifier = Modifier.testTag("recent_run_selected_date"))
+        if (day.runCount == 0) {
+            Text(if (cached) "이날 불러온 러닝 기록이 없어요." else "이날 저장된 러닝이 없어요.",
+                color = RunmoniColors.Muted, style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("recent_run_selected_empty"))
         } else {
-            // A seven-day reading strip, not a normalized achievement chart.
-            // Equal short markers identify saved runs; the real distance stays in text.
-            Row(Modifier.fillMaxWidth().testTag("recent_run_activity_plot")) {
-                days.forEach { day ->
-                    Column(Modifier.weight(1f).padding(horizontal = 2.dp).testTag("recent_run_day_${day.date}")
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "${day.date.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일 E요일", Locale.KOREAN))}, " +
-                                "${distance(day.distanceMeters)}킬로미터, ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}"
-                        }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(day.date.format(dateFormat), style = dateStyle, color = RunmoniColors.Muted)
-                        Box(Modifier.width(20.dp).height(4.dp)
-                            .background(if (day.runCount > 0) RunmoniColors.Ocean else RunmoniColors.Line))
-                        Text(if (day.runCount == 0) "—" else distance(day.distanceMeters), style = valueStyle,
-                            color = if (day.runCount > 0) RunmoniColors.Primary else RunmoniColors.Muted)
-                    }
-                }
-            }
+            RecentRunMetrics(listOf(
+                UiMetric("거리", "${day.distanceLabel()} km", tag = "recent_run_selected_distance"),
+                UiMetric("러닝", "${day.runCount}회", tag = "recent_run_selected_count"),
+                UiMetric("활동 시간", duration(day.activeDurationMillis), tag = "recent_run_selected_time"),
+            ))
         }
     }
 }

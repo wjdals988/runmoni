@@ -2,6 +2,8 @@
 package com.runmoni.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
@@ -28,7 +30,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.*
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
+import java.util.Locale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -200,7 +204,30 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
     var period by rememberSaveable { mutableIntStateOf(1) }
     var referenceEpoch by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
     val reference = LocalDate.ofEpochDay(referenceEpoch)
-    val records = state.records.filter { val date = localDate(it.startedAtMillis); when (period) { 0 -> date == reference; 1 -> date.year == reference.year && date.month == reference.month; else -> date.year == reference.year } }
+    val zone = ZoneId.systemDefault()
+    val today = Instant.ofEpochMilli(rememberHomeClock()).atZone(zone).toLocalDate()
+    fun inPeriod(date: LocalDate) = when (period) {
+        0 -> date == reference
+        1 -> date.year == reference.year && date.month == reference.month
+        else -> date.year == reference.year
+    }
+    val records = remember(state.records, zone, period, reference) {
+        state.records.filter { inPeriod(Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()) }
+            .sortedByDescending { it.startedAtMillis }
+    }
+    var pickingDay by rememberSaveable { mutableStateOf(false) }
+    if (pickingDay && state.records.isNotEmpty()) {
+        val dayCounts = remember(state.records, zone) {
+            state.records.groupingBy { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
+                .eachCount().entries.sortedByDescending { it.key }
+        }
+        RecordedDayPicker(dayCounts, onSelect = { day ->
+            referenceEpoch = day.toEpochDay()
+            period = 0
+            pickingDay = false
+        }, onClose = { pickingDay = false })
+    }
+    LaunchedEffect(state.records.isEmpty()) { if (state.records.isEmpty()) pickingDay = false }
     val historyControls = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     ScreenContent(spacing = 24.dp, topPadding = 16.dp) {
@@ -269,6 +296,20 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                     onNext = { referenceEpoch = when (period) { 0 -> reference.plusDays(1); 1 -> reference.plusMonths(1); else -> reference.plusYears(1) }.toEpochDay() },
                 )
             }
+            if (state.records.isNotEmpty() || !inPeriod(today)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.records.isNotEmpty()) OutlinedButton(onClick = { pickingDay = true },
+                        shape = RunmoniShapes.Action, modifier = Modifier.heightIn(min = 48.dp).testTag("history_pick_day")) {
+                        Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("기록일 선택")
+                    }
+                    if (!inPeriod(today)) TextButton(onClick = { referenceEpoch = today.toEpochDay() },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("history_return_current")) {
+                        Text(when (period) { 0 -> "오늘로"; 1 -> "이번 달로"; else -> "올해로" })
+                    }
+                }
+            }
             RunPersistenceNotice(state.runPersistence, actions::retryRunPersistence)
             Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper, RunmoniShapes.Surface).padding(20.dp)
                 .testTag("history_period_summary"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -289,7 +330,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
             if (records.isEmpty() && state.runPersistence.initialized && !state.runPersistence.historyUnavailable)
                 EmptyCard("이 기간에는 기록이 없어요", "러닝을 마치면 여기에 기록돼요.", "러닝 준비", onRun)
             if (records.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
-                records.sortedByDescending { it.startedAtMillis }.forEach { record -> RecordRow(record) { onRecord(record) } }
+                records.forEach { record -> RecordRow(record) { onRecord(record) } }
             }
         }
         ScreenSection("계정 및 앱 정보") {
@@ -308,6 +349,7 @@ private fun ProfileArtwork(avatar: AvatarStyle) {
 @Composable
 private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNext: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val labelSemantics = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         val previous: @Composable () -> Unit = {
             IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp).testTag("history_previous")) {
                 Icon(Icons.Outlined.ChevronLeft, "이전 기간")
@@ -320,13 +362,35 @@ private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNex
         }
         if (LocalDensity.current.fontScale >= 1.3f || maxWidth < 320.dp) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                Text(label, style = MaterialTheme.typography.titleMedium, modifier = labelSemantics.fillMaxWidth(), textAlign = TextAlign.Center)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { previous(); next() }
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             previous()
-            Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text(label, style = MaterialTheme.typography.titleMedium, modifier = labelSemantics.weight(1f), textAlign = TextAlign.Center)
             next()
         }
     }
+}
+
+@Composable
+private fun RecordedDayPicker(days: List<Map.Entry<LocalDate, Int>>, onSelect: (LocalDate) -> Unit, onClose: () -> Unit) {
+    val formatter = remember { DateTimeFormatter.ofPattern("yyyy년 M월 d일 (E)", Locale.KOREAN) }
+    AlertDialog(onDismissRequest = onClose, shape = RunmoniShapes.Dialog,
+        title = { Text("기록일 선택", modifier = Modifier.semantics { heading() }) },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).testTag("history_saved_days")) {
+                items(days, key = { it.key.toEpochDay() }) { (date, count) ->
+                    TextButton(onClick = { onSelect(date) }, shape = RunmoniShapes.Action,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("history_date_$date")) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(date.format(formatter), style = MaterialTheme.typography.titleSmall)
+                            Text("러닝 ${count}회", color = RunmoniColors.Muted, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("닫기") } })
 }

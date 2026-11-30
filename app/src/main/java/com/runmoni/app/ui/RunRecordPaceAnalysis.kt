@@ -4,9 +4,12 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
@@ -19,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -27,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -35,6 +40,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.runmoni.app.domain.RunLapPaceSpread
 import com.runmoni.app.domain.RunPaceScale
 import com.runmoni.app.domain.RunResultAnalysis
 import com.runmoni.app.domain.RunResultSplit
@@ -46,8 +52,21 @@ private const val SplitsPerPage = 6
 internal fun formatResultPace(seconds: Long): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilometer: Int, onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier, onOpenSelectedRoute: (() -> Unit)? = null, selectedLapModifier: Modifier = Modifier) {
+    val lapDetails = remember { BringIntoViewRequester() }
+    var requestedLap by remember { mutableIntStateOf(0) }
+    LaunchedEffect(requestedLap, selectedKilometer, analysis.splits) {
+        val target = requestedLap
+        if (target > 0) {
+            if (target == selectedKilometer && analysis.splits.any { it.kilometer == target }) {
+                withFrameNanos { }
+                lapDetails.bringIntoView()
+            }
+            requestedLap = 0
+        }
+    }
     Column(modifier.fillMaxWidth().testTag("record_pace_analysis"),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RecordSectionTitle("페이스와 1km 구간", Icons.Outlined.Speed)
@@ -55,8 +74,16 @@ internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilomete
             Text("저장된 완료 1km 구간이 없어요.", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
                 modifier = Modifier.testTag("record_no_splits"))
         } else {
-            Text(if (analysis.hasMissingSplits) "페이스가 저장된 완료 1km만 표시해요."
-                else "1km를 채운 구간만 비교해요.", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+            val spread = analysis.lapPaceSpread
+            if (spread == null) {
+                Text(if (analysis.hasMissingSplits) "페이스가 저장된 완료 1km만 표시해요."
+                    else "1km를 채운 구간만 비교해요.", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+            } else {
+                LapPaceSpread(spread, analysis.splits.size, analysis.completedKilometers, selectedKilometer, onSelect = {
+                    requestedLap = it
+                    onSelect(it)
+                })
+            }
             val selected = analysis.splits.firstOrNull { it.kilometer == selectedKilometer }
             val scale = analysis.paceScale
             if (scale != null) {
@@ -72,7 +99,7 @@ internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilomete
                 }
                 Column(selectedLapModifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().background(RunmoniColors.BlueWash, RunmoniShapes.Action)
-                        .padding(12.dp).testTag("record_selected_split")
+                        .padding(12.dp).bringIntoViewRequester(lapDetails).testTag("record_selected_split")
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${splitRange(selected)} · ${formatResultPace(selected.paceSeconds)} /km",
@@ -89,6 +116,57 @@ internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilomete
                 }
             }
             RunSplitTable(analysis.splits, selectedKilometer, onSelect)
+        }
+    }
+}
+
+@Composable
+private fun LapPaceSpread(spread: RunLapPaceSpread, measuredKilometers: Int, completedKilometers: Int,
+    selectedKilometer: Int, onSelect: (Int) -> Unit) {
+    val difference = spread.differenceSeconds
+    Surface(Modifier.fillMaxWidth().testTag("record_lap_pace_spread"), color = RunmoniColors.Paper,
+        shape = RunmoniShapes.Surface) {
+        Column(Modifier.padding(RunmoniLayout.ContentGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("1km 구간 페이스 범위", style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() })
+            Text(if (difference == 0L) "모두 ${formatResultPace(spread.fastest.first().paceSeconds)} /km"
+                else "${readablePaceDifference(difference)} 차이",
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = RunmoniColors.Ink, modifier = Modifier.testTag("record_lap_pace_spread_value"))
+            Text(if (measuredKilometers < completedKilometers) "완료 ${completedKilometers}개 중 기록된 ${measuredKilometers}개 기준"
+                else "완료한 1km 구간 ${measuredKilometers}개 기준",
+                style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted,
+                modifier = Modifier.testTag("record_lap_pace_spread_coverage"))
+            if (difference > 0) AdaptiveActions(
+                first = { modifier -> PaceSpreadEdge("가장 빠른 구간", spread.fastest, "record_pace_spread_fastest",
+                    selectedKilometer, onSelect, modifier) },
+                second = { modifier -> PaceSpreadEdge("가장 느린 구간", spread.slowest, "record_pace_spread_slowest",
+                    selectedKilometer, onSelect, modifier) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PaceSpreadEdge(label: String, splits: List<RunResultSplit>, tag: String, selectedKilometer: Int,
+    onSelect: (Int) -> Unit, modifier: Modifier) {
+    val first = splits.first()
+    val selected = first.kilometer == selectedKilometer
+    OutlinedButton(onClick = { onSelect(first.kilometer) }, shape = RunmoniShapes.Action,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) RunmoniColors.BlueWash else Color.Transparent),
+        modifier = modifier.heightIn(min = 48.dp).testTag(tag).semantics {
+            if (selected) stateDescription = "선택한 구간"
+        }) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                if (selected) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.RouteBlue)
+            }
+            Text("${formatResultPace(first.paceSeconds)} /km", style = MaterialTheme.typography.titleMedium
+                .copy(fontFeatureSettings = "tnum"), color = RunmoniColors.RouteBlue)
+            Text(splitRange(first) + if (splits.size > 1) " · 공동 ${splits.size}개" else "",
+                style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
         }
     }
 }

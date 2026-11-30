@@ -46,6 +46,35 @@ class RunResultAnalysisTest {
         assertTrue(interrupted.fastestSplits.isEmpty())
     }
 
+    @Test fun lapPaceSpreadUsesOnlyMeasuredCompleteKilometersAndPreservesDisplayedTies() {
+        val record = baseline.copy(distanceMeters = 7_210.0, activeDurationMillis = 1_650_000,
+            finishedAtMillis = baseline.startedAtMillis + 1_700_000, elapsedDurationMillis = 1_700_000,
+            splits = listOf(KmSplit(7, 345_900), KmSplit(1, 299_900), KmSplit(2, 299_001), KmSplit(3, 310_000),
+                KmSplit(5, 305_000), KmSplit(5, 300_000), KmSplit(6, 345_001), KmSplit(8, 100_000)))
+        val result = RunResultAnalysis.from(record)
+        val spread = requireNotNull(result.lapPaceSpread)
+
+        assertEquals(7, result.completedKilometers)
+        assertEquals(listOf(1, 2, 3, 6, 7), result.splits.map { it.kilometer })
+        assertEquals(result.fastestSplits, spread.fastest)
+        assertEquals(listOf(1, 2), spread.fastest.map { it.kilometer })
+        assertEquals(listOf(6, 7), spread.slowest.map { it.kilometer })
+        assertEquals(46L, spread.differenceSeconds)
+        assertNull(RunResultAnalysis.from(record.copy(finishedAtMillis = 0)).lapPaceSpread)
+        assertNull(RunResultAnalysis.from(record.copy(interrupted = true)).lapPaceSpread)
+        assertNull(RunResultAnalysis.from(record.copy(splits = record.splits.take(1))).lapPaceSpread)
+        assertNull(RunResultAnalysis.from(record.copy(activeDurationMillis = 980_000)).lapPaceSpread)
+    }
+
+    @Test fun oneDisplayedPaceDoesNotCreateAnArtificialSpread() {
+        val record = baseline.copy(splits = listOf(KmSplit(1, 300_001), KmSplit(2, 300_998), KmSplit(3, 300_400)))
+        val spread = requireNotNull(RunResultAnalysis.from(record).lapPaceSpread)
+
+        assertEquals(0L, spread.differenceSeconds)
+        assertEquals(listOf(1, 2, 3), spread.fastest.map { it.kilometer })
+        assertEquals(spread.fastest, spread.slowest)
+    }
+
     @Test fun contradictoryTotalsAndInvalidDistanceDoNotCreatePublicMetricValues() {
         val contradictory = baseline.copy(splits = listOf(KmSplit(1, Long.MAX_VALUE - 1), KmSplit(2, Long.MAX_VALUE - 1)),
             activeDurationMillis = Long.MAX_VALUE)

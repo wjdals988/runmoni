@@ -108,6 +108,38 @@ class RunRecordNavigationUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("record_detail_page").assertIsDisplayed()
     }
 
+    @Test fun savedDatePickerOpensAllRunsOnThatDayAndReturnsToToday() {
+        val today = LocalDate.now()
+        val oldDate = today.minusMonths(5).withDayOfMonth(1)
+        val start = oldDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val current = navigationRecord()
+        val older = current.copy(id = "older-run", startedAtMillis = start, finishedAtMillis = start + 600_000)
+        val later = older.copy(id = "later-run", startedAtMillis = start + 800_000, finishedAtMillis = start + 1_400_000)
+        val state = mutableStateOf(AppState(records = listOf(current, later, older),
+            runPersistence = RunPersistenceState(initialized = true)))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent { ViewportBox(Viewport(390, 1f)) {
+            RecordNavigationFixture { RunmoniApp(state.value, actions) }
+        } }
+        compose.onNodeWithTag("nav_me").performClick()
+        val chooseDay = compose.onNodeWithTag("history_pick_day")
+        chooseDay.performScrollTo().performClick()
+        compose.onNodeWithText("닫기").performClick()
+        compose.onNodeWithTag("history_period_1").performScrollTo().assertIsSelected()
+        chooseDay.performScrollTo().performClick()
+        compose.onNodeWithTag("history_date_$oldDate").assertTextContains("러닝 2회")
+        captureDevice("history-days-390")
+        compose.onNodeWithTag("history_date_$oldDate").performClick()
+        compose.onNodeWithTag("history_period_0").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("history_run_count").assertTextEquals("러닝 2회")
+        compose.onNodeWithTag("record_${later.id}").performScrollTo().performClick()
+        compose.onNodeWithTag("close_record").performClick()
+        compose.onNodeWithTag("record_${older.id}").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("history_return_current").performScrollTo().performClick()
+        compose.onNodeWithTag("history_return_current").assertDoesNotExist()
+        compose.onNodeWithTag("record_${current.id}").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun profileHistoryShortcutScrollsWithinTheProfileAndPreservesPeriodAndReturnPosition() {
         val record = navigationRecord()
         val state = mutableStateOf(AppState(records = listOf(record), runPersistence = RunPersistenceState(initialized = true)))
