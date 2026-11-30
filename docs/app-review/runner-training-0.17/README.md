@@ -24,3 +24,23 @@
 | Web Design Guidelines | 날짜 조작의 선택 상태, 구간 버튼의 기능 이름, 읽기 순서, 반복 항목의 포커스와 키를 Android Compose에서 점검한다. |
 
 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/11ca2b3bdd555649f278ee348c32a9302b24dcf1) · [Hallmark](https://github.com/Nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark) · [Emil Design Engineering](https://github.com/emilkowalski/skills/blob/64eb3deb9a5fbfa041faf783e0bc3fd635872e9c/skills/emil-design-eng/SKILL.md) · [Web Design Guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md)
+
+## Android 화면과 검증
+
+Android 10(API 29) 에뮬레이터에서 검토용 기록과 위치 공유 상태를 넣어 촬영했다. 탐색 캡처는 오프라인 지도에서 내 위치 공유 해제와 지도 재시도를 함께 확인한 장면이다.
+
+| 주간 거리 · 라이트 | 주간 거리 · 다크 |
+| --- | --- |
+| ![주간 거리 · 라이트](week-390-light.png) | ![주간 거리 · 다크](week-390-dark.png) |
+
+| 야외 집중 · 남은 시간 목표 | 1km 구간 페이스 범위 · 다크 |
+| --- | --- |
+| ![야외 집중 · 남은 시간 목표](outdoor-goal-390.png) | ![1km 구간 페이스 범위 · 다크](pace-spread-390-dark.png) |
+
+| 프로필 · 기록일 선택 | 탐색 · 내 위치 공유 끄기 |
+| --- | --- |
+| ![프로필 · 기록일 선택](history-days-390.png) | ![탐색 · 내 위치 공유 끄기](explore-sharing-stop-320-font2.png) |
+
+JVM 테스트 314개가 통과했다. Android에서 주간 기록 3개, 구간 비교 3개, 기록일 탐색 2개, 야외 집중 3개, 탐색·위치 공유 4개를 확인했다. 390dp 기본 글씨에서 실제 값과 조작을 확인하고, 좁은 화면에서 날짜 선택과 위치 공유 해제를 점검했다. 휴대폰의 야외 GPS, TalkBack 음성, 운영 계정 간 위치 공유는 이번 에뮬레이터 검증 범위 밖이다.
+
+앱의 실제 색상 토큰으로 계산한 대비는 선택한 구간의 페이스가 라이트 6.06:1, 다크 6.92:1이며 야외 목표 보조 글자는 트랙 바탕에서 10.00:1이다.

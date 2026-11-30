@@ -1,5 +1,7 @@
 # 0.17.0-dev 주간 거리와 훈련 목표 · 2026-11-30 한국 시간
 
+기존 배포 키로 서명한 `0.17.0-dev/code42`를 한국 시간 2026-11-30 16:22에 공개했다. APK 출처는 `8f086a6934b9e78208d9fd16c69742fb38be927b`이며 크기는 176,816,536바이트다. SHA-256은 `7f41c6e37a6722fabc46bca43a8474ce0cb5d7e06f95711575269b3d5c50d8d1`다. 서명 CI에서 JVM 테스트 314개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.17.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46370208619) · [검토 화면](docs/app-review/runner-training-0.17/README.md) · [업데이트 피드](updates/android.json)
+
 - 최근 7일 중 하루를 골라 거리, 러닝 횟수, 활동 시간을 확인한다.
 - 야외 집중의 거리 화면에서 거리·시간 목표까지 남은 양과 달성 여부를 확인한다.
 - 러닝 결과에서 기록된 1km 구간의 페이스 차이를 보고 빠른 구간과 느린 구간을 선택한다.
