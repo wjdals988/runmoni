@@ -248,9 +248,13 @@ private fun RunRecordPageContent(
                                 val label = if (analysis.fastestSplits.size > 1) "공동 ${analysis.fastestSplits.size}개"
                                 else "${it.kilometer - 1}–${it.kilometer} km"
                                 val title = if (analysis.hasMissingSplits) "저장된 구간 중 가장 빠른 1km" else "가장 빠른 1km"
-                                Text("$title · $label · $quickest /km",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.testTag("record_fastest_split"))
+                                FlowRow(Modifier.fillMaxWidth().testTag("record_fastest_split").semantics(mergeDescendants = true) {},
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                    Text("$label · $quickest /km", color = RunmoniColors.RouteBlue,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+                                }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 if (firstSplit != null) FilledTonalButton(onClick = {

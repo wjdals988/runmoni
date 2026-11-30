@@ -419,21 +419,23 @@ class RunnerDiscoveryUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("nav_explore").performClick()
         val destination = compose.onNodeWithTag("runner_discovery").getUnclippedBoundsInRoot()
         val stop = compose.onNodeWithTag("toggle_runner_sharing").assertIsDisplayed().assertIsEnabled()
-            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).assertTextEquals("내 위치 공유 끄기")
+            .assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).assertTextEquals("끄기")
+            .assertContentDescriptionEquals("내 위치 공유 끄기")
         val stopBounds = stop.getUnclippedBoundsInRoot()
         val map = compose.onNodeWithTag("route_map_viewport").assertIsDisplayed().assertHeightIsAtLeast(96.dp)
         assertTrue("The entire stop control is in the first viewport before the interactive map",
             stopBounds.top >= destination.top && stopBounds.bottom <= destination.bottom &&
                 stopBounds.bottom <= map.getUnclippedBoundsInRoot().top)
-        compose.onNodeWithTag("runner_sharing_status").assertTextEquals("내 위치 공유 중")
+        compose.onNodeWithTag("runner_sharing_status").assertIsDisplayed().assertTextEquals("위치 공유 중")
         capture("explore-sharing-stop-320-font2")
         stop.performClick()
         compose.runOnIdle {
             assertEquals(listOf(false), actions.sharingRequests)
             state.value = state.value.copy(publicLocation = false, sharing = RunnerSharingUi(busy = true))
         }
-        compose.onNodeWithTag("runner_sharing_status").assertTextEquals("위치 공유 연결 중…")
-        stop.assertIsDisplayed().assertIsEnabled().assertTextEquals("위치 공유 설정 끄기").performClick()
+        compose.onNodeWithTag("runner_sharing_status").assertIsDisplayed().assertTextEquals("공유 연결 중")
+        map.assertIsDisplayed().assertHeightIsAtLeast(96.dp)
+        stop.assertIsDisplayed().assertIsEnabled().assertContentDescriptionEquals("위치 공유 설정 끄기").performClick()
         compose.runOnIdle {
             assertEquals(listOf(false, false), actions.sharingRequests)
             assertTrue(actions.visibility.isEmpty())

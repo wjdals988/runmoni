@@ -105,6 +105,7 @@ internal fun OutdoorRunPanel(
             Text("거리", color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelSmall)
             DistanceNumber(distance(run.distanceMeters), RunmoniTrack.Highlight, Modifier.testTag("run_distance"),
                 maxSize = if (compact) 46f else 64f, unit = "km")
+            OutdoorRunGoal(run, gpsTone)
         }
 
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
@@ -116,7 +117,6 @@ internal fun OutdoorRunPanel(
             Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_pace"))
         }
-        if (!timingInterval) OutdoorRunGoal(run, gpsTone)
     }
 }
 
