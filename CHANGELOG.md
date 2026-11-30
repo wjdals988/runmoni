@@ -1,5 +1,7 @@
 # 0.18.0-dev 러닝 종료·통과 기록·공유
 
+기존 배포 키로 서명한 `0.18.0-dev/code43`를 한국 시간 2026-11-30 17:07에 공개했다. APK 출처는 `b38f1a485d87a6a09fce38579a42fd0ff57e0ffa`이며 크기는 176,882,072바이트다. SHA-256은 `18d87f02345087ce25448439a28cfc04c485d504515b0e702e3529339d308b7e`다. 서명 CI에서 JVM 테스트 319개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.18.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46376166046) · [검토 화면](docs/app-review/run-tools-0.18/README.md) · [업데이트 피드](updates/android.json)
+
 - 종료 확인에서 기록의 현재 상태, 거리, 러닝 시간을 확인하고 저장한다.
 - 각 1km 지점까지의 누적 활동 시간을 페이스와 함께 확인한다.
 - 프로필 기록과 기록일 선택을 목표·인터벌 훈련으로 좁힌다.

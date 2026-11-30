@@ -1,19 +1,19 @@
 {
   "preview": {
-    "version": "0.17.0-dev",
-    "versionCode": 42,
-    "fileName": "runmoni-0.17.0-dev.apk",
-    "sizeBytes": 176816536,
-    "sha256": "7f41c6e37a6722fabc46bca43a8474ce0cb5d7e06f95711575269b3d5c50d8d1",
+    "version": "0.18.0-dev",
+    "versionCode": 43,
+    "fileName": "runmoni-0.18.0-dev.apk",
+    "sizeBytes": 176882072,
+    "sha256": "18d87f02345087ce25448439a28cfc04c485d504515b0e702e3529339d308b7e",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "8f086a6934b9e78208d9fd16c69742fb38be927b",
+    "sourceRevision": "b38f1a485d87a6a09fce38579a42fd0ff57e0ffa",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.17.0-dev/runmoni-0.17.0-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.17.0-dev",
-    "notes": "주간 활동, 야외 목표, 1km 구간 분석과 기록 날짜 이동을 개선하고 지도 위에 내 위치 공유 끄기를 배치했습니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.18.0-dev/runmoni-0.18.0-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.18.0-dev",
+    "notes": "러닝 종료 확인과 상태 표시, 훈련별 기록 찾기, 1km 누적 활동 시간과 공유 카드 경로 윤곽 선택을 추가했습니다."
   },
   "schemaVersion": 1,
   "stable": null
