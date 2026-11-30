@@ -1,14 +1,20 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.runmoni.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -16,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -23,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -203,6 +211,7 @@ internal fun CommunityUnavailable(actions: AppActions) {
 internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Unit, onRecord: (RunRecord) -> Unit, onSettings: () -> Unit, updates: AppUpdateUiState, onAppInformation: () -> Unit, onCloset: () -> Unit, onProfile: () -> Unit = {}, onMileageHelp: () -> Unit = {}) {
     var period by rememberSaveable { mutableIntStateOf(1) }
     var referenceEpoch by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var trainingFilter by rememberSaveable { mutableStateOf(RunHistoryFilter.ALL) }
     val reference = LocalDate.ofEpochDay(referenceEpoch)
     val zone = ZoneId.systemDefault()
     val today = Instant.ofEpochMilli(rememberHomeClock()).atZone(zone).toLocalDate()
@@ -211,23 +220,30 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
         1 -> date.year == reference.year && date.month == reference.month
         else -> date.year == reference.year
     }
-    val records = remember(state.records, zone, period, reference) {
-        state.records.filter { inPeriod(Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()) }
+    val filteredHistory = remember(state.records, trainingFilter) { trainingFilter.apply(state.records) }
+    val records = remember(filteredHistory, zone, period, reference) {
+        filteredHistory.filter { inPeriod(Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()) }
             .sortedByDescending { it.startedAtMillis }
     }
+    val trainingName = when (trainingFilter) {
+        RunHistoryFilter.ALL -> null
+        RunHistoryFilter.GOAL -> "목표 러닝"
+        RunHistoryFilter.INTERVAL -> "인터벌 러닝"
+    }
+    val historyReady = state.runPersistence.initialized && !state.runPersistence.historyUnavailable
     var pickingDay by rememberSaveable { mutableStateOf(false) }
-    if (pickingDay && state.records.isNotEmpty()) {
-        val dayCounts = remember(state.records, zone) {
-            state.records.groupingBy { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
+    if (pickingDay && filteredHistory.isNotEmpty()) {
+        val dayCounts = remember(filteredHistory, zone) {
+            filteredHistory.groupingBy { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
                 .eachCount().entries.sortedByDescending { it.key }
         }
-        RecordedDayPicker(dayCounts, onSelect = { day ->
+        RecordedDayPicker(dayCounts, title = trainingName?.let { "$it 기록일 선택" } ?: "기록일 선택", onSelect = { day ->
             referenceEpoch = day.toEpochDay()
             period = 0
             pickingDay = false
         }, onClose = { pickingDay = false })
     }
-    LaunchedEffect(state.records.isEmpty()) { if (state.records.isEmpty()) pickingDay = false }
+    LaunchedEffect(filteredHistory.isEmpty()) { if (filteredHistory.isEmpty()) pickingDay = false }
     val historyControls = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     ScreenContent(spacing = 24.dp, topPadding = 16.dp) {
@@ -296,9 +312,10 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                     onNext = { referenceEpoch = when (period) { 0 -> reference.plusDays(1); 1 -> reference.plusMonths(1); else -> reference.plusYears(1) }.toEpochDay() },
                 )
             }
-            if (state.records.isNotEmpty() || !inPeriod(today)) {
+            if (state.records.isNotEmpty()) HistoryTrainingFilters(trainingFilter) { trainingFilter = it }
+            if (filteredHistory.isNotEmpty() || !inPeriod(today)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (state.records.isNotEmpty()) OutlinedButton(onClick = { pickingDay = true },
+                    if (filteredHistory.isNotEmpty()) OutlinedButton(onClick = { pickingDay = true },
                         shape = RunmoniShapes.Action, modifier = Modifier.heightIn(min = 48.dp).testTag("history_pick_day")) {
                         Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -313,8 +330,8 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
             RunPersistenceNotice(state.runPersistence, actions::retryRunPersistence)
             Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper, RunmoniShapes.Surface).padding(20.dp)
                 .testTag("history_period_summary"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("총 거리", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                val unavailable = (!state.runPersistence.initialized || state.runPersistence.historyUnavailable) && state.records.isEmpty()
+                Text(trainingName?.let { "$it 총 거리" } ?: "총 거리", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                val unavailable = !historyReady && state.records.isEmpty()
                 DistanceNumber((if (unavailable) "—" else distance(records.sumOf { it.distanceMeters })) + " km", RunmoniColors.Ink, maxSize = 32f)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (unavailable) "러닝 —회" else "러닝 ${records.size}회", style = MaterialTheme.typography.titleMedium,
@@ -323,12 +340,18 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                         style = MaterialTheme.typography.titleMedium, color = RunmoniColors.Ink,
                         modifier = Modifier.testTag("history_active_duration"))
                 }
-                if (state.records.isNotEmpty() && (state.runPersistence.historyUnavailable || !state.runPersistence.initialized))
+                if (state.records.isNotEmpty() && !historyReady)
                     Text("마지막으로 불러온 기록 기준", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
             }
             HorizontalDivider(color = RunmoniColors.Line)
-            if (records.isEmpty() && state.runPersistence.initialized && !state.runPersistence.historyUnavailable)
-                EmptyCard("이 기간에는 기록이 없어요", "러닝을 마치면 여기에 기록돼요.", "러닝 준비", onRun)
+            if (records.isEmpty()) {
+                if (trainingName != null && state.records.isNotEmpty()) {
+                    val title = if (historyReady) "이 기간에 $trainingName 기록이 없어요"
+                        else "이 기간에 불러온 $trainingName 기록이 없어요"
+                    if (filteredHistory.isEmpty()) EmptyCard(title, "", "전체 기록 보기") { trainingFilter = RunHistoryFilter.ALL }
+                    else EmptyCard(title, "", "다른 기록일 선택") { pickingDay = true }
+                } else if (historyReady) EmptyCard("이 기간에는 기록이 없어요", "러닝을 마치면 여기에 기록돼요.", "러닝 준비", onRun)
+            }
             if (records.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
                 records.forEach { record -> RecordRow(record) { onRecord(record) } }
             }
@@ -336,6 +359,36 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
         ScreenSection("계정 및 앱 정보") {
             DestinationRow("설정", "계정과 러닝 옵션", Icons.Outlined.Settings, onSettings)
             AppVersionCard(updates, onAppInformation)
+        }
+    }
+}
+
+@Composable
+private fun HistoryTrainingFilters(selected: RunHistoryFilter, onSelect: (RunHistoryFilter) -> Unit) {
+    val motion = rememberPageAnimationsEnabled()
+    Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+        Text("훈련 유형", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+        FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("history_training_filters"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            RunHistoryFilter.entries.forEach { filter ->
+                val active = filter == selected
+                val fill by animateColorAsState(if (active) RunmoniColors.PrimarySoft else RunmoniColors.Paper,
+                    animationSpec = if (motion) tween(120) else snap(), label = "훈련 유형 선택")
+                Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RunmoniShapes.Action)
+                    .background(fill)
+                    .border(1.dp, if (active) RunmoniColors.Primary else RunmoniColors.Outline, RunmoniShapes.Action)
+                    .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(filter) })
+                    .testTag("history_training_${filter.name.lowercase()}").padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.Primary)
+                    else Spacer(Modifier.size(16.dp))
+                    Text(when (filter) {
+                        RunHistoryFilter.ALL -> "전체"
+                        RunHistoryFilter.GOAL -> "목표"
+                        RunHistoryFilter.INTERVAL -> "인터벌"
+                    }, style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Ink)
+                }
+            }
         }
     }
 }
@@ -374,10 +427,10 @@ private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNex
 }
 
 @Composable
-private fun RecordedDayPicker(days: List<Map.Entry<LocalDate, Int>>, onSelect: (LocalDate) -> Unit, onClose: () -> Unit) {
+private fun RecordedDayPicker(days: List<Map.Entry<LocalDate, Int>>, title: String, onSelect: (LocalDate) -> Unit, onClose: () -> Unit) {
     val formatter = remember { DateTimeFormatter.ofPattern("yyyy년 M월 d일 (E)", Locale.KOREAN) }
     AlertDialog(onDismissRequest = onClose, shape = RunmoniShapes.Dialog,
-        title = { Text("기록일 선택", modifier = Modifier.semantics { heading() }) },
+        title = { Text(title, modifier = Modifier.semantics { heading() }) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).testTag("history_saved_days")) {
                 items(days, key = { it.key.toEpochDay() }) { (date, count) ->

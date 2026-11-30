@@ -177,6 +177,30 @@ class RunShareCardRendererTest {
         }
     }
 
+    @Test fun onlyOptedInRenderProducesRoutePixelsAndPngMatchesThePreview() {
+        val route = requireNotNull(RunShareRoute.from(listOf(
+            TrackPoint(0, 0.0, 0.0, 5f, start),
+            TrackPoint(1, 0.0, .001, 5f, start + 22_000),
+            TrackPoint(2, .0005, .001, 5f, start + 42_000),
+            TrackPoint(3, .0005, .0002, 5f, start + 65_000),
+        )))
+        val draft = RunShareDraft(showAvatar = false)
+        val content = content()
+        val baseline = RunShareCardRenderer.render(content, draft, null, null)
+        val hidden = RunShareCardRenderer.render(content, draft, null, null, route = route)
+        val visible = RunShareCardRenderer.render(content, draft.copy(showRoute = true), null, null, route = route)
+        try {
+            assertArrayEquals(pixels(baseline), pixels(hidden))
+            assertFalse(pixels(hidden).contains(0xff285e76.toInt()))
+            assertTrue("The explicitly included outline is present in the raster", pixels(visible).contains(0xff285e76.toInt()))
+            assertPngRoundTrip(visible, "share-card-route-square-fixture.png")
+        } finally {
+            baseline.recycle()
+            hidden.recycle()
+            visible.recycle()
+        }
+    }
+
     private fun assertPngRoundTrip(bitmap: Bitmap, filename: String) {
         val target = File(context.cacheDir, "run-share-review/$filename")
         target.parentFile!!.mkdirs()

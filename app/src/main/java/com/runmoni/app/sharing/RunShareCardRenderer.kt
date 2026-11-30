@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -23,9 +24,9 @@ object RunShareCardRenderer {
     private data class Line(val text: String, val x: Float, val baseline: Float, val width: Float,
         val size: Float, val bold: Boolean = false, val centered: Boolean = false, val distance: Boolean = false)
     private data class LayoutKey(val content: RunShareContent, val style: RunShareStyle,
-        val tone: RunShareTextTone, val caption: String, val date: Boolean, val name: String)
+        val tone: RunShareTextTone, val caption: String, val date: Boolean, val name: String, val showRoute: Boolean)
     private data class CardLayout(val width: Float, val height: Float, val lines: List<Line>,
-        val caption: StaticLayout?, val captionY: Float)
+        val caption: StaticLayout?, val captionY: Float, val routeY: Float?)
     private val layoutCache = object : LinkedHashMap<LayoutKey, CardLayout>(8, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LayoutKey, CardLayout>?) = size > 8
     }
@@ -50,10 +51,12 @@ object RunShareCardRenderer {
         return RunShareRecordPlacement.rect(config.ratio.width, config.ratio.height, layout.width, layout.height, config)
     }
 
-    fun render(content: RunShareContent, draft: RunShareDraft, photo: Bitmap?, avatar: Bitmap?, runnerName: String = ""): Bitmap {
+    fun render(content: RunShareContent, draft: RunShareDraft, photo: Bitmap?, avatar: Bitmap?, runnerName: String = "",
+        route: RunShareRoute? = null): Bitmap {
         val config = draft.normalized()
         require(photo == null || !photo.isRecycled) { "사진을 다시 선택해 주세요." }
         require(!config.showAvatar || avatar != null && !avatar.isRecycled) { "미니미를 다시 불러오거나 표시를 꺼 주세요." }
+        require(!config.showRoute || route != null) { "표시할 러닝 경로를 확인해 주세요." }
         val result = Bitmap.createBitmap(config.ratio.width, config.ratio.height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(result)
@@ -89,13 +92,17 @@ object RunShareCardRenderer {
                 }
                 canvas.restore()
             }
+            if (layout.routeY != null && route != null) {
+                val left = if (config.style == RunShareStyle.STAMP) (layout.width - 224f) / 2 else 0f
+                drawRoute(canvas, route, left, layout.routeY)
+            }
             canvas.restore()
             return result
         } catch (failure: Throwable) { result.recycle(); throw failure }
     }
 
     private fun layout(content: RunShareContent, config: RunShareDraft, name: String): CardLayout {
-        val key = LayoutKey(content, config.style, config.textTone, config.caption, config.showDate, name)
+        val key = LayoutKey(content, config.style, config.textTone, config.caption, config.showDate, name, config.showRoute)
         return synchronized(layoutCache) {
             layoutCache[key] ?: run {
                 val centered = config.style == RunShareStyle.STAMP
@@ -131,9 +138,30 @@ object RunShareCardRenderer {
                     y += 14f
                 } else line("${content.duration}  ·  ${content.pace} /km", if (centered) 32f else 38f, true)
                 if (content.interrupted) line("중단 구간 포함", 26f)
-                CardLayout(width, y + 12f, lines, caption, captionY).also { layoutCache[key] = it }
+                val routeY = if (config.showRoute) y + 12f else null
+                CardLayout(width, (routeY?.plus(160f) ?: y) + 12f, lines, caption, captionY, routeY)
+                    .also { layoutCache[key] = it }
             }
         }
+    }
+
+    private fun drawRoute(canvas: Canvas, route: RunShareRoute, left: Float, top: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xfffdfefa.toInt() }
+        canvas.drawRoundRect(left, top, left + 224f, top + 160f, 16f, 16f, paint)
+        paint.color = 0xff285e76.toInt()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 8f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+        val path = Path()
+        for (segment in route.segments) {
+            segment.forEachIndexed { index, point ->
+                val x = left + 48f + point.x * 128f
+                val y = top + 16f + point.y * 128f
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+        }
+        canvas.drawPath(path, paint)
     }
 
     private fun drawLine(canvas: Canvas, line: Line, tone: RunShareTextTone) {

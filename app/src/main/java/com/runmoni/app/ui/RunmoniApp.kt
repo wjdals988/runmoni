@@ -464,16 +464,13 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
         }
         if (finishRunId != null && finishRunId == state.activeRun.id && state.activeRun.phase != RunPhase.IDLE &&
             state.runPersistence.initialized && !state.runPersistence.finishing) {
-            DismissibleAlertDialog(onDismissRequest = { finishRunId = null }, title = { Text("오늘의 러닝을 마칠까요?") },
-                text = { DialogMessage("${distance(state.activeRun.distanceMeters)} km · ${duration(state.activeRun.activeDurationMillis)}\n저장하면 결과를 바로 볼 수 있어요.") },
-                confirmButton = { TextButton(shape = RunmoniShapes.Action, onClick = {
-                    requestedSaveCueId = state.activeRun.id
+            RunFinishConfirmation(run = state.activeRun,
+                canSave = !(state.runPersistence.saving && state.runPersistence.issue != null),
+                onDismiss = { finishRunId = null }, onSave = { runId ->
+                    requestedSaveCueId = runId
                     finishRunId = null
-                    actions.finishRun(state.activeRun.id)
-                },
-                    enabled = !(state.runPersistence.saving && state.runPersistence.issue != null),
-                    modifier = Modifier.testTag("confirm_finish_run")) { Text("저장하고 마치기") } },
-                dismissButton = { TextButton(shape = RunmoniShapes.Action, onClick = { finishRunId = null }, modifier = Modifier.testTag("cancel_finish_run")) { Text("취소") } })
+                    actions.finishRun(runId)
+                })
         }
         state.error?.let { error -> DismissibleAlertDialog(onDismissRequest = actions::dismissError, title = { Text("확인이 필요해요") }, text = { DialogMessage(error) }, confirmButton = { TextButton(shape = RunmoniShapes.Action, onClick = actions::dismissError) { Text("확인") } }) }
         }

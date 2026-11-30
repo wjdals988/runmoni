@@ -1,3 +1,7 @@
+# 0.18 통과 시간과 러닝 종료·공유
+
+결과표의 거리·페이스·누적 시간을 같은 기준선에서 비교하고, 좁은 창에서는 각 값의 이름을 붙여 세로로 배치한다. 훈련 유형의 선택색은 120ms에 전환하고 체크 표시 공간을 항상 확보한다. 종료 확인의 거리와 활동 시간은 안정된 숫자 위치에서 갱신하고, 공유용 경로는 배경과 분리된 면에 기록의 실제 종횡비를 유지해 그린다. [검토와 반영 목록](docs/app-review/run-tools-0.18/README.md) · [정렬과 표면 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)
+
 # 0.17 훈련량과 목표의 시각화
 
 홈의 주간 거리는 종이색 표면에서 경로 블루 막대의 높이로 비교한다. 날짜는 시간순으로 배치하고 거리·횟수·활동 시간은 선택한 날짜 아래에서 같은 숫자 기준선에 맞춘다. 기록이 있는 날과 값이 없는 날을 구별한다. 야외 집중의 거리 화면은 짙은 트랙 표면에 남은 목표와 달성 문구를 놓는다. 구간별 차이와 기록일 선택은 앱 고유의 경로색·포레스트 조작색과 시스템 한글 서체를 사용한다. [다섯 기준과 반영 목록](docs/app-review/runner-training-0.17/README.md) · [기존 레이아웃 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)

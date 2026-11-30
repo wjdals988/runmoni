@@ -29,11 +29,22 @@ class RunResultAnalysisTest {
         ))
         val result = RunResultAnalysis.from(record)
 
-        assertEquals(listOf(RunResultSplit(3, 302)), result.splits)
+        assertEquals(listOf(RunResultSplit(3, 302, null)), result.splits)
         assertEquals(4, result.completedKilometers)
         assertTrue(result.fastestSplits.isEmpty())
         assertNull(result.paceScale)
         assertTrue(result.hasMissingSplits)
+    }
+
+    @Test fun passageTimesSumExactActiveSplitsUntilTheFirstMissingOrAmbiguousKilometer() {
+        val record = baseline.copy(distanceMeters = 5_300.0, activeDurationMillis = 1_800_000,
+            splits = listOf(KmSplit(5, 300_100), KmSplit(2, 300_900), KmSplit(1, 311_900),
+                KmSplit(3, 308_000), KmSplit(3, 309_000), KmSplit(4, 305_300)))
+        val splits = RunResultAnalysis.from(record).splits
+        assertEquals(listOf(1, 2, 4, 5), splits.map { it.kilometer })
+        assertEquals(listOf(311_900L, 612_800L, null, null), splits.map { it.cumulativeActiveMillis })
+        val afterGap = record.copy(splits = listOf(KmSplit(2, 320_000), KmSplit(3, 350_000)))
+        assertTrue(RunResultAnalysis.from(afterGap).splits.all { it.cumulativeActiveMillis == null })
     }
 
     @Test fun rankingUsesDisplayedPrecisionAndDoesNotRankAnInterruptedRecord() {
