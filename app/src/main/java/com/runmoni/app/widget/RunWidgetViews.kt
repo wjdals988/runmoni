@@ -220,6 +220,14 @@ internal object RunWidgetViews {
             content.control == RunWidgetControl.RESUME -> if (snapshot?.automaticPause == true) "자동 일시정지" else "일시정지 중"
             else -> content.title
         })
+        val statusMark = when {
+            actionStatus != null -> 0
+            content.control == RunWidgetControl.PAUSE -> R.drawable.run_widget_recording_mark
+            content.control == RunWidgetControl.RESUME -> R.drawable.run_widget_paused_mark
+            else -> 0
+        }
+        // Also clear the icon when the launcher reapplies a stale or saving state.
+        views.setTextViewCompoundDrawablesRelative(R.id.run_widget_title, statusMark, 0, 0, 0)
         val footer = footer(snapshot, compact)
         views.setTextViewText(R.id.run_widget_footer, footer)
         views.setViewVisibility(R.id.run_widget_footer,

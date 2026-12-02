@@ -1,12 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="run_widget_surface">#1D2723</color>
-    <color name="run_widget_outline">#42554C</color>
-    <color name="run_widget_text">#EAF4EB</color>
-    <color name="run_widget_muted">#B0C1B7</color>
-    <color name="run_widget_primary">#A6DAB8</color>
-    <color name="run_widget_on_primary">#143423</color>
-    <color name="run_widget_primary_pressed">#92C7A5</color>
-    <color name="run_widget_secondary">#294538</color>
-    <color name="run_widget_secondary_pressed">#355548</color>
+    <color name="run_widget_surface">#19233B</color>
+    <color name="run_widget_text">#F1F4FF</color>
+    <color name="run_widget_muted">#B8C5E1</color>
+    <color name="run_widget_primary">#B6C8FF</color>
+    <color name="run_widget_on_primary">#122651</color>
+    <color name="run_widget_primary_pressed">#9DB6FF</color>
+    <color name="run_widget_secondary">#344568</color>
+    <color name="run_widget_secondary_pressed">#465B86</color>
+    <color name="run_widget_lane">#8199E4</color>
+    <color name="run_widget_split">#FF9889</color>
+    <color name="run_widget_live">#82DDBA</color>
 </resources>

@@ -42,6 +42,11 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.19.1-dev", "2026-12-03", "홈 화면 러닝 위젯 · 개발 프리뷰", listOf(
+        "위젯에서 운동 시간을 먼저 보고, 넓은 위젯에서는 거리까지 함께 확인해요.",
+        "준비·러닝·일시정지를 글자와 도형으로 구분하고 코발트색 버튼으로 조작해요.",
+        "홈 화면에 추가하기 전에 위젯 선택기에서 새 배치를 미리 봐요.",
+    )),
     AppVersionEntry("0.19.0-dev", "2026-12-02", "러닝 영상 만들기 · 개발 프리뷰", listOf(
         "러닝 결과에서 미니미와 거리·시간·평균 페이스를 담은 5초 미니미 완주 카드를 만들어요.",
         "코스 드론뷰에서는 미니미가 달린 경로를 따라가는 10초 영상을 만들어요.",

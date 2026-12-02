@@ -4,22 +4,14 @@
     android:layout_width="match_parent" android:layout_height="match_parent">
     <LinearLayout android:id="@+id/run_widget_panel" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="center_vertical" android:orientation="vertical" android:padding="8dp" android:background="@drawable/run_widget_surface">
-        <LinearLayout android:id="@+id/run_widget_identity" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginBottom="4dp">
-            <ImageView android:id="@+id/run_widget_brand_icon" android:layout_width="20dp" android:layout_height="20dp"
-                android:src="@drawable/run_widget_open_icon" android:importantForAccessibility="no" />
-            <TextView android:id="@+id/run_widget_brand" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginStart="6dp" android:text="@string/run_widget_brand" android:textSize="16sp"
-                android:textColor="@color/run_widget_text" android:fontFamily="sans-serif-medium"
-                android:includeFontPadding="true" android:fallbackLineSpacing="true" android:maxLines="1" />
-        </LinearLayout>
-        <TextView android:id="@+id/run_widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        <include layout="@layout/run_widget_identity" />
+        <TextView android:id="@+id/run_widget_title" android:drawablePadding="6dp" android:fontFamily="sans-serif-medium" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/run_widget_preview_title" android:textSize="14sp" android:textColor="@color/run_widget_muted"
             android:includeFontPadding="true" android:fallbackLineSpacing="true" android:maxLines="2" />
         <LinearLayout android:id="@+id/run_widget_metrics" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:layout_marginTop="2dp">
             <TextView android:id="@+id/run_widget_duration" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/run_widget_preview_duration" android:textSize="24sp" android:fontFamily="sans-serif-medium"
+                android:text="@string/run_widget_preview_duration" android:textSize="36sp" android:fontFamily="sans-serif-condensed" android:textStyle="bold"
                 android:textColor="@color/run_widget_text" android:includeFontPadding="true" android:fontFeatureSettings="tnum" android:maxLines="1" />
         </LinearLayout>
         <LinearLayout android:id="@+id/run_widget_actions" android:layout_width="match_parent" android:layout_height="wrap_content"

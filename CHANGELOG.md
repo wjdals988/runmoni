@@ -1,3 +1,9 @@
+# 0.19.1-dev 홈 화면 러닝 위젯
+
+- 대기 위젯에 육상 트랙과 워드마크를 배치하고 주간 코발트·야간 잉크 색상을 적용했다.
+- 러닝 중에는 경과 시간을 먼저 읽고 넓은 위젯에서는 거리도 같은 줄에서 확인할 수 있다. 기록 중과 일시정지를 도형과 글자로 구분한다.
+- 위젯 선택기에서 실제 대기 배치를 미리 볼 수 있다. [벤치마킹과 검토 화면](docs/app-review/widget-0.19.1/README.md)
+
 # 0.19.0-dev 러닝 영상 만들기
 
 기존 배포 키로 서명한 `0.19.0-dev/code44`를 한국 시간 2026-12-02 23:47에 공개했다. APK 출처는 `aaef9a5f4d1f76389f46819f3515066ce11ed4d3`이며 크기는 177,111,448바이트다. SHA-256은 `5de6d5c13118c6414478e8f18d405eaefdcf30ea83b6170a99cd54b1563c2ab7`다. 서명 CI에서 JVM 테스트 320개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.19.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46902119057) · [검토 화면](docs/app-review/run-videos-0.19/README.md) · [업데이트 피드](updates/android.json)

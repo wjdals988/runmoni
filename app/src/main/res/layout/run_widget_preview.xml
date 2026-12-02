@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:padding="12dp" android:background="@drawable/run_widget_surface">
+    <include layout="@layout/run_widget_identity" />
+    <TextView style="@style/RunWidgetAction" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:clickable="false" android:focusable="false"
+        android:layout_marginTop="8dp" android:text="@string/run_widget_start" />
+</LinearLayout>
