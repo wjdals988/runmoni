@@ -1,0 +1,295 @@
+package com.runmoni.app.sharing
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import com.runmoni.app.avatar.ApprovedAvatarRenderer
+import com.runmoni.app.domain.RunShareContent
+import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.RunVideoMode
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** A painter belongs to one sequential export or preview worker. */
+internal class RunVideoPainter(
+    private val content: RunShareContent,
+    route: RunShareRoute?,
+    avatarFrames: List<Bitmap>,
+    private val brandMark: Bitmap? = null,
+) {
+    private val frames = avatarFrames.toList()
+    private val trace = route?.let(::RunVideoCourseTrace)
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pixel = Paint()
+    private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val target = RectF()
+    private val stripe = Path()
+    private val courseHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xfffff5dc.toInt()
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val courseLine = Paint(courseHalo).apply { color = 0xffbe4e2d.toInt() }
+
+    fun draw(canvas: Canvas, mode: RunVideoMode, timeMs: Long, durationMs: Long, overlayRight: Boolean = true) {
+        val duration = durationMs.coerceAtLeast(1)
+        val time = timeMs.coerceIn(0, duration)
+        val state = canvas.save()
+        try {
+            if (mode == RunVideoMode.FOOTAGE) {
+                val scale = min(canvas.width, canvas.height) / 720f
+                if (scale <= 0f) return
+                canvas.scale(scale, scale)
+                drawFootage(canvas, canvas.width / scale, canvas.height / scale, time, overlayRight)
+                return
+            }
+            val scale = min(canvas.width / VideoWidth, canvas.height / VideoHeight)
+            if (scale <= 0f) return
+            canvas.drawColor(VideoBoard)
+            canvas.translate((canvas.width - VideoWidth * scale) / 2, (canvas.height - VideoHeight * scale) / 2)
+            canvas.scale(scale, scale)
+            canvas.clipRect(0f, 0f, VideoWidth, VideoHeight)
+            val fraction = (time.toDouble() / duration).toFloat()
+            when (mode) {
+                RunVideoMode.CARD -> drawCard(canvas, time, duration, fraction)
+                RunVideoMode.COURSE -> drawCourse(canvas, time, duration, fraction)
+                RunVideoMode.FOOTAGE -> Unit
+            }
+        } finally {
+            canvas.restoreToCount(state)
+        }
+    }
+
+    private fun drawCard(canvas: Canvas, time: Long, duration: Long, fraction: Float) {
+        val travel = (fraction / .8f).coerceAtMost(1f)
+        val motionTime = min(time, (duration * .8).toLong())
+        target.set(0f, 0f, VideoWidth, 960f)
+        canvas.drawBitmap(RunVideoBackdrops.waterfront, null, target, pixel)
+        drawWaterfrontForeground(canvas, travel)
+        brand(canvas, 52f, 59f)
+        text(canvas, "러닝 하이라이트", 665f, 93f, 23f, SoftInk, alignRight = true)
+        rectangle(canvas, 54f, 125f, 666f, 126f, 0xff698185.toInt())
+        text(canvas, DistanceLabel, 52f, 177f, 27f, LightInk, Strong)
+        metricValue(canvas, content.distance, "km", 45f, 320f, 154f, 605f, LimeInk, Black)
+        val runnerX = 80f + travel * 347f
+        if (frames.isNotEmpty()) {
+            oval(canvas, runnerX + 36, 831f, runnerX + 204, 851f, 0xff344747.toInt())
+            avatar(canvas, runnerX, 520f, 220f, motionTime)
+        }
+        rectangle(canvas, 0f, 955f, VideoWidth, 960f, LimeInk)
+        text(canvas, "러닝 시간", 54f, 1036f, 25f, SoftInk)
+        text(canvas, "평균 페이스", 385f, 1036f, 25f, SoftInk)
+        metricValue(canvas, content.duration, "", 51f, 1124f, 74f, 311f, LightInk, Condensed)
+        metricValue(canvas, content.pace, paceSuffix(), 383f, 1124f, 74f, 280f, LightInk, Condensed)
+        rectangle(canvas, 54f, 1168f, 666f, 1169f, 0xff486268.toInt())
+        text(canvas, if (content.interrupted) "중단 구간 포함" else "러닝 기록", 54f, 1220f, 25f, LimeInk, Strong)
+    }
+
+    private fun drawWaterfrontForeground(canvas: Canvas, travel: Float) {
+        val terrain = canvas.save()
+        canvas.scale(3f, 3f)
+        for (index in 0 until 24) {
+            val x = ((index * 83 + (3 * sin(travel * 7.1 + index)).roundToInt()) % 265).toFloat() - 13f
+            val y = 216f + (index * 11 % 24)
+            rectangle(canvas, x, y, x + 4 + (index * 7 % 12), y + 1f, 0xffa8a09a.toInt(), pixel)
+        }
+        val railingOffset = (travel * 104).roundToInt() % 40
+        for (x in -40..280 step 40) {
+            val left = (x - railingOffset).toFloat()
+            rectangle(canvas, left, 234f, left + 2f, 249f, 0xff445f60.toInt(), pixel)
+        }
+        rectangle(canvas, 0f, 233f, 240f, 234f, 0xffacaaa0.toInt(), pixel)
+        rectangle(canvas, 0f, 234f, 240f, 235f, 0xff607879.toInt(), pixel)
+        val laneOffset = (travel * 229).roundToInt() % 66
+        for (x in -66..306 step 66) {
+            val start = (x - laneOffset).toFloat()
+            rectangle(canvas, start, 292f, start + 26f, 294f, 0xffd3c7a0.toInt(), pixel)
+        }
+        val finish = (410 - travel * 232).roundToInt()
+        if (finish <= 267) {
+            for (row in 0 until 15) {
+                val y = 251f + row * 4f
+                val x = finish - row * 1.4f
+                for (column in 0..1) {
+                    val left = x + column * 4
+                    stripe.rewind()
+                    stripe.moveTo(left, y)
+                    stripe.lineTo(left + 4, y)
+                    stripe.lineTo(left + 3, y + 4)
+                    stripe.lineTo(left - 1, y + 4)
+                    stripe.close()
+                    pixel.color = if ((row + column) % 2 == 0) 0xffe5ddc2.toInt() else 0xff35474a.toInt()
+                    canvas.drawPath(stripe, pixel)
+                }
+            }
+        }
+        canvas.restoreToCount(terrain)
+    }
+
+    private fun drawCourse(canvas: Canvas, time: Long, duration: Long, fraction: Float) {
+        val routeTrace = requireNotNull(trace) { "재생할 러닝 경로가 없어요." }
+        brand(canvas, 47f, 46f)
+        text(canvas, "일러스트 배경", 669f, 77f, 22f, SoftInk, alignRight = true)
+        text(canvas, "코스 리플레이", 46f, 170f, 57f, LightInk, Black)
+        val progress = smooth((fraction - .024f) / .745f)
+        val wide = smooth((fraction - .67f) / .175f)
+        val current = routeTrace.position(progress)
+        val finalScale = min(548f / routeTrace.width.coerceAtLeast(1f), 648f / routeTrace.height.coerceAtLeast(1f)).coerceAtMost(1.1f)
+        val zoom = mix(1.49f, finalScale, wide)
+        val cameraX = mix(current.x, routeTrace.centerX, wide)
+        val cameraY = mix(current.y, routeTrace.centerY - 21f, wide)
+        val board = canvas.save()
+        canvas.clipRect(0f, 204f, VideoWidth, 1053f)
+        canvas.translate(VideoWidth / 2, 628.5f)
+        canvas.scale(zoom, zoom)
+        canvas.translate(-cameraX, -cameraY)
+        canvas.drawBitmap(RunVideoBackdrops.course, null, RunVideoBackdrops.courseBounds, filtered)
+        courseHalo.strokeWidth = 12f / zoom
+        courseLine.strokeWidth = 7f / zoom
+        val traveled = routeTrace.pathThrough(progress)
+        canvas.drawPath(traveled, courseHalo)
+        canvas.drawPath(traveled, courseLine)
+        circle(canvas, routeTrace.start.x, routeTrace.start.y, 9f / zoom, 0xfffff6dc.toInt())
+        circle(canvas, routeTrace.start.x, routeTrace.start.y, 6f / zoom, 0xff163e3e.toInt())
+        // The camera crosses gaps alone; only the recorded trace carries a runner.
+        if (!current.betweenSegments) {
+            if (frames.isEmpty()) {
+                circle(canvas, current.x, current.y, 8f / zoom, 0xff173c3b.toInt())
+            } else {
+                val runnerWidth = 57f / zoom
+                oval(canvas, current.x - 13f / zoom, current.y - 3f / zoom, current.x + 13f / zoom,
+                    current.y + 6f / zoom, 0xff4e6e60.toInt())
+                avatar(canvas, current.x - runnerWidth / 2, current.y - runnerWidth * 1.5f + 3f / zoom, runnerWidth,
+                    min(time, (duration * .78).toLong()), current.facingLeft)
+            }
+        }
+        canvas.restoreToCount(board)
+
+        roundRectangle(canvas, 28f, 229f, 266f, 287f, 27f, 0xff173c3b.toInt())
+        val progressLabel = when {
+            progress >= 1f -> "재생 완료"
+            current.betweenSegments -> "다음 기록 구간"
+            else -> "경로 재생 " + (progress * 100).toInt() + "%"
+        }
+        text(canvas, progressLabel, 52f, 267f, 25f, LimeInk, Strong)
+        rectangle(canvas, 0f, 1050f, VideoWidth, 1055f, 0xff395456.toInt())
+        rectangle(canvas, 0f, 1050f, VideoWidth * progress, 1055f, LimeInk)
+        text(canvas, DistanceLabel, 48f, 1128f, 23f, SoftInk)
+        text(canvas, "러닝 시간", 321f, 1128f, 23f, SoftInk)
+        text(canvas, "평균 페이스", 516f, 1128f, 23f, SoftInk)
+        metricValue(canvas, content.distance, "km", 45f, 1207f, 76f, 260f, LimeInk, Black)
+        metricValue(canvas, content.duration, "", 320f, 1207f, 55f, 185f, LightInk, Condensed)
+        metricValue(canvas, content.pace, paceSuffix(), 515f, 1207f, 55f, 157f, LightInk, Condensed)
+    }
+
+    private fun drawFootage(canvas: Canvas, width: Float, height: Float, time: Long, overlayRight: Boolean) {
+        val panelWidth = 310f
+        val margin = 38f
+        val x = if (overlayRight) margin else width - panelWidth - margin
+        val y = margin
+        roundRectangle(canvas, x, y, x + panelWidth, y + 181, 19f, 0xf0142f34.toInt())
+        text(canvas, DistanceLabel, x + 21, y + 36, 24f, SoftInk)
+        metricValue(canvas, content.distance, "km", x + 20, y + 104, 64f, panelWidth - 39, LimeInk, Black)
+        metricValue(canvas, content.duration, "", x + 21, y + 155, 34f, 126f, LightInk, Condensed)
+        metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 155, 34f, 135f, LightInk, Condensed)
+        if (frames.isNotEmpty()) {
+            val runnerWidth = 157f
+            val left = if (overlayRight) width - runnerWidth - margin else margin
+            avatar(canvas, left, height - runnerWidth * 1.5f - margin, runnerWidth, time, mirror = overlayRight)
+        }
+    }
+
+    private fun brand(canvas: Canvas, x: Float, top: Float) {
+        val logo = brandMark?.takeUnless { it.isRecycled }
+        if (logo != null) {
+            target.set(x, top, x + 44, top + 44)
+            canvas.drawBitmap(logo, null, target, filtered)
+        }
+        text(canvas, "runmoni", x + if (logo == null) 0f else 55f, top + 34f, 32f, LightInk, Black)
+    }
+
+    private fun avatar(canvas: Canvas, x: Float, y: Float, width: Float, time: Long, mirror: Boolean = false) {
+        val bitmap = frames.getOrNull(ApprovedAvatarRenderer.frameAt(time) % frames.size.coerceAtLeast(1)) ?: return
+        if (bitmap.isRecycled) return
+        target.set(x.roundToInt().toFloat(), y.roundToInt().toFloat(), 0f, 0f)
+        target.right = target.left + width
+        target.bottom = target.top + width * bitmap.height / bitmap.width
+        val state = canvas.save()
+        if (mirror) canvas.scale(-1f, 1f, target.centerX(), target.centerY())
+        canvas.drawBitmap(bitmap, null, target, pixel)
+        canvas.restoreToCount(state)
+    }
+
+    private fun metricValue(canvas: Canvas, value: String, suffix: String, x: Float, baseline: Float,
+                            size: Float, maxWidth: Float, color: Int, face: Typeface) {
+        val suffixSize = (size * .36f).coerceIn(15f, 46f)
+        ink.typeface = Strong
+        ink.textSize = suffixSize
+        val suffixWidth = if (suffix.isEmpty()) 0f else ink.measureText(suffix) + 10
+        ink.typeface = face
+        ink.textSize = size
+        val measured = ink.measureText(value).coerceAtLeast(1f)
+        val fitted = min(size, size * ((maxWidth - suffixWidth).coerceAtLeast(1f) / measured))
+        text(canvas, value, x, baseline, fitted, color, face)
+        if (suffix.isNotEmpty()) {
+            val suffixX = x + ink.measureText(value) + 10
+            text(canvas, suffix, suffixX, baseline, suffixSize, if (color == LimeInk) LimeInk else SoftInk, Strong)
+        }
+    }
+
+    private fun text(canvas: Canvas, value: String, x: Float, baseline: Float, size: Float, color: Int,
+                     font: Typeface = Regular, alignRight: Boolean = false) {
+        ink.color = color
+        ink.typeface = font
+        ink.textSize = size
+        ink.textAlign = if (alignRight) Paint.Align.RIGHT else Paint.Align.LEFT
+        canvas.drawText(value, x, baseline, ink)
+    }
+
+    private fun rectangle(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, color: Int, paint: Paint = ink) {
+        paint.color = color
+        canvas.drawRect(left, top, right, bottom, paint)
+    }
+
+    private fun roundRectangle(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, radius: Float, color: Int) {
+        ink.color = color
+        canvas.drawRoundRect(left, top, right, bottom, radius, radius, ink)
+    }
+
+    private fun circle(canvas: Canvas, x: Float, y: Float, radius: Float, color: Int) {
+        ink.color = color
+        canvas.drawCircle(x, y, radius, ink)
+    }
+
+    private fun oval(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, color: Int) {
+        ink.color = color
+        canvas.drawOval(left, top, right, bottom, ink)
+    }
+
+    private fun paceSuffix(): String = if (content.pace == "—") "" else "/km"
+
+    private companion object {
+        const val DistanceLabel = "러닝 거리"
+        const val VideoWidth = 720f
+        const val VideoHeight = 1280f
+        val VideoBoard = 0xff142f34.toInt()
+        val LightInk = 0xfff3f3dc.toInt()
+        val SoftInk = 0xffbdcfca.toInt()
+        val LimeInk = 0xffe1ff94.toInt()
+        val Regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        val Strong: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val Black: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+        val Condensed: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+
+        fun mix(from: Float, to: Float, fraction: Float): Float = from + (to - from) * fraction
+        fun smooth(value: Float): Float {
+            val t = value.coerceIn(0f, 1f)
+            return t * t * (3 - 2 * t)
+        }
+    }
+}

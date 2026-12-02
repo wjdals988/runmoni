@@ -48,6 +48,7 @@ interface AppActions {
     suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean = false
     fun exportRun(id: String)
     fun canShareRun(record: RunRecord): Boolean = false
+    fun canShareRunVideo(record: RunRecord, avatar: AvatarStyle): Boolean = canShareRun(record)
     fun configureServer(url: String)
     fun signIn(inviteCode: String, name: String)
     fun connectCommunity(name: String)

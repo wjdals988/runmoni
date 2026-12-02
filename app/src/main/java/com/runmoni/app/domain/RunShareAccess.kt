@@ -11,4 +11,8 @@ object RunShareAccess {
             current.distanceMeters == expected.distanceMeters && current.activeDurationMillis == expected.activeDurationMillis &&
             current.interrupted == expected.interrupted
     }
+
+    fun allowedVideo(state: AppState, expected: RunRecord, avatar: AvatarStyle): Boolean =
+        allowed(state, expected) && state.profile.avatar == avatar &&
+            state.records.firstOrNull { it.id == expected.id }?.points == expected.points
 }

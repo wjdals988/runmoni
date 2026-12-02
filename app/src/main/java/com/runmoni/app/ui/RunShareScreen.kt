@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Visibility
@@ -94,7 +95,7 @@ internal enum class ShareExportDestination { Gallery, Chooser }
 /** An editor owns only its transient photo/draft. It never changes the record, wallet or avatar. */
 @Composable
 internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: String,
-    recordAvailable: Boolean, authorize: () -> Boolean, onBack: () -> Unit) {
+    recordAvailable: Boolean, authorize: () -> Boolean, onOpenVideo: (() -> Unit)? = null, onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -313,7 +314,8 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         previewDraft = preview?.input?.draft ?: draft,
         exportError = operationError,
         exportDestination = exportDestination,
-        photoTransformReady = displayedPhoto != null, routeAvailable = outline != null, routePreparing = preparedRoute == null)
+        photoTransformReady = displayedPhoto != null, routeAvailable = outline != null, routePreparing = preparedRoute == null,
+        onOpenVideo = onOpenVideo?.let { open -> { if (alive && available && exportDestination == null && authorize()) open() } })
 }
 
 /** Controls and preview share one draft; Native layout tests inject only the already-rendered bitmap. */
@@ -324,7 +326,8 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
     onTransform: (Offset, Offset, Float) -> Unit, onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit,
     previewDescription: String = "공유 이미지 미리보기", photoClearable: Boolean = photoPresent,
     previewDraft: RunShareDraft = draft, exportError: String? = null, exportDestination: ShareExportDestination? = null,
-    photoTransformReady: Boolean = photoPresent, routeAvailable: Boolean = false, routePreparing: Boolean = false) {
+    photoTransformReady: Boolean = photoPresent, routeAvailable: Boolean = false, routePreparing: Boolean = false,
+    onOpenVideo: (() -> Unit)? = null) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     val latestTransform by rememberUpdatedState(onTransform)
@@ -344,6 +347,10 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
           Column(Modifier.fillMaxSize()) {
             PageTopBar("기록 공유", onBack, closeLabel = "러닝 기록으로 돌아가기",
                 closeTag = "close_run_share", compact = true) {
+                if (onOpenVideo != null) IconButton(onClick = onOpenVideo, enabled = editable,
+                    modifier = Modifier.size(48.dp).testTag("make_video_from_image")) {
+                    Icon(Icons.Outlined.Videocam, "영상 만들기")
+                }
                 val button = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("run_share_inclusion")
                     .semantics { stateDescription = if (routeIncluded) "경로 윤곽 포함" else "경로 숨김" }
                 if (showInclusionLabel) TextButton(onClick = { showInclusion = true }, enabled = editable,

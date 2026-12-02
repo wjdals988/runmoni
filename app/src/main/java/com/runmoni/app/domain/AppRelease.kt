@@ -42,6 +42,11 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.19.0-dev", "2026-12-02", "러닝 영상 만들기 · 개발 프리뷰", listOf(
+        "러닝 결과에서 미니미와 거리·시간·평균 페이스를 담은 5초 미니미 완주 카드를 만들어요.",
+        "코스 드론뷰에서는 미니미가 달린 경로를 따라가는 10초 영상을 만들어요.",
+        "휴대폰에서 고른 영상은 최대 30초까지 구간을 골라 기록과 함께 무음 MP4로 저장하거나 공유해요.",
+    )),
     AppVersionEntry("0.18.0-dev", "2026-11-30", "러닝 조작과 기록 도구 · 개발 프리뷰", listOf(
         "러닝 중 상태와 측정 항목을 읽고, 종료 확인에서 취소하거나 기록을 저장해요.",
         "프로필에서 훈련 종류를 골라 해당하는 러닝 기록을 찾아요.",

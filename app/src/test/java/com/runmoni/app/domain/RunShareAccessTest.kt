@@ -35,4 +35,14 @@ class RunShareAccessTest {
         assertEquals(3210.0, record.distanceMeters, 0.0)
         assertTrue(record.points.isEmpty())
     }
+
+    @Test fun changedGeometryAndAvatarInvalidateTheExistingVideoInput() {
+        val avatar = AvatarStyle()
+        val expected = record.copy(points = listOf(TrackPoint(0, 37.5, 127.0, 5f, record.startedAtMillis)))
+        val state = AppState(records = listOf(expected), profile = Profile(avatar = avatar))
+        assertTrue(RunShareAccess.allowedVideo(state, expected, avatar))
+        assertFalse(RunShareAccess.allowedVideo(state.copy(records = listOf(expected.copy(points = emptyList()))), expected, avatar))
+        assertFalse(RunShareAccess.allowedVideo(state.copy(profile = state.profile.copy(avatar = avatar.copy(top = 3))), expected, avatar))
+        assertFalse(RunShareAccess.allowedVideo(state.copy(records = listOf(expected.copy(distanceMeters = 3250.0))), expected, avatar))
+    }
 }

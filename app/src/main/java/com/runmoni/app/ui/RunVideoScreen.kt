@@ -1,0 +1,533 @@
+package com.runmoni.app.ui
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.widget.VideoView
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.runmoni.app.domain.AvatarStyle
+import com.runmoni.app.domain.RunRecord
+import com.runmoni.app.domain.RunShareContent
+import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.sharing.RunVideoFiles
+import com.runmoni.app.sharing.videoDurationMs
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToLong
+import kotlinx.coroutines.*
+
+private const val CardTimeMs = 5_000L
+private const val CourseTimeMs = 10_000L
+private const val DefaultFootageMs = 10_000L
+private const val MaxFootageMs = 30_000L
+private const val MinFootageMs = 1_000L
+
+internal data class VideoTrim(val totalMs: Long, val startMs: Long = 0L,
+    val lengthMs: Long = minOf(DefaultFootageMs, totalMs)) {
+    val minimum get() = minOf(MinFootageMs, totalMs)
+    val maxStart get() = totalMs - minimum
+    val maxLength get() = minOf(MaxFootageMs, totalMs - startMs)
+    fun startAt(position: Long): VideoTrim {
+        val start = position.coerceIn(0L, maxStart)
+        return copy(startMs = start, lengthMs = lengthMs.coerceAtMost(totalMs - start))
+    }
+    fun endAt(position: Long) = copy(lengthMs = (position - startMs).coerceIn(minimum, maxLength))
+}
+
+private data class VideoRouteStatus(val outline: RunShareRoute?)
+internal enum class VideoOperation { RENDER, SAVE }
+
+private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode,
+    val route: RunShareRoute? = null, val source: Uri? = null, val startMs: Long = 0L,
+    val durationMs: Long, val overlayRight: Boolean = true)
+private data class VideoOutput(val input: VideoInput, val file: File, val shared: AtomicBoolean = AtomicBoolean()) {
+    fun discard() { if (!shared.get()) file.delete() }
+}
+
+/** A local video draft tied to the exact canonical record and current avatar. */
+@Composable
+internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvailable: Boolean,
+    authorize: () -> Boolean, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    val files = remember(context) { RunVideoFiles(context.applicationContext) }
+    var mode by remember { mutableStateOf(RunVideoMode.CARD) }
+    var routeStatus by remember(record.points) { mutableStateOf<VideoRouteStatus?>(null) }
+    var routeAccepted by remember(record.id, record.points) { mutableStateOf(false) }
+    var source by remember { mutableStateOf<Uri?>(null) }
+    var trim by remember { mutableStateOf<VideoTrim?>(null) }
+    var sourceAccepted by remember { mutableStateOf(false) }
+    var overlayRight by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(false) }
+    var sourceJob by remember { mutableStateOf<Job?>(null) }
+    var operation by remember { mutableStateOf<VideoOperation?>(null) }
+    var operatingOn by remember { mutableStateOf<VideoInput?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var revision by remember { mutableLongStateOf(0L) }
+    val composedRevision = revision
+    var progress by remember { mutableFloatStateOf(0f) }
+    var output by remember { mutableStateOf<VideoOutput?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var alive by remember { mutableStateOf(true) }
+    val available by rememberUpdatedState(recordAvailable)
+    val allowed by rememberUpdatedState(authorize)
+    val outline = routeStatus?.outline
+    val valid = recordAvailable && RunShareContent.from(record) != null
+    val input = when {
+        !valid -> null
+        mode == RunVideoMode.CARD -> VideoInput(record, avatar, mode, durationMs = CardTimeMs)
+        mode == RunVideoMode.COURSE && routeAccepted && outline != null ->
+            VideoInput(record, avatar, mode, route = outline, durationMs = CourseTimeMs)
+        mode == RunVideoMode.FOOTAGE && sourceAccepted && !loading -> {
+            val clip = source
+            val timing = trim
+            if (clip != null && timing != null) VideoInput(record, avatar, mode, source = clip,
+                startMs = timing.startMs, durationMs = timing.lengthMs, overlayRight = overlayRight) else null
+        }
+        else -> null
+    }
+    val latestInput by rememberUpdatedState(input)
+    val latestOutput = output?.takeIf { it.input == input }
+    fun permitted() = alive && available && allowed() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    fun invalidate() {
+        revision++
+        job?.cancel()
+        job = null
+        operation = null
+        operatingOn = null
+        output?.discard()
+        output = null
+        error = null
+        message = null
+    }
+    fun edit(change: () -> Unit) {
+        if (!permitted() || operation != null) return
+        invalidate()
+        change()
+    }
+    LaunchedEffect(record.points) {
+        val prepared = VideoRouteStatus(withContext(Dispatchers.Default) { RunShareRoute.from(record.points) })
+        routeStatus = prepared
+        if (mode == RunVideoMode.COURSE && prepared.outline == null) mode = RunVideoMode.CARD
+    }
+    LaunchedEffect(input) {
+        if (output != null && latestOutput == null || operatingOn != null && operatingOn != input) invalidate()
+    }
+    DisposableEffect(lifecycle) {
+        alive = true
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && operation != null) {
+                revision++
+                job?.cancel()
+                job = null
+                operation = null
+                operatingOn = null
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            alive = false
+            revision++
+            job?.cancel()
+            sourceJob?.cancel()
+            output?.discard()
+            lifecycle.removeObserver(observer)
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null && alive && available && operation == null && mode == RunVideoMode.FOOTAGE) {
+            invalidate()
+            sourceAccepted = false
+            source = null
+            trim = null
+            loading = true
+            sourceJob?.cancel()
+            sourceJob = scope.launch {
+                try {
+                    val sourceDuration = withContext(Dispatchers.IO) { videoDurationMs(context, uri) }
+                    require(sourceDuration > 0)
+                    ensureActive()
+                    if (alive) {
+                        source = uri
+                        trim = VideoTrim(sourceDuration)
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { if (alive) error = "영상을 읽지 못했어요. 다른 영상을 선택해 주세요." }
+                finally { if (alive) loading = false }
+            }
+        }
+    }
+    fun render() {
+        val candidate = input ?: return
+        if (composedRevision != revision || latestInput != candidate || !permitted() || operation != null || output != null) return
+        val ticket = ++revision
+        progress = 0f
+        error = null
+        message = null
+        operatingOn = candidate
+        operation = VideoOperation.RENDER
+        job = scope.launch {
+            var rendered: File? = null
+            try {
+                val finished = files.render(candidate.record, candidate.avatar, candidate.mode, candidate.route,
+                    candidate.source, candidate.startMs, candidate.durationMs, candidate.overlayRight) { value ->
+                    if (ticket == revision && value.isFinite()) progress = maxOf(progress, value.coerceIn(0f, 1f))
+                }.also { rendered = it }
+                ensureActive()
+                if (ticket == revision && latestInput == candidate && permitted()) {
+                    output = VideoOutput(candidate, finished)
+                    rendered = null
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (alive && ticket == revision) error = "영상을 만들지 못했어요. 다시 시도해 주세요."
+            } finally {
+                rendered?.delete()
+                if (ticket == revision) { operation = null; operatingOn = null; job = null }
+            }
+        }
+    }
+    fun export(gallery: Boolean) {
+        val candidate = latestOutput ?: return
+        if (composedRevision != revision || output !== candidate || latestInput != candidate.input || !permitted() || operation != null) return
+        val ticket = ++revision
+        fun current() = ticket == revision && output === candidate && latestInput == candidate.input && permitted()
+        error = null
+        message = null
+        if (!gallery) {
+            try {
+                if (!current()) return
+                val send = files.share(candidate.file)
+                val chooser = Intent.createChooser(send, "러닝 영상 공유").apply {
+                    clipData = send.clipData
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(chooser)
+                candidate.shared.set(true)
+            } catch (_: Exception) { error = "공유할 앱을 열지 못했어요. 영상을 저장하거나 다시 시도해 주세요." }
+            return
+        }
+        operatingOn = candidate.input
+        operation = VideoOperation.SAVE
+        job = scope.launch {
+            try {
+                if (!current()) return@launch
+                files.save(candidate.file, ::current)
+                ensureActive()
+                if (current()) message = "갤러리에 영상을 저장했어요."
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                if (current()) error = "영상을 저장하지 못했어요. 저장 공간을 확인해 주세요."
+            } finally { if (ticket == revision) { operation = null; operatingOn = null; job = null } }
+        }
+    }
+    fun leave() {
+        invalidate()
+        onBack()
+    }
+    RunVideoEditorUi(mode, routeStatus != null, outline != null, routeAccepted, trim, loading, sourceAccepted,
+        overlayRight, valid, input != null, latestOutput?.file, operation, progress,
+        if (valid) error else "이 기록을 확인할 수 없어요. 뒤로 가서 기록을 다시 선택해 주세요.", message,
+        onMode = { next -> if (mode != next) edit { mode = next; routeAccepted = false; sourceAccepted = false } },
+        onRouteAccept = { consent -> edit { routeAccepted = consent } },
+        onPickVideo = { if (permitted() && !loading && operation == null) {
+            try { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+            catch (_: Exception) { error = "영상 선택기를 열지 못했어요. 다시 시도해 주세요." }
+        } },
+        onTrim = { next -> if (trim != next) edit { trim = next } },
+        onSourceAccept = { consent -> edit { sourceAccepted = consent } },
+        onOverlay = { right -> if (overlayRight != right) edit { overlayRight = right } },
+        onRender = ::render, onCancel = ::invalidate, onSave = { export(true) }, onShare = { export(false) }, onBack = ::leave)
+}
+
+@Composable
+internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, routeAvailable: Boolean, routeAccepted: Boolean,
+    trim: VideoTrim?, sourceLoading: Boolean, sourceAccepted: Boolean, overlayRight: Boolean, recordAvailable: Boolean,
+    canRender: Boolean, output: File?, operation: VideoOperation?, progress: Float, error: String?, message: String?,
+    onMode: (RunVideoMode) -> Unit, onRouteAccept: (Boolean) -> Unit, onPickVideo: () -> Unit, onTrim: (VideoTrim) -> Unit,
+    onSourceAccept: (Boolean) -> Unit, onOverlay: (Boolean) -> Unit, onRender: () -> Unit, onCancel: () -> Unit,
+    onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val scroll = rememberScrollState()
+    LaunchedEffect(output) { if (output != null) scroll.scrollTo(0) }
+    Surface(Modifier.fillMaxSize().testTag("run_video_page"), color = RunmoniColors.Cream, contentColor = RunmoniColors.Ink) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val gutter = pageGutter(maxWidth)
+            val scrollFooter = maxHeight <= 380.dp || LocalDensity.current.fontScale >= 1.3f && maxHeight <= 560.dp
+            val enabled = recordAvailable && operation == null
+            val footer: @Composable () -> Unit = {
+                VideoActions(canRender, output != null, operation, progress, error, message,
+                    onRender, onCancel, onSave, onShare, gutter)
+            }
+            Column(Modifier.fillMaxSize()) {
+                PageTopBar("영상 만들기", onBack, compact = true, closeTag = "close_run_video", trailingInset = gutter)
+                HorizontalDivider(color = RunmoniColors.Line)
+                Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).testTag("run_video_scroll"),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth()
+                        .padding(horizontal = gutter, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (output != null) RunVideoPlayback(output)
+                        if (recordAvailable) {
+                            Text("영상 유형", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                            Column(Modifier.fillMaxWidth().selectableGroup().testTag("run_video_modes")) {
+                                RunVideoMode.entries.forEachIndexed { index, option ->
+                                    if (index > 0) HorizontalDivider(color = RunmoniColors.Line)
+                                    VideoModeRow(option, selected = mode == option,
+                                        enabled = enabled && (option != RunVideoMode.COURSE || routeAvailable),
+                                        routeEvaluated = routeEvaluated, routeAvailable = routeAvailable, onSelect = { onMode(option) })
+                                }
+                            }
+                            when (mode) {
+                                RunVideoMode.CARD -> Unit
+                                RunVideoMode.COURSE -> {
+                                    Text("경로의 모양만 영상에 넣어요. 모양으로 장소를 알아볼 수 있어요.",
+                                        style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                                    VideoConsent("경로 모양을 영상에 넣을게요", routeAccepted, enabled && routeAvailable,
+                                        "run_video_route_consent", onRouteAccept)
+                                }
+                                RunVideoMode.FOOTAGE -> {
+                                    OutlinedButton(onClick = onPickVideo, enabled = enabled && !sourceLoading,
+                                        shape = RunmoniShapes.Action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                            .testTag("run_video_pick")) {
+                                        Icon(Icons.Outlined.Videocam, null, Modifier.size(20.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(if (trim != null) "다른 영상 선택" else "기기에서 영상 선택")
+                                    }
+                                    if (sourceLoading) Text("선택한 영상 확인 중…", style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                                    if (trim != null) {
+                                        VideoTrimControls(trim, enabled, onTrim)
+                                        VideoOverlayControls(overlayRight, enabled, onOverlay)
+                                        Text("얼굴과 장소가 영상에 보일 수 있어요.", color = RunmoniColors.Muted,
+                                            style = MaterialTheme.typography.bodyMedium)
+                                        VideoConsent("선택한 장면을 영상에 넣을게요", sourceAccepted, enabled,
+                                            "run_video_footage_consent", onSourceAccept)
+                                    }
+                                }
+                            }
+                            Text("소리 없이 MP4로 만들어요. 현재 미니미와 이 러닝의 기록이 들어가요.",
+                                style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+                        }
+                    }
+                    if (scrollFooter) footer()
+                }
+                if (!scrollFooter) footer()
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoModeRow(mode: RunVideoMode, selected: Boolean, enabled: Boolean,
+    routeEvaluated: Boolean, routeAvailable: Boolean, onSelect: () -> Unit) {
+    val (label, detail, glyph) = when (mode) {
+        RunVideoMode.CARD -> Triple("미니미 완주 카드", "거리·시간·페이스와 미니미 · 5초", Icons.Outlined.Timer)
+        RunVideoMode.COURSE -> Triple("코스 드론뷰", when {
+            !routeEvaluated -> "기록의 경로 확인 중…"
+            !routeAvailable -> "표시할 수 있는 경로가 없어요"
+            else -> "러닝 경로의 윤곽을 따라 그려요 · 10초"
+        }, Icons.Outlined.Route)
+        RunVideoMode.FOOTAGE -> Triple("직접 촬영 영상", "내 영상에 러닝 기록과 미니미 넣기", Icons.Outlined.Videocam)
+    }
+    val ink = if (selected) RunmoniColors.OnPrimarySoft else RunmoniColors.Ink
+    val detailInk = if (selected) RunmoniColors.OnPrimarySoft else RunmoniColors.Muted
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RunmoniShapes.Action)
+        .background(if (selected) RunmoniColors.PrimarySoft else RunmoniColors.Cream)
+        .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+        .testTag("run_video_mode_${mode.name.lowercase()}").padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(glyph, null, Modifier.size(20.dp), tint = detailInk)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.titleSmall, color = ink)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = detailInk)
+        }
+        if (selected) Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = ink)
+        else Spacer(Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun VideoConsent(label: String, checked: Boolean, enabled: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RunmoniShapes.Action)
+        .background(RunmoniColors.Paper).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+        .testTag(tag).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.size(48.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun VideoTrimControls(trim: VideoTrim, enabled: Boolean, onTrim: (VideoTrim) -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("run_video_trim"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("영상 구간", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text("선택한 길이 ${clipTime(trim.lengthMs)} / 최대 30초", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+        Text("시작 ${clipTime(trim.startMs)}", style = MaterialTheme.typography.labelLarge)
+        if (trim.maxStart > 0L) Slider(value = trim.startMs.toFloat(),
+            onValueChange = { onTrim(trim.startAt(it.roundToLong())) }, valueRange = 0f..trim.maxStart.toFloat(), enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("run_video_trim_start").semantics {
+                contentDescription = "시작 ${clipTime(trim.startMs)}"
+            })
+        Text("끝 ${clipTime(trim.startMs + trim.lengthMs)}", style = MaterialTheme.typography.labelLarge)
+        if (trim.maxLength > trim.minimum) Slider(value = trim.lengthMs.toFloat(),
+            onValueChange = { onTrim(trim.endAt(trim.startMs + it.roundToLong())) },
+            valueRange = trim.minimum.toFloat()..trim.maxLength.toFloat(), enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("run_video_trim_end").semantics {
+                contentDescription = "끝 ${clipTime(trim.startMs + trim.lengthMs)}"
+            })
+    }
+}
+
+private fun clipTime(millis: Long): String = "${duration(millis)}.${millis % 1_000 / 100}"
+
+@Composable
+private fun VideoOverlayControls(right: Boolean, enabled: Boolean, onOverlay: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("미니미 위치", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text("러닝 기록은 반대쪽에 표시해요.", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false, true).forEach { option ->
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RunmoniShapes.Action)
+                    .background(if (right == option) RunmoniColors.PrimarySoft else RunmoniColors.Paper)
+                    .selectable(right == option, enabled = enabled, role = Role.RadioButton, onClick = { onOverlay(option) })
+                    .testTag(if (option) "run_video_overlay_right" else "run_video_overlay_left")
+                    .padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (right == option) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.OnPrimarySoft)
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(if (option) "오른쪽" else "왼쪽", color = if (right == option) RunmoniColors.OnPrimarySoft else RunmoniColors.Ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoActions(canRender: Boolean, ready: Boolean, operation: VideoOperation?, progress: Float,
+    error: String?, message: String?, onRender: () -> Unit, onCancel: () -> Unit, onSave: () -> Unit, onShare: () -> Unit,
+    gutter: androidx.compose.ui.unit.Dp) {
+    Surface(color = RunmoniColors.Paper, modifier = Modifier.fillMaxWidth()) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            HorizontalDivider(color = RunmoniColors.Line)
+            Column(Modifier.widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val status = error ?: message
+                if (status != null) Text(status, color = if (error != null) RunmoniColors.CoralInk else RunmoniColors.Ink,
+                    modifier = Modifier.testTag("run_video_status").semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium)
+                when {
+                    operation == VideoOperation.RENDER -> {
+                        Text("영상 만드는 중", style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().testTag("run_video_progress"))
+                        OutlinedButton(onClick = onCancel, shape = RunmoniShapes.Action,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("run_video_cancel")) { Text("만들기 취소") }
+                    }
+                    ready -> AdaptiveActions(first = { modifier ->
+                        OutlinedButton(onClick = onSave, enabled = operation == null, shape = RunmoniShapes.Action,
+                            modifier = modifier.heightIn(min = 48.dp).testTag("run_video_save")) {
+                            Text(if (operation == VideoOperation.SAVE) "저장 중…" else "영상 저장")
+                        }
+                    }, second = { modifier ->
+                        Button(onClick = onShare, enabled = operation == null, shape = RunmoniShapes.Action,
+                            modifier = modifier.heightIn(min = 48.dp).testTag("run_video_share")) { Text("영상 공유") }
+                    })
+                    else -> Button(onClick = onRender, enabled = canRender, shape = RunmoniShapes.Action,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("run_video_render")) { Text("영상 만들기") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunVideoPlayback(file: File) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var poster by remember(file) { mutableStateOf<Bitmap?>(null) }
+    var play by remember(file) { mutableStateOf(false) }
+    var playbackFailed by remember(file) { mutableStateOf(false) }
+    LaunchedEffect(file) {
+        poster = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } catch (_: Exception) { null }
+            finally { runCatching { retriever.release() } }
+        }
+    }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_PAUSE) play = false }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("영상 미리보기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Box(Modifier.fillMaxWidth().height(230.dp).clip(RunmoniShapes.Surface)
+            .background(RunmoniTrack.Board).testTag("run_video_preview"), contentAlignment = Alignment.Center) {
+            if (!play) poster?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().testTag("run_video_poster"),
+                contentScale = ContentScale.Fit) }
+            if (play) AndroidView(factory = { context ->
+                VideoView(context).apply {
+                    setOnPreparedListener { start() }
+                    setOnCompletionListener { play = false }
+                    setOnErrorListener { _, _, _ -> playbackFailed = true; play = false; true }
+                    setVideoPath(file.absolutePath)
+                }
+            }, modifier = Modifier.fillMaxSize().testTag("run_video_player"), onReset = null, onRelease = { it.stopPlayback() })
+        }
+        FilledTonalButton(onClick = { playbackFailed = false; play = !play }, shape = RunmoniShapes.Action,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("run_video_play")) {
+            Icon(if (play) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (play) "재생 멈추기" else "미리보기 재생")
+        }
+        if (playbackFailed) Text("이 기기에서 재생하지 못했어요. 저장한 뒤 다른 재생 앱에서 열어 보세요.",
+            style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.CoralInk,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}

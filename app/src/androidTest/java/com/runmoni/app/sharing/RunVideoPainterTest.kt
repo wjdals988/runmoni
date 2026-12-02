@@ -1,0 +1,111 @@
+package com.runmoni.app.sharing
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.PathMeasure
+import androidx.core.graphics.drawable.toBitmap
+import androidx.test.platform.app.InstrumentationRegistry
+import com.runmoni.app.R
+import com.runmoni.app.avatar.ApprovedAvatarRenderer
+import com.runmoni.app.domain.AvatarStyle
+import com.runmoni.app.domain.RunRecord
+import com.runmoni.app.domain.RunShareContent
+import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.domain.TrackPoint
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+class RunVideoPainterTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val start = 1_800_000_000_000L
+    private val content = requireNotNull(RunShareContent.from(
+        RunRecord("video-painter-fixture", start, start + 1_635_000, 5_000.0, 1_635_000),
+    ))
+
+    @Test fun completedTraceContainsSeparateContoursAndHidesTheGapMarker() {
+        val route = requireNotNull(RunShareRoute.from(listOf(
+            TrackPoint(0, 37.0, 127.000, 5f, start),
+            TrackPoint(1, 37.0, 127.001, 5f, start + 30_000),
+            TrackPoint(2, 37.0, 127.003, 5f, start + 60_000, segment = 1),
+            TrackPoint(3, 37.0, 127.004, 5f, start + 90_000, segment = 1),
+        )))
+        val trace = RunVideoCourseTrace(route)
+        val gap = trace.position(.5f)
+        assertTrue(gap.betweenSegments)
+        assertFalse(trace.position(.25f).betweenSegments)
+        assertFalse(trace.position(.75f).betweenSegments)
+
+        val preceding = PathMeasure(trace.pathThrough(.5f), false)
+        assertTrue(preceding.length > 0)
+        assertFalse(preceding.nextContour())
+
+        val completed = PathMeasure(trace.pathThrough(1f), false)
+        assertTrue(completed.length > 0)
+        assertTrue(completed.nextContour())
+        assertTrue(completed.length > 0)
+        assertFalse(completed.nextContour())
+    }
+
+    @Test fun threeVideoFormatsUseTheirOwnCanvasAndTheCardAndCourseHoldTheirEnd() {
+        val route = requireNotNull(RunShareRoute.from(listOf(
+            TrackPoint(0, 37.0000, 127.0000, 5f, start),
+            TrackPoint(1, 37.0011, 127.0002, 5f, start + 30_000),
+            TrackPoint(2, 37.0014, 127.0013, 5f, start + 60_000),
+            TrackPoint(3, 37.0008, 127.0022, 5f, start + 90_000),
+            TrackPoint(4, 37.0003, 127.0021, 5f, start + 120_000, segment = 1),
+            TrackPoint(5, 36.9998, 127.0010, 5f, start + 150_000, segment = 1),
+            TrackPoint(6, 37.0000, 127.0000, 5f, start + 180_000, segment = 1),
+        )))
+        val renderer = ApprovedAvatarRenderer(context)
+        val outfit = AvatarStyle(top = 1)
+        val frames = List(ApprovedAvatarRenderer.FRAMES) { renderer.renderForDisplay(it, running = true, style = outfit) }
+        val mark = context.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(72, 72)
+        val painter = RunVideoPainter(content, route, frames, mark)
+        val first = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
+        val second = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
+        try {
+            fun draw(bitmap: Bitmap, mode: RunVideoMode, time: Long, duration: Long, right: Boolean = true) {
+                painter.draw(Canvas(bitmap), mode, time, duration, right)
+            }
+            draw(first, RunVideoMode.CARD, 0, 5_000)
+            draw(second, RunVideoMode.CARD, 4_180, 5_000)
+            assertFalse(first.sameAs(second))
+            draw(first, RunVideoMode.CARD, 4_900, 5_000)
+            assertTrue(first.sameAs(second))
+            capture(second, "video-card-5s-end")
+
+            draw(first, RunVideoMode.COURSE, 3_500, 10_000)
+            capture(first, "video-course-10s-tracking")
+            draw(second, RunVideoMode.COURSE, 8_900, 10_000)
+            assertFalse(first.sameAs(second))
+            draw(first, RunVideoMode.COURSE, 9_900, 10_000)
+            assertTrue(first.sameAs(second))
+            capture(second, "video-course-10s-end")
+
+            val backdrop = 0xff467894.toInt()
+            first.eraseColor(backdrop)
+            draw(first, RunVideoMode.FOOTAGE, 200, 2_000)
+            assertEquals(backdrop, first.getPixel(180, 320))
+            assertNotEquals(backdrop, first.getPixel(26, 34))
+            assertEquals(backdrop, first.getPixel(332, 34))
+            first.eraseColor(backdrop)
+            draw(first, RunVideoMode.FOOTAGE, 200, 2_000, right = false)
+            assertEquals(backdrop, first.getPixel(180, 320))
+            assertEquals(backdrop, first.getPixel(26, 34))
+            assertNotEquals(backdrop, first.getPixel(332, 34))
+        } finally {
+            first.recycle()
+            second.recycle()
+            mark?.recycle()
+        }
+    }
+
+    private fun capture(bitmap: Bitmap, name: String) {
+        val directory = File(context.cacheDir, "design-review").apply { mkdirs() }
+        File(directory, name + ".png").outputStream().use {
+            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+    }
+}
