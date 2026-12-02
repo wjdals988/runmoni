@@ -73,6 +73,7 @@ internal fun RunRecordScreen(
     onNewlySavedMotionShown: () -> Unit = {},
     comparisonRecords: List<RunRecord> = emptyList(),
     onPrepareAgain: (() -> Unit)? = null,
+    onOpenVideo: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val scroll = key(record.id) { rememberScrollState() }
@@ -80,7 +81,7 @@ internal fun RunRecordScreen(
     // record scroll across account changes while disposing all old actions.
     key(record.id, cloud.uid) {
         RunRecordPageContent(record, actions, cloud, persistence, operationBusy, scroll, onShare,
-            showNewlySavedMotion, onNewlySavedMotionShown, comparisonRecords, onPrepareAgain, onBack)
+            showNewlySavedMotion, onNewlySavedMotionShown, comparisonRecords, onPrepareAgain, onOpenVideo, onBack)
     }
 }
 
@@ -98,6 +99,7 @@ private fun RunRecordPageContent(
     onNewlySavedMotionShown: () -> Unit,
     comparisonRecords: List<RunRecord>,
     onPrepareAgain: (() -> Unit)?,
+    onOpenVideo: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     // A confirmation never carries over to another record or account. Keep the
@@ -130,11 +132,16 @@ private fun RunRecordPageContent(
     val latestBusy by rememberUpdatedState(operationBusy)
     val latestActions by rememberUpdatedState(actions)
     val latestShare by rememberUpdatedState(onShare)
+    val latestOpenVideo by rememberUpdatedState(onOpenVideo)
     val latestPrepareAgain by rememberUpdatedState(onPrepareAgain)
     val latestTraining by rememberUpdatedState(record.goal to record.interval)
     val shareAction: () -> Unit = {
         if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId && !latestBusy &&
             latestActions.canShareRun(record)) latestShare?.invoke()
+    }
+    val videoAction: () -> Unit = {
+        if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId && !latestBusy &&
+            latestActions.canShareRun(record)) latestOpenVideo?.invoke()
     }
     val exportAction: () -> Unit = {
         val expectedId = record.id
@@ -201,13 +208,29 @@ private fun RunRecordPageContent(
                             Text("공유", style = MaterialTheme.typography.labelLarge)
                         }
                     }
+                    val videoButton: @Composable () -> Unit = {
+                        OutlinedButton(onClick = videoAction, shape = RunmoniShapes.Action,
+                            enabled = !operationBusy && actions.canShareRun(record),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("make_run_video")
+                                .semantics { contentDescription = "영상 만들기" }.recordActionSnapshot(videoAction)) {
+                            Text("영상", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                     Column {
                         PageTopBar("러닝 기록", onBack, closeTag = "close_record", compact = true, trailingInset = gutter) {
-                            if (onShare != null && !separateShare) shareButton()
+                            if (!separateShare) {
+                                if (onShare != null) shareButton()
+                                if (onOpenVideo != null) videoButton()
+                            }
                         }
-                        if (onShare != null && separateShare) Row(Modifier.fillMaxWidth()
+                        if ((onShare != null || onOpenVideo != null) && separateShare) FlowRow(Modifier.fillMaxWidth()
                             .padding(start = gutter, end = gutter, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.End) { shareButton() }
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (onShare != null) shareButton()
+                            if (onOpenVideo != null) videoButton()
+                        }
                     }
                 }
             }

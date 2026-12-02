@@ -743,6 +743,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean =
         app.runs.updateReflection(id, reflection)
     override fun canShareRun(record: RunRecord): Boolean = RunShareAccess.allowed(state.value, record)
+    override fun canShareRunVideo(record: RunRecord, avatar: AvatarStyle): Boolean =
+        RunShareAccess.allowedVideo(state.value, record, avatar)
     override fun exportRun(id: String) = ignoreJob(work {
         val record = app.runs.record(id) ?: error("기록이 없습니다.")
         val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }

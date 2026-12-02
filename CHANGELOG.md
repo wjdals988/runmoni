@@ -1,3 +1,10 @@
+# 0.19.0-dev 러닝 영상 만들기
+
+- 러닝 결과에서 미니미와 실제 거리·시간·평균 페이스를 5초 미니미 완주 카드에 담는다.
+- 코스 드론뷰에서는 미니미가 측정한 GPS 경로를 따라가는 10초 영상을 만든다.
+- 휴대폰에서 고른 영상의 구간을 최대 30초까지 선택해 러닝 기록과 미니미를 더한다. 기본 선택 길이는 최대 10초다.
+- 영상을 무음 MP4로 저장하거나 공유한다. [화면별 검토](docs/app-review/run-videos-0.19/README.md)
+
 # 0.18.0-dev 러닝 종료·통과 기록·공유
 
 기존 배포 키로 서명한 `0.18.0-dev/code43`를 한국 시간 2026-11-30 17:07에 공개했다. APK 출처는 `b38f1a485d87a6a09fce38579a42fd0ff57e0ffa`이며 크기는 176,882,072바이트다. SHA-256은 `18d87f02345087ce25448439a28cfc04c485d504515b0e702e3529339d308b7e`다. 서명 CI에서 JVM 테스트 319개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.18.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46376166046) · [검토 화면](docs/app-review/run-tools-0.18/README.md) · [업데이트 피드](updates/android.json)

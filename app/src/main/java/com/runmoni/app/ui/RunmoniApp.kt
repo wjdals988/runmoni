@@ -86,6 +86,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
         var recordSnapshot by remember { mutableStateOf<RunRecord?>(null) }
         var deletingRecordId by rememberSaveable { mutableStateOf<String?>(null) }
         var sharingRecordId by rememberSaveable { mutableStateOf<String?>(null) }
+        var videoRecordId by rememberSaveable { mutableStateOf<String?>(null) }
         var requestedSaveCueId by remember { mutableStateOf<String?>(null) }
         var newlySavedRecordId by remember { mutableStateOf<String?>(null) }
         val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -107,6 +108,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             selectedRecordId = record.id
             deletingRecordId = null
             sharingRecordId = null
+            videoRecordId = null
             settings = false
             closet = false
             appInformation = false
@@ -123,6 +125,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             recordSnapshot = null
             deletingRecordId = null
             sharingRecordId = null
+            videoRecordId = null
         }
         val selectedRecord = state.records.firstOrNull { it.id == selectedRecordId }
             ?: recordSnapshot?.takeIf { it.id == selectedRecordId }
@@ -226,7 +229,8 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                 (LocalDensity.current.fontScale >= 1.3f && maxHeight <= 640.dp)
         val compactActiveRun = tab == 2 && state.activeRun.phase != RunPhase.IDLE && shortWindow
         val compactExplore = tab == 1 && shortWindow
-        PageTransitionFrame("$rootPage:${sharingRecordId != null}", animateEntrance = newlySavedRecordId == null) {
+        PageTransitionFrame("$rootPage:${when { videoRecordId != null -> "video"; sharingRecordId != null -> "share"; else -> "detail" }}",
+            animateEntrance = newlySavedRecordId == null) {
         if (rootPage == "main") mainStateHolder.SaveableStateProvider("main_navigation") {
         Scaffold(
             contentWindowInsets = when {
@@ -411,11 +415,30 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                         }
                     }
                 }
-                if (sharingRecordId == selectedRecord.id) {
+                val opening = recordOpening
+                val account = state.cloud.uid
+                val videoAvatar = state.profile.avatar
+                fun canOpenVideo() = recordOpening === opening && selectedRecordId == selectedRecord.id &&
+                    latestState.openedRoomId.isBlank() && latestState.cloud.uid == account &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    RunShareAccess.allowedVideo(latestState, selectedRecord, videoAvatar) &&
+                    latestActions.canShareRunVideo(selectedRecord, videoAvatar)
+                val openVideo: () -> Unit = {
+                    if (videoRecordId == null && canOpenVideo()) videoRecordId = selectedRecord.id
+                }
+                if (videoRecordId == selectedRecord.id) {
+                    key(selectedRecord.id, account) {
+                        RunVideoScreen(selectedRecord, videoAvatar,
+                            recordAvailable = RunShareAccess.allowedVideo(state, selectedRecord, videoAvatar),
+                            authorize = { videoRecordId == selectedRecord.id && canOpenVideo() },
+                            onBack = { videoRecordId = null })
+                    }
+                } else if (sharingRecordId == selectedRecord.id) {
                     recordStateHolder.SaveableStateProvider("share_${selectedRecord.id}") { key(selectedRecord.id) {
                         RunShareScreen(selectedRecord, state.profile.avatar, state.profile.name,
                             recordAvailable = RunShareAccess.allowed(state, selectedRecord),
-                            authorize = { actions.canShareRun(selectedRecord) }, onBack = { sharingRecordId = null })
+                            authorize = { actions.canShareRun(selectedRecord) }, onOpenVideo = openVideo,
+                            onBack = { sharingRecordId = null })
                     } }
                 } else recordStateHolder.SaveableStateProvider("record_${selectedRecord.id}") {
                     val scope = rememberCoroutineScope()
@@ -423,7 +446,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     val account = state.cloud.uid
                     var preparingTraining by remember(opening) { mutableStateOf(false) }
                     fun isCurrentRecord() = recordOpening === opening && selectedRecordId == selectedRecord.id &&
-                        sharingRecordId == null && latestState.openedRoomId.isBlank() && latestActions === actions &&
+                        sharingRecordId == null && videoRecordId == null && latestState.openedRoomId.isBlank() && latestActions === actions &&
                         latestState.cloud.uid == account && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
                         RunTrainingPreparation.available(latestState, selectedRecord)
                     val prepareAgain: () -> Unit = {
@@ -444,6 +467,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     RunRecordScreen(selectedRecord, recordActions, state.cloud, state.runPersistence,
                         operationBusy = state.busy,
                         onShare = { if (actions.canShareRun(selectedRecord)) sharingRecordId = selectedRecord.id },
+                        onOpenVideo = openVideo,
                         showNewlySavedMotion = newlySavedRecordId == selectedRecord.id,
                         onNewlySavedMotionShown = { if (newlySavedRecordId == selectedRecord.id) newlySavedRecordId = null },
                         comparisonRecords = state.records,
