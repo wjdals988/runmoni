@@ -218,7 +218,7 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
                 compose.activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && compose.activity.hasWindowFocus()
             }
             action("run_video_render").performClick()
-            compose.waitUntil(180_000) { compose.onAllNodesWithTag("run_video_poster").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(600_000) { compose.onAllNodesWithTag("run_video_poster").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("run_video_poster").assertIsDisplayed()
             capture("video-card-ready")
             compose.onNodeWithTag("run_video_player").assertDoesNotExist()

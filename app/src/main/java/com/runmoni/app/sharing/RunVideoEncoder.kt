@@ -25,18 +25,39 @@ fun videoDurationMs(context: Context, uri: Uri): Long = readVideoMetadata(contex
 private data class VideoMetadata(val durationMs: Long, val rotation: Int)
 
 private fun readVideoMetadata(context: Context, uri: Uri): VideoMetadata {
+    val extractor = MediaExtractor()
+    val format = try {
+        extractor.setDataSource(context, uri, null)
+        extractor.getTrackFormat(extractor.videoTrack())
+    } finally {
+        extractor.release()
+    }
+    // Container duration can include a longer audio track or AAC priming.
+    // Floor the video track's microseconds to a wholly available millisecond.
+    val trackDurationUs = format.getLong(MediaFormat.KEY_DURATION, 0L)
+    val trackDurationMs = trackDurationUs.takeIf { it > 0 }?.div(1_000)
+    val trackRotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else null
+    if (trackDurationMs != null && trackRotation != null) return videoMetadata(trackDurationMs, trackRotation)
+
     val reader = MediaMetadataRetriever()
     try {
         reader.setDataSource(context, uri)
-        require(reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") { "동영상을 선택해 주세요." }
-        val duration = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-        require(duration != null && duration > 0) { "영상의 길이를 확인할 수 없어요." }
-        val rotation = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        return VideoMetadata(duration, Math.floorMod(rotation, 360))
+        val durationMs = trackDurationMs ?: reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        val rotation = trackRotation ?: reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        return videoMetadata(durationMs, rotation)
     } finally {
         runCatching { reader.release() }
     }
 }
+
+private fun videoMetadata(durationMs: Long?, rotation: Int): VideoMetadata {
+    require(durationMs != null && durationMs > 0) { "영상의 길이를 확인할 수 없어요." }
+    return VideoMetadata(durationMs, Math.floorMod(rotation, 360))
+}
+
+private fun MediaExtractor.videoTrack(): Int = (0 until trackCount).firstOrNull {
+    getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
+} ?: throw IllegalArgumentException("동영상을 선택해 주세요.")
 
 internal class RunVideoEncoder(context: Context) {
     private val context = context.applicationContext
@@ -58,10 +79,12 @@ internal class RunVideoEncoder(context: Context) {
                 val file = File.createTempFile(".run-video-", ".mp4", parent).also { staging = it }
                 val durationUs = durationMs * 1_000
                 onProgress(0f)
-                AvcVideoWriter(file, 720, 1280).use { writer ->
+                // The eight-pose sprite has an 11 fps cadence. Filmed scenes keep a higher frame rate.
+                val frameRate = if (clip == null) 15 else 24
+                AvcVideoWriter(file, 720, 1280, frameRate).use { writer ->
                     VideoRenderSurface(writer.surface, 720, 1280).use { renderer ->
                         var frameIndex = 0
-                        fun nextTimeUs() = frameIndex * 1_000_000L / AvcVideoWriter.FrameRate
+                        fun nextTimeUs() = frameIndex * 1_000_000L / frameRate
                         fun frame(background: ClipSurface?) {
                             cancellation.ensureActive()
                             val timeUs = nextTimeUs()
@@ -108,8 +131,8 @@ internal class RunVideoEncoder(context: Context) {
     }
 }
 
-private class AvcVideoWriter(path: File, width: Int, height: Int) : Closeable {
-    companion object { const val FrameRate = 24 }
+private class AvcVideoWriter(path: File, width: Int, height: Int, frameRate: Int) : Closeable {
+
 
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     private val info = MediaCodec.BufferInfo()
@@ -126,7 +149,7 @@ private class AvcVideoWriter(path: File, width: Int, height: Int) : Closeable {
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, FrameRate)
+                setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             }
@@ -204,9 +227,7 @@ private fun decodeClip(context: Context, uri: Uri, startUs: Long, target: ClipSu
     var started = false
     try {
         extractor.setDataSource(context, uri, null)
-        val track = (0 until extractor.trackCount).firstOrNull {
-            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
-        } ?: error("영상 트랙을 읽을 수 없어요.")
+        val track = extractor.videoTrack()
         extractor.selectTrack(track)
         extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         val format = extractor.getTrackFormat(track)

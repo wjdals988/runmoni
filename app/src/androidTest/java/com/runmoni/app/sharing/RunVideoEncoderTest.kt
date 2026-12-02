@@ -38,10 +38,13 @@ class RunVideoEncoderTest {
         val sourceFile = source()
         try {
             val source = Uri.fromFile(sourceFile)
-            assertEquals(4_000L, videoDurationMs(context, source))
-            withTracks(sourceFile) { extractor ->
-                assertTrue((0 until extractor.trackCount).any { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true })
+            val videoTrackDurationMs = withTracks(sourceFile) { extractor ->
+                val formats = (0 until extractor.trackCount).map(extractor::getTrackFormat)
+                assertTrue(formats.any { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true })
+                formats.first { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }.getLong(MediaFormat.KEY_DURATION) / 1_000
             }
+            assertEquals(4_000L, videoTrackDurationMs)
+            assertEquals(videoTrackDurationMs, videoDurationMs(context, source))
             val frames = (0..7).mapNotNull { frame -> avatarBitmap(context, AvatarStyle(), frame, running = true) }
             assertTrue("Approved animation should be drawable in the retained review clips", frames.size == 8)
             val painter = painter(frames)
@@ -87,7 +90,9 @@ class RunVideoEncoderTest {
             val painter = painter(emptyList())
             val encoder = RunVideoEncoder(context)
             val invalid = runCatching {
-                encoder.encode(output, RunVideoMode.FOOTAGE, painter, Uri.fromFile(sourceFile), 3_900, 200, false) {}
+                // The test source's AAC makes the container last 4023ms on API 29.
+                // A cut ending at 4015ms must still stop at the 4000ms video track.
+                encoder.encode(output, RunVideoMode.FOOTAGE, painter, Uri.fromFile(sourceFile), 3_900, 115, false) {}
             }.exceptionOrNull()
             assertTrue(invalid is IllegalArgumentException)
             assertFalse(output.exists())
@@ -136,9 +141,9 @@ class RunVideoEncoderTest {
         }
     }
 
-    private fun withTracks(file: File, block: (MediaExtractor) -> Unit) {
+    private fun <T> withTracks(file: File, block: (MediaExtractor) -> T): T {
         val extractor = MediaExtractor()
-        try { extractor.setDataSource(file.absolutePath); block(extractor) } finally { extractor.release() }
+        try { extractor.setDataSource(file.absolutePath); return block(extractor) } finally { extractor.release() }
     }
 
     private fun frame(file: File, timeUs: Long, inspect: (Bitmap) -> Unit) {
