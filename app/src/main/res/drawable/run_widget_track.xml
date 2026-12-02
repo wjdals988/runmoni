@@ -1,14 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="112dp" android:height="44dp" android:viewportWidth="112" android:viewportHeight="44"
+    android:width="65dp" android:height="38dp" android:viewportWidth="65" android:viewportHeight="38"
     android:autoMirrored="true">
-    <group android:rotation="-14" android:pivotX="57" android:pivotY="22">
-        <path android:fillColor="@color/run_widget_primary"
-            android:fillType="evenOdd" android:pathData="M23,2H84a20,20 0,0 1,0 40H23a20,20 0,0 1,0 -40ZM23,16a6,6 0,0 0,0 12H84a6,6 0,0 0,0 -12Z" />
-        <path android:fillColor="@android:color/transparent" android:strokeColor="@color/run_widget_lane"
-            android:strokeWidth="1" android:pathData="M23,7H84a15,15 0,0 1,0 30H23a15,15 0,0 1,0 -30ZM23,12H84a10,10 0,0 1,0 20H23a10,10 0,0 1,0 -20Z" />
-        <path android:fillColor="@android:color/transparent" android:strokeColor="@color/run_widget_split"
-            android:strokeLineCap="round" android:strokeWidth="3" android:pathData="M48,4.5H72" />
+    <group android:rotation="-12" android:pivotX="32" android:pivotY="20">
+        <path android:fillColor="@color/run_widget_primary" android:fillType="evenOdd"
+            android:pathData="M20,4H44a16,16 0,0 1,0 32H20a16,16 0,0 1,0 -32ZM20,15a5,5 0,0 0,0 10H44a5,5 0,0 0,0 -10Z" />
         <path android:fillColor="@android:color/transparent" android:strokeColor="@color/run_widget_surface"
-            android:strokeWidth="1.5" android:pathData="M39,2v14M42,2v14" />
+            android:strokeWidth="1.3" android:pathData="M20,7.7H44a12.3,12.3 0,0 1,0 24.6H20a12.3,12.3 0,0 1,0 -24.6ZM20,11.4H44a8.6,8.6 0,0 1,0 17.2H20a8.6,8.6 0,0 1,0 -17.2Z" />
+        <path android:fillColor="@android:color/transparent" android:strokeColor="@color/run_widget_split"
+            android:strokeLineCap="round" android:strokeWidth="3.2" android:pathData="M29,5.7H44a14.3,14.3 0,0 1,7.2 2" />
+        <path android:fillColor="@android:color/transparent" android:strokeColor="@color/run_widget_surface"
+            android:strokeWidth="1.7" android:pathData="M21,4v11M24,4v11" />
     </group>
 </vector>

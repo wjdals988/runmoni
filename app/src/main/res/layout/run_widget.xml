@@ -6,9 +6,7 @@
         android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center_vertical"
         android:orientation="vertical" android:padding="12dp" android:background="@drawable/run_widget_surface">
         <include layout="@layout/run_widget_identity" />
-        <TextView android:id="@+id/run_widget_title" android:drawablePadding="6dp" android:fontFamily="sans-serif-medium" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/run_widget_preview_title" android:textSize="14sp" android:textColor="@color/run_widget_muted"
-            android:includeFontPadding="true" android:fallbackLineSpacing="true" android:maxLines="2" />
+        <include layout="@layout/run_widget_status" />
         <LinearLayout android:id="@+id/run_widget_metrics"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:layout_marginTop="8dp">

@@ -7,7 +7,6 @@
     <color name="run_widget_primary_pressed">#19358E</color>
     <color name="run_widget_secondary">#CBD8F7</color>
     <color name="run_widget_secondary_pressed">#B8C9F0</color>
-    <color name="run_widget_lane">#7C91DE</color>
     <color name="run_widget_split">#CF493C</color>
     <color name="run_widget_live">#226452</color>
 </resources>

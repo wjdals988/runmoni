@@ -30,7 +30,7 @@ class RunWidgetNightTest {
                     if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
             })
             val surface = display.getColor(R.color.run_widget_surface)
-            assertEquals(if (night) 0xFF1D2723.toInt() else 0xFFFDFEFA.toInt(), surface)
+            assertEquals(if (night) 0xFF19233B.toInt() else 0xFFE8EEFF.toInt(), surface)
             for (role in listOf(R.color.run_widget_text, R.color.run_widget_muted, R.color.run_widget_primary))
                 assertTrue("Widget text contrast night=$night role=$role",
                     ColorUtils.calculateContrast(display.getColor(role), surface) >= 4.5)
@@ -38,6 +38,9 @@ class RunWidgetNightTest {
                 display.getColor(R.color.run_widget_primary)) >= 4.5)
             assertTrue(ColorUtils.calculateContrast(display.getColor(R.color.run_widget_on_primary),
                 display.getColor(R.color.run_widget_primary_pressed)) >= 4.5)
+            for (role in listOf(R.color.run_widget_secondary, R.color.run_widget_secondary_pressed))
+                assertTrue("Secondary widget action contrast night=$night role=$role",
+                    ColorUtils.calculateContrast(display.getColor(R.color.run_widget_text), display.getColor(role)) >= 4.5)
         }
     }
 

@@ -6,6 +6,7 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/run_widget_action_only"
+    android:previewImage="@drawable/run_widget_picker_image"
     android:previewLayout="@layout/run_widget_preview"
     android:description="@string/run_widget_description"
     android:widgetCategory="home_screen" />
