@@ -1,5 +1,7 @@
 # 0.19.0-dev 러닝 영상 만들기
 
+기존 배포 키로 서명한 `0.19.0-dev/code44`를 한국 시간 2026-12-02 23:47에 공개했다. APK 출처는 `aaef9a5f4d1f76389f46819f3515066ce11ed4d3`이며 크기는 177,111,448바이트다. SHA-256은 `5de6d5c13118c6414478e8f18d405eaefdcf30ea83b6170a99cd54b1563c2ab7`다. 서명 CI에서 JVM 테스트 320개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.19.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46902119057) · [검토 화면](docs/app-review/run-videos-0.19/README.md) · [업데이트 피드](updates/android.json)
+
 - 러닝 결과에서 미니미와 실제 거리·시간·평균 페이스를 5초 미니미 완주 카드에 담는다.
 - 코스 드론뷰에서는 미니미가 측정한 GPS 경로를 따라가는 10초 영상을 만든다.
 - 휴대폰에서 고른 영상의 구간을 최대 30초까지 선택해 러닝 기록과 미니미를 더한다. 기본 선택 길이는 최대 10초다.
