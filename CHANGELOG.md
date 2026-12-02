@@ -1,5 +1,7 @@
 # 0.19.1-dev 홈 화면 러닝 위젯
 
+기존 배포 키로 서명한 `0.19.1-dev/code45`를 한국 시간 2026-12-03 01:01에 공개했다. APK 출처는 `02a650d77807e1c6f7eed7428a2d79e32eb9f067`이며 크기는 177,124,243바이트다. SHA-256은 `4a46a37c8db3ae10d5c961cb463a882348c77c5e6a303f6d96a1c7b5aa0c31dd`다. 서명 CI에서 JVM 테스트 320개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.19.1-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46917571793) · [검토 화면](docs/app-review/widget-0.19.1/README.md) · [업데이트 피드](updates/android.json)
+
 - 대기 위젯에 육상 트랙과 워드마크를 배치하고 주간 코발트·야간 잉크 색상을 적용했다.
 - 러닝 중에는 경과 시간을 먼저 읽고 넓은 위젯에서는 거리도 같은 줄에서 확인할 수 있다. 기록 중과 일시정지를 도형과 글자로 구분한다.
 - 위젯 선택기에서 실제 대기 배치를 미리 볼 수 있다. [벤치마킹과 검토 화면](docs/app-review/widget-0.19.1/README.md)

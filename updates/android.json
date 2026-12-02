@@ -1,19 +1,19 @@
 {
   "preview": {
-    "version": "0.19.0-dev",
-    "versionCode": 44,
-    "fileName": "runmoni-0.19.0-dev.apk",
-    "sizeBytes": 177111448,
-    "sha256": "5de6d5c13118c6414478e8f18d405eaefdcf30ea83b6170a99cd54b1563c2ab7",
+    "version": "0.19.1-dev",
+    "versionCode": 45,
+    "fileName": "runmoni-0.19.1-dev.apk",
+    "sizeBytes": 177124243,
+    "sha256": "4a46a37c8db3ae10d5c961cb463a882348c77c5e6a303f6d96a1c7b5aa0c31dd",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "aaef9a5f4d1f76389f46819f3515066ce11ed4d3",
+    "sourceRevision": "02a650d77807e1c6f7eed7428a2d79e32eb9f067",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.19.0-dev/runmoni-0.19.0-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.19.0-dev",
-    "notes": "미니미 완주 카드, GPS 경로를 따라가는 코스 드론뷰, 직접 촬영한 영상에 러닝 기록을 더하는 무음 MP4를 만들 수 있습니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.19.1-dev/runmoni-0.19.1-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.19.1-dev",
+    "notes": "작은 러닝 위젯에서 시간과 조작 버튼을 먼저 보고, 넓은 위젯에서는 거리까지 확인합니다. 위젯 선택기 미리보기도 새로 만들었습니다."
   },
   "schemaVersion": 1,
   "stable": null
