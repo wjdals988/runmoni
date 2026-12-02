@@ -71,6 +71,7 @@ internal object RunWidgetViews {
             if (content.control != null) {
                 // Keep the elapsed time and primary action on short hosts.
                 yield(populate(context, snapshot, live, R.layout.run_widget_compact, compact = true, actions = actions).apply {
+                    setViewVisibility(R.id.run_widget_status_row, View.GONE)
                     setViewVisibility(R.id.run_widget_title, View.GONE)
                 })
             }
@@ -80,6 +81,7 @@ internal object RunWidgetViews {
                 setViewVisibility(R.id.run_widget_footer, View.GONE)
             })
             yield(minimal().apply {
+                setViewVisibility(R.id.run_widget_status_row, View.GONE)
                 setViewVisibility(R.id.run_widget_title, View.GONE)
                 setViewVisibility(R.id.run_widget_footer, View.GONE)
                 // Retain the running cue when enlarged text leaves room only
@@ -211,6 +213,7 @@ internal object RunWidgetViews {
         val views = RemoteViews(context.packageName, layout)
         val open = open(context, snapshot)
         views.setViewVisibility(R.id.run_widget_identity, if (idle || minimal) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.run_widget_status_row, if (idleReady) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.run_widget_title, if (idleReady) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.run_widget_title, actionStatus ?: if (!compact) content.title else when {
             snapshot?.phase == RunPhase.RECOVERY -> "중단된 러닝"
@@ -220,6 +223,14 @@ internal object RunWidgetViews {
             content.control == RunWidgetControl.RESUME -> if (snapshot?.automaticPause == true) "자동 일시정지" else "일시정지 중"
             else -> content.title
         })
+        val statusMark = when {
+            actionStatus != null -> 0
+            content.control == RunWidgetControl.PAUSE -> R.drawable.run_widget_recording_mark
+            content.control == RunWidgetControl.RESUME -> R.drawable.run_widget_paused_mark
+            else -> 0
+        }
+        views.setViewVisibility(R.id.run_widget_status_mark, if (statusMark == 0) View.GONE else View.VISIBLE)
+        if (statusMark != 0) views.setImageViewResource(R.id.run_widget_status_mark, statusMark)
         val footer = footer(snapshot, compact)
         views.setTextViewText(R.id.run_widget_footer, footer)
         views.setViewVisibility(R.id.run_widget_footer,

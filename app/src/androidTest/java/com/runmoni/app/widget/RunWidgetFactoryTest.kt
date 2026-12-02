@@ -2,18 +2,24 @@ package com.runmoni.app.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
+import android.util.DisplayMetrics
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.test.core.app.ApplicationProvider
@@ -27,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.util.UUID
 
@@ -44,6 +51,10 @@ class RunWidgetFactoryTest {
         points = listOf(TrackPoint(0, 37.1234567, 127.7654321, 5f, 1000)))
 
     private fun snapshot(active: ActiveRun = run) = RunWidgetSnapshot.from(active, storage, 1000)
+
+    private fun installedProvider() = AppWidgetManager.getInstance(context).installedProviders.single {
+        it.provider == ComponentName(context, RunWidgetProvider::class.java)
+    }
 
     private fun inflate(state: RunWidgetSnapshot?, live: Boolean, minimal: Boolean = false, fontScale: Float = 1f): View {
         val display = context.createConfigurationContext(Configuration(context.resources.configuration).apply { this.fontScale = fontScale })
@@ -102,6 +113,8 @@ class RunWidgetFactoryTest {
         val distance = running.findViewById<TextView>(R.id.run_widget_distance)
         val duration = running.findViewById<TextView>(R.id.run_widget_duration)
         val speed = running.findViewById<TextView>(R.id.run_widget_speed)
+        assertEquals("Duration and distance share the same value baseline",
+            duration.top + duration.baseline, distance.top + distance.baseline)
         assertTrue("Elapsed time has priority over distance", duration.textSize > distance.textSize)
         assertTrue("Both recorded values retain readable system-scaled type", duration.textSize >= 20 * duration.resources.displayMetrics.scaledDensity)
         assertTrue("Secondary metrics keep a different weight", duration.textSize > speed.textSize)
@@ -498,17 +511,132 @@ class RunWidgetFactoryTest {
     }
 
     /** Native RemoteViews draw with synthetic metrics. Not a launcher/MainActivity screenshot. */
+    @Test fun pairedReviewCapturesIdleActivePausedWideAndDarkAtFixedHostSizes() {
+        val idle = snapshot(run.copy(id = "", phase = RunPhase.IDLE))
+        val running = snapshot()
+        val paused = snapshot(run.copy(phase = RunPhase.PAUSED, pauseReason = PauseReason.MANUAL))
+        val start = UUID.randomUUID().toString()
+        val active = UUID.randomUUID().toString()
+        val readyActions = RunWidgetActions(start = start)
+        val activeActions = RunWidgetActions(live = active)
+        rememberIntents(running)
+        created += RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", start))
+        for (verb in listOf(RunWidgetOperation.PAUSE, RunWidgetOperation.RESUME, RunWidgetOperation.ASK_FINISH)) {
+            created += RunWidgetIntents.pending(context, RunWidgetTap(verb, run.id, active))
+        }
+
+        captureFixture("widget-compact-idle-128x140", idle, false, 128, 140, readyActions)
+        captureFixture("widget-compact-active-128x140", running, true, 128, 140, activeActions)
+        captureFixture("widget-compact-paused-128x140", paused, true, 128, 140, activeActions)
+        captureFixture("widget-wide-active-320x128", running, true, 320, 128, activeActions)
+        captureFixture("widget-wide-paused-320x160", paused, true, 320, 160, activeActions)
+        captureFixture("widget-dark-wide-320x160", running, true, 320, 160, activeActions, night = true)
+        captureFixture("widget-dark-idle-256x320-font2", idle, false, 256, 320, readyActions, night = true, font = 2f)
+    }
+
+    @Test fun pickerProviderDeclaresBrandedPreviewAndItInflatesAsRemoteViews() {
+        val provider = installedProvider()
+        assertEquals(R.layout.run_widget_action_only, provider.initialLayout)
+        if (Build.VERSION.SDK_INT >= 31) assertEquals(R.layout.run_widget_preview, provider.previewLayout)
+        context.resources.getXml(R.xml.run_widget_info).use { manifest ->
+            while (manifest.next() != XmlPullParser.START_TAG) {
+                check(manifest.eventType != XmlPullParser.END_DOCUMENT)
+            }
+            assertEquals(R.layout.run_widget_preview,
+                manifest.getAttributeResourceValue("http://schemas.android.com/apk/res/android", "previewLayout", 0))
+        }
+        lateinit var start: TextView
+        captureNativeFixture("widget-picker-preview-128x140", 128, 140) { display ->
+            val root = RemoteViews(display.packageName, R.layout.run_widget_preview)
+                .apply(display, FrameLayout(display)) as ViewGroup
+            val brand = root.findViewById<TextView>(R.id.run_widget_brand)
+            val track = root.findViewById<ImageView>(R.id.run_widget_brand_icon)
+            start = root.getChildAt(root.childCount - 1) as TextView
+            assertEquals("runmoni", brand.text.toString())
+            assertNotNull(track.drawable)
+            assertEquals(display.getString(R.string.run_widget_start), start.text.toString())
+            assertFalse("The picker artwork must not send an action", start.isClickable)
+            assertFalse("The pictured action must stay out of the focus order", start.isFocusable)
+            root
+        }
+        assertEquals("The standard-size picker label should stay on one line", 1, start.lineCount)
+    }
+
+    @Test fun olderAndroidLoadsTheRegisteredRasterWidgetPreview() {
+        val provider = installedProvider()
+        assertEquals(R.drawable.run_widget_picker_image, provider.previewImage)
+        captureNativeFixture("widget-picker-preview-api29-128x140", 128, 140) { display ->
+            val preview = provider.loadPreviewImage(display, DisplayMetrics.DENSITY_DEFAULT) as BitmapDrawable
+            assertEquals(128, preview.bitmap.width)
+            assertEquals(140, preview.bitmap.height)
+            FrameLayout(display).apply {
+                addView(ImageView(display).apply { setImageDrawable(preview) },
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+        }
+    }
+
+    @Test fun reusedRemoteViewsReplaceTheRecordingMarkAndClearItWhenStale() {
+        val state = snapshot()
+        rememberIntents(state)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val stale = RunWidgetViews.create(context, state, live = false, minimal = false)
+            val running = RunWidgetViews.create(context, state, live = true, minimal = false)
+            val paused = RunWidgetViews.create(context, state.copy(phase = RunPhase.PAUSED), live = true, minimal = false)
+            val root = stale.apply(context, FrameLayout(context))
+            val title = root.findViewById<TextView>(R.id.run_widget_title)
+            val mark = root.findViewById<ImageView>(R.id.run_widget_status_mark)
+            fun pixels(drawable: Drawable): IntArray {
+                val side = 32
+                val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+                try {
+                    val oldBounds = Rect(drawable.bounds)
+                    drawable.setBounds(0, 0, side, side)
+                    drawable.draw(Canvas(bitmap))
+                    drawable.bounds = oldBounds
+                    return IntArray(side * side).also { bitmap.getPixels(it, 0, side, 0, 0, side, side) }
+                } finally { bitmap.recycle() }
+            }
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, mark.importantForAccessibility)
+            assertEquals(View.GONE, mark.visibility)
+            running.reapply(context, root)
+            assertEquals("러닝 중", title.text.toString())
+            assertEquals(View.VISIBLE, mark.visibility)
+            val recordPixels = pixels(requireNotNull(mark.drawable))
+            paused.reapply(context, root)
+            assertEquals("일시정지 중", title.text.toString())
+            assertEquals(View.VISIBLE, mark.visibility)
+            val pausedPixels = pixels(requireNotNull(mark.drawable))
+            assertTrue("Running and paused have distinct visible marks", recordPixels.any { it != 0 } &&
+                pausedPixels.any { it != 0 } && !recordPixels.contentEquals(pausedPixels))
+            stale.reapply(context, root)
+            assertEquals("마지막 러닝 정보", title.text.toString())
+            assertEquals(View.GONE, mark.visibility)
+        }
+    }
+
     private fun captureFixture(name: String, state: RunWidgetSnapshot, live: Boolean, widthDp: Int, heightDp: Int,
-                               actions: RunWidgetActions = RunWidgetActions()) {
-        val display = context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale = 1f })
+        actions: RunWidgetActions = RunWidgetActions(), night: Boolean = false, font: Float = 1f) {
+        captureNativeFixture(name, widthDp, heightDp, night, font) { display ->
+            RunWidgetViews.forSize(display, state, live, widthDp, heightDp, actions)
+                .apply(display, FrameLayout(display)) as ViewGroup
+        }
+    }
+
+    private fun captureNativeFixture(name: String, widthDp: Int, heightDp: Int,
+        night: Boolean = false, font: Float = 1f, inflate: (Context) -> ViewGroup) {
+        val display = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            fontScale = font
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        })
         var output: Bitmap? = null
         try {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 val density = display.resources.displayMetrics.density
                 val width = (widthDp * density).toInt()
                 val height = (heightDp * density).toInt()
-                val root = RunWidgetViews.forSize(display, state, live, widthDp, heightDp, actions)
-                    .apply(display, FrameLayout(display)) as ViewGroup
+                val root = inflate(display)
                 root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, width, height)

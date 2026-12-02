@@ -1,3 +1,7 @@
+# 0.19.1 러닝 위젯
+
+가벼운 블루 표면 `#E8EEFF`, 야간 잉크 표면 `#19233B`, 조작용 코발트 `#2645AD`와 산호색 트랙 스플릿 `#CF493C`을 사용한다. 대기 상태에는 기울어진 트랙 곡선과 워드마크를 한 줄에 둔다. 러닝 중에는 고정폭 숫자를 지원하는 시스템 콘덴스드 볼드로 경과 시간을 크게 표시하고, 측정값과 단위를 같은 기준선에 놓는다. 직접 조작은 최소 48dp를 확보한다. 불투명한 면을 사용해 런처 배경에 따라 대비가 흔들리지 않도록 했다. [벤치마킹과 전후 화면](docs/app-review/widget-0.19.1/README.md) · [레이아웃 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)
+
 # 0.18 통과 시간과 러닝 종료·공유
 
 결과표의 거리·페이스·누적 시간을 같은 기준선에서 비교하고, 좁은 창에서는 각 값의 이름을 붙여 세로로 배치한다. 훈련 유형의 선택색은 120ms에 전환하고 체크 표시 공간을 항상 확보한다. 종료 확인의 거리와 활동 시간은 안정된 숫자 위치에서 갱신하고, 공유용 경로는 배경과 분리된 면에 기록의 실제 종횡비를 유지해 그린다. [검토와 반영 목록](docs/app-review/run-tools-0.18/README.md) · [정렬과 표면 참고](https://github.com/VoltAgent/awesome-design-md/blob/fcc70284932276d085f01ef9f83edde90b1258cb/design-md/apple/DESIGN.md)
