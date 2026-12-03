@@ -26,6 +26,14 @@ class RunShareRouteTest {
         }
     }
 
+    @Test fun mapVideoKeepsRecordedCoordinatesOnBothSidesOfAPauseAndTheDateline() {
+        val startLeg = listOf(point(0, 38.0, 179.9997), point(1, 38.0, -179.9998))
+        val nextLeg = listOf(point(2, 38.001, -179.9998, segment = 1), point(3, 38.001, -179.9991, segment = 1))
+        val segments = RunShareRoute.videoSegments(startLeg + nextLeg)
+        assertEquals(listOf(startLeg, nextLeg), segments)
+        assertTrue(RunShareRoute.videoSegments(listOf(startLeg.first())).isEmpty())
+    }
+
     @Test fun unreliableFixesGapsAndOutOfOrderTimeAreNeverJoined() {
         val outline = requireNotNull(RunShareRoute.from(listOf(
             point(0, 0.0, .0), point(1, 0.0, .001),

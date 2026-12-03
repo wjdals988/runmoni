@@ -33,6 +33,7 @@ internal class VideoRenderSurface(output: Surface, private val width: Int, priva
     private var clipProgram: VideoProgram? = null
     private val positions = floats(8)
     private val coordinates = floats(8)
+    private val clipCoordinates = FloatArray(8)
     private val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
 
     init {
@@ -88,24 +89,38 @@ internal class VideoRenderSurface(output: Surface, private val width: Int, priva
         try { draw(drawing) } finally { drawing.restoreToCount(saved) }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         if (clip != null) {
-            val frameAspect = width.toFloat() / height
-            val x = minOf(1f, clip.aspect / frameAspect)
-            val y = minOf(1f, frameAspect / clip.aspect)
-            drawTexture(requireNotNull(clipProgram), GL_TEXTURE_EXTERNAL_OES, clip.texture, x, y, clip.uv, clip.transform)
+            drawTexture(requireNotNull(clipProgram), GL_TEXTURE_EXTERNAL_OES, clip.texture, coverCoordinates(clip), clip.transform)
         }
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, overlayTexture)
         GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bitmap)
-        drawTexture(requireNotNull(overlayProgram), GLES20.GL_TEXTURE_2D, overlayTexture, 1f, 1f, CanvasUv, identity)
+        drawTexture(requireNotNull(overlayProgram), GLES20.GL_TEXTURE_2D, overlayTexture, CanvasUv, identity)
         GLES20.glDisable(GLES20.GL_BLEND)
         checkGl()
         check(EGLExt.eglPresentationTimeANDROID(display, eglSurface, timeUs * 1_000) &&
             EGL14.eglSwapBuffers(display, eglSurface)) { "영상 프레임을 저장할 수 없어요." }
     }
 
-    private fun drawTexture(program: VideoProgram, target: Int, texture: Int, x: Float, y: Float, uv: FloatArray, matrix: FloatArray) {
+    private fun coverCoordinates(clip: ClipSurface): FloatArray {
+        val aspect = width.toFloat() / height
+        val insetX = (1f - minOf(1f, aspect / clip.aspect)) / 2f
+        val insetY = (1f - minOf(1f, clip.aspect / aspect)) / 2f
+        val uv = clip.uv
+        // The insets are in displayed space before rotating the source texture.
+        for (corner in 0..3) {
+            val x = if (corner % 2 == 0) insetX else 1f - insetX
+            val y = if (corner < 2) insetY else 1f - insetY
+            for (axis in 0..1) {
+                val start = uv[axis]
+                clipCoordinates[corner * 2 + axis] = start + (uv[2 + axis] - start) * x + (uv[4 + axis] - start) * y
+            }
+        }
+        return clipCoordinates
+    }
+
+    private fun drawTexture(program: VideoProgram, target: Int, texture: Int, uv: FloatArray, matrix: FloatArray) {
         positions.clear()
-        positions.put(-x).put(-y).put(x).put(-y).put(-x).put(y).put(x).put(y).position(0)
+        positions.put(-1f).put(-1f).put(1f).put(-1f).put(-1f).put(1f).put(1f).put(1f).position(0)
         coordinates.clear()
         coordinates.put(uv).position(0)
         GLES20.glUseProgram(program.id)
@@ -153,6 +168,7 @@ internal class ClipSurface(val texture: Int, private val rotation: Int) : Closea
     private val surfaceTexture = SurfaceTexture(texture)
     val surface = Surface(surfaceTexture)
     private val callbackThread = HandlerThread("runmoni-video-frame").apply { start() }
+    private var sampleAspect = 1.0
     var aspect = 1f
         private set
 
@@ -162,12 +178,8 @@ internal class ClipSurface(val texture: Int, private val rotation: Int) : Closea
     }
 
     fun configure(format: MediaFormat) {
-        val width = croppedLength(format, MediaFormat.KEY_WIDTH, "crop-left", "crop-right")
-        val height = croppedLength(format, MediaFormat.KEY_HEIGHT, "crop-top", "crop-bottom")
-        val pixelWidth = format.getInteger("sar-width", 1).coerceAtLeast(1)
-        val pixelHeight = format.getInteger("sar-height", 1).coerceAtLeast(1)
-        val sourceAspect = width.toFloat() / height * pixelWidth / pixelHeight
-        aspect = if (rotation == 90 || rotation == 270) 1f / sourceAspect else sourceAspect
+        sampleAspect = videoSampleAspect(format) ?: sampleAspect
+        aspect = videoDisplayAspect(format, rotation, sampleAspect)
     }
 
     fun acquire(checkActive: () -> Unit) {
@@ -189,14 +201,27 @@ internal class ClipSurface(val texture: Int, private val rotation: Int) : Closea
         callbackThread.quitSafely()
         deleteTexture(texture)
     }
+}
 
-    private fun croppedLength(format: MediaFormat, key: String, firstKey: String, lastKey: String): Int {
-        val length = format.getInteger(key, 0)
-        require(length > 0) { "영상 크기를 확인할 수 없어요." }
-        val first = format.getInteger(firstKey, 0)
-        val last = format.getInteger(lastKey, length - 1)
-        return if (first in 0 until length && last in first until length) last - first + 1 else length
-    }
+internal fun videoDisplayAspect(format: MediaFormat, rotation: Int, sampleAspect: Double = videoSampleAspect(format) ?: 1.0): Float {
+    val width = croppedLength(format, MediaFormat.KEY_WIDTH, "crop-left", "crop-right")
+    val height = croppedLength(format, MediaFormat.KEY_HEIGHT, "crop-top", "crop-bottom")
+    val aspect = width.toDouble() / height * sampleAspect
+    return (if (rotation == 90 || rotation == 270) 1.0 / aspect else aspect).toFloat()
+}
+
+private fun videoSampleAspect(format: MediaFormat): Double? {
+    val width = format.getInteger("sar-width", 0)
+    val height = format.getInteger("sar-height", 0)
+    return if (width > 0 && height > 0) width.toDouble() / height else null
+}
+
+private fun croppedLength(format: MediaFormat, key: String, firstKey: String, lastKey: String): Int {
+    val length = format.getInteger(key, 0)
+    require(length > 0) { "영상 크기를 확인할 수 없어요." }
+    val first = format.getInteger(firstKey, 0)
+    val last = format.getInteger(lastKey, length - 1)
+    return if (first in 0 until length && last in first until length) last - first + 1 else length
 }
 
 private class VideoProgram(external: Boolean) {

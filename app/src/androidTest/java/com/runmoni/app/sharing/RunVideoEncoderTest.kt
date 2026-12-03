@@ -10,6 +10,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +24,7 @@ import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.ui.avatarBitmap
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.cancel
@@ -78,6 +80,53 @@ class RunVideoEncoderTest {
         assertEncodedClips(File(directory, "finish.mp4"), File(directory, "course.mp4"), File(directory, "footage.mp4"))
     }
 
+    @Test fun unrotatedFourByThreeKeepsBothSourceEdgesAndCompositesInsideTheFrame() = runBlocking {
+        val rotated = source()
+        val landscape = File.createTempFile("video-source-landscape-", ".mp4", directory)
+        val output = File(directory, "footage-landscape.mp4")
+        try {
+            copyVideoWithoutRotation(rotated, landscape)
+            val source = Uri.fromFile(landscape)
+            assertEquals(4f / 3, inspectRunVideoInput(context, source).outputAspect, .001f)
+            val frames = (0..7).map { avatarBitmap(context, AvatarStyle(), it, running = true) }
+            RunVideoEncoder(context).encode(output, RunVideoMode.FOOTAGE, painter(frames), source,
+                1_250, 750, overlayRight = false) { }
+            assertVideo(output, 750, width = 960, height = 720)
+            val frame = readFrames(output, listOf(200_000)).single()
+            assertTrue(isGreen(frame.pixel(2, 300)))
+            assertTrue(isBlue(frame.pixel(177, 310)))
+            assertPixels(frame, 118..172, 32..67, "Metrics over the recorded right side", ::isLime)
+            assertPixels(frame, 8..45, 184..302, "Minimi over the recorded left side", ::isSpriteWarmPixel)
+            assertPixels(frame, 8..45, 184..302, "Left-side footage is visible around Minimi", ::isGreen)
+        } finally {
+            rotated.delete()
+            landscape.delete()
+        }
+    }
+
+    @Test fun alignedFootageSizesKeepPortraitLandscapeAndSquareWithinTheExportBudget() {
+        fun assertSize(aspect: Float, width: Int, height: Int) {
+            val size = footageOutputSize(aspect, 2, 2)
+            assertEquals(width, size.width)
+            assertEquals(height, size.height)
+            assertTrue(size.width * size.height <= 720 * 1280)
+        }
+        assertSize(16f / 9, 1280, 720)
+        assertSize(4f / 3, 960, 720)
+        assertSize(1f, 720, 720)
+        assertSize(3f / 4, 720, 960)
+        assertSize(9f / 16, 720, 1280)
+        assertSize(12f, 1280, 320)
+        assertSize(1f / 12, 320, 1280)
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 640, 480).apply {
+            setInteger("crop-right", 599)
+            setInteger("sar-width", 6)
+            setInteger("sar-height", 5)
+        }
+        assertEquals(1.5f, videoDisplayAspect(format, 0), .001f)
+        assertEquals(2f / 3, videoDisplayAspect(format, 90), .001f)
+    }
+
     @Test fun invalidTrimOrCancellationDoesNotPublishPartialVideo() = runBlocking {
         val sourceFile = source()
         val output = File(directory, "cancelled.mp4").apply { delete() }
@@ -120,36 +169,37 @@ class RunVideoEncoderTest {
         val track = corners.mapIndexed { index, coordinate -> TrackPoint(index, coordinate.first, coordinate.second,
             5f, start + index * 20_000L) }
         val record = RunRecord("video-fixture", start, start + 2_000_000, 5_240.0, 1_880_000, points = track)
-        return RunVideoPainter(requireNotNull(RunShareContent.from(record)), requireNotNull(RunShareRoute.from(track)), frames)
+        return RunVideoPainter(requireNotNull(RunShareContent.from(record)), videoTestMap(requireNotNull(RunShareRoute.from(track))), frames)
     }
 
     private fun assertEncodedClips(finish: File, course: File, footage: File) {
         assertVideo(finish, 5_000)
         assertVideo(course, 10_000)
-        assertVideo(footage, 2_750)
+        assertVideo(footage, 2_750, width = 720, height = 960)
         assertDifferentFrames(finish, 500_000, 4_000_000)
         assertDifferentFrames(course, 500_000, 8_000_000)
         val (early, late) = readFrames(footage, listOf(200_000, 1_700_000))
-        val green = early.pixel(24, 90)
-        val blue = early.pixel(24, 220)
-        val letterbox = early.pixel(140, 15)
-        val yellow = late.pixel(24, 90)
+        val green = early.pixel(140, 12)
+        val blue = early.pixel(10, 310)
+        val yellow = late.pixel(140, 12)
         assertTrue("Green trimmed image must appear above blue after rotating the source: ${describe(green)}",
-            Color.green(green) > Color.red(green) + 35 && Color.green(green) > Color.blue(green) + 35)
-        assertTrue("Lower half must remain blue: ${describe(blue)}", Color.blue(blue) > 135)
-        assertTrue("Aspect-fit leaves a dark top band: ${describe(letterbox)}", Color.red(letterbox) < 70 && Color.green(letterbox) < 85)
+            isGreen(green))
+        assertTrue("The lower edge must be blue source video: ${describe(blue)}", isBlue(blue))
+        assertPixels(early, 14..84, 25..48, "Metrics over the rotated upper source", ::isLime)
+        assertPixels(early, 126..170, 220..307, "Minimi over the rotated lower source", ::isSpriteWarmPixel)
+        assertPixels(early, 126..170, 220..307, "Rotated footage is visible around Minimi", ::isBlue)
         assertTrue("Source frames must cross from green to yellow during the cut: ${describe(yellow)}",
             Color.red(yellow) > 145 && Color.green(yellow) > 145 && Color.blue(yellow) < 90)
     }
 
-    private fun assertVideo(file: File, durationMs: Long) {
+    private fun assertVideo(file: File, durationMs: Long, width: Int = 720, height: Int = 1280) {
         assertTrue("Missing retained MP4 ${file.name}", file.isFile && file.length() > 0)
         withTracks(file) { extractor ->
             assertEquals("No source audio or other tracks may be copied", 1, extractor.trackCount)
             val format = extractor.getTrackFormat(0)
             assertEquals("video/avc", format.getString(MediaFormat.KEY_MIME))
-            assertEquals(720, format.getInteger(MediaFormat.KEY_WIDTH))
-            assertEquals(1280, format.getInteger(MediaFormat.KEY_HEIGHT))
+            assertEquals(width, format.getInteger(MediaFormat.KEY_WIDTH))
+            assertEquals(height, format.getInteger(MediaFormat.KEY_HEIGHT))
             val durationUs = format.getLong(MediaFormat.KEY_DURATION)
             assertTrue("Duration of ${file.name} is ${durationUs / 1_000}ms", abs(durationUs - durationMs * 1_000) <= 42_000)
         }
@@ -159,6 +209,46 @@ class RunVideoEncoderTest {
         val extractor = MediaExtractor()
         try { extractor.setDataSource(file.absolutePath); return block(extractor) } finally { extractor.release() }
     }
+
+    private fun copyVideoWithoutRotation(source: File, output: File) = withTracks(source) { extractor ->
+        val index = (0 until extractor.trackCount).first { extractor.getTrackFormat(it)
+            .getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+        val format = extractor.getTrackFormat(index).apply { setInteger(MediaFormat.KEY_ROTATION, 0) }
+        extractor.selectTrack(index)
+        val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            muxer.setOrientationHint(0)
+            val track = muxer.addTrack(format)
+            muxer.start()
+            val buffer = ByteBuffer.allocateDirect(256 * 1024)
+            val info = MediaCodec.BufferInfo()
+            while (true) {
+                buffer.clear()
+                val count = extractor.readSampleData(buffer, 0)
+                if (count < 0) break
+                info.set(0, count, extractor.sampleTime, extractor.sampleFlags)
+                muxer.writeSampleData(track, buffer, info)
+                extractor.advance()
+            }
+            muxer.stop()
+        } finally { muxer.release() }
+    }
+
+    private fun assertPixels(frame: DecodedFrame, xs: IntRange, ys: IntRange, label: String, matches: (Int) -> Boolean) {
+        val count = ys.sumOf { y -> xs.count { x -> matches(frame.pixel(x, y)) } }
+        assertTrue("$label contains $count matching pixels", count >= 12)
+    }
+
+    private fun isGreen(color: Int): Boolean = Color.green(color) > 125 &&
+        Color.green(color) > Color.red(color) + 35 && Color.green(color) > Color.blue(color) + 35
+
+    private fun isBlue(color: Int): Boolean = Color.blue(color) > 135 && Color.blue(color) > Color.red(color) + 50
+
+    private fun isLime(color: Int): Boolean = Color.red(color) > 145 && Color.green(color) > 160 &&
+        Color.blue(color) in 90..188 && Color.green(color) > Color.blue(color) + 30
+
+    private fun isSpriteWarmPixel(color: Int): Boolean = Color.red(color) > 140 &&
+        Color.red(color) > Color.green(color) + 14 && Color.green(color) > Color.blue(color) + 15
 
     // The API 29 FrameDecoder used by MediaMetadataRetriever can give up on
     // the first WOULD_BLOCK. Poll an AVC decoder and inspect real output images.

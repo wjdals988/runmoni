@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Size
 import android.view.Surface
 import com.runmoni.app.domain.RunVideoMode
 import java.io.Closeable
@@ -18,11 +19,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /** Call on an IO worker. Only inputs with a readable video track and duration are offered for editing. */
 fun videoDurationMs(context: Context, uri: Uri): Long = readVideoMetadata(context, uri).durationMs
 
-private data class VideoMetadata(val durationMs: Long, val rotation: Int)
+internal data class RunVideoInput(val durationMs: Long, val outputAspect: Float)
+
+internal fun inspectRunVideoInput(context: Context, uri: Uri): RunVideoInput {
+    val metadata = readVideoMetadata(context, uri)
+    return RunVideoInput(metadata.durationMs, boundedFootageAspect(metadata.displayAspect))
+}
+
+private data class VideoMetadata(val durationMs: Long, val rotation: Int, val displayAspect: Float)
 
 private fun readVideoMetadata(context: Context, uri: Uri): VideoMetadata {
     val extractor = MediaExtractor()
@@ -37,22 +46,36 @@ private fun readVideoMetadata(context: Context, uri: Uri): VideoMetadata {
     val trackDurationUs = format.getLong(MediaFormat.KEY_DURATION, 0L)
     val trackDurationMs = trackDurationUs.takeIf { it > 0 }?.div(1_000)
     val trackRotation = if (format.containsKey(MediaFormat.KEY_ROTATION)) format.getInteger(MediaFormat.KEY_ROTATION) else null
-    if (trackDurationMs != null && trackRotation != null) return videoMetadata(trackDurationMs, trackRotation)
+    if (trackDurationMs != null && trackRotation != null) return videoMetadata(format, trackDurationMs, trackRotation)
 
     val reader = MediaMetadataRetriever()
     try {
         reader.setDataSource(context, uri)
         val durationMs = trackDurationMs ?: reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         val rotation = trackRotation ?: reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        return videoMetadata(durationMs, rotation)
+        return videoMetadata(format, durationMs, rotation)
     } finally {
         runCatching { reader.release() }
     }
 }
 
-private fun videoMetadata(durationMs: Long?, rotation: Int): VideoMetadata {
+private fun videoMetadata(format: MediaFormat, durationMs: Long?, rotation: Int): VideoMetadata {
     require(durationMs != null && durationMs > 0) { "영상의 길이를 확인할 수 없어요." }
-    return VideoMetadata(durationMs, Math.floorMod(rotation, 360))
+    val rightAngle = Math.floorMod(rotation, 360)
+    require(rightAngle in listOf(0, 90, 180, 270)) { "영상의 방향을 지원하지 않아요." }
+    return VideoMetadata(durationMs, rightAngle, videoDisplayAspect(format, rightAngle))
+}
+
+private fun boundedFootageAspect(aspect: Float) = aspect.coerceIn(.25f, 4f)
+
+internal fun footageOutputSize(aspect: Float, widthAlignment: Int, heightAlignment: Int): Size {
+    val ratio = boundedFootageAspect(aspect).toDouble()
+    val maxWidth = if (ratio >= 1) 1_280 else 720
+    val maxHeight = if (ratio >= 1) 720 else 1_280
+    val height = minOf(maxHeight.toDouble(), maxWidth / ratio)
+    fun aligned(value: Double, maximum: Int, alignment: Int): Int =
+        (value / alignment).roundToInt().coerceIn(1, maximum / alignment) * alignment
+    return Size(aligned(height * ratio, maxWidth, widthAlignment), aligned(height, maxHeight, heightAlignment))
 }
 
 private fun MediaExtractor.videoTrack(): Int = (0 until trackCount).firstOrNull {
@@ -81,8 +104,8 @@ internal class RunVideoEncoder(context: Context) {
                 onProgress(0f)
                 // The eight-pose sprite has an 11 fps cadence. Filmed scenes keep a higher frame rate.
                 val frameRate = if (clip == null) 15 else 24
-                AvcVideoWriter(file, 720, 1280, frameRate).use { writer ->
-                    VideoRenderSurface(writer.surface, 720, 1280).use { renderer ->
+                AvcVideoWriter(file, frameRate, metadata?.displayAspect).use { writer ->
+                    VideoRenderSurface(writer.surface, writer.size.width, writer.size.height).use { renderer ->
                         var frameIndex = 0
                         fun nextTimeUs() = frameIndex * 1_000_000L / frameRate
                         fun frame(background: ClipSurface?) {
@@ -131,9 +154,7 @@ internal class RunVideoEncoder(context: Context) {
     }
 }
 
-private class AvcVideoWriter(path: File, width: Int, height: Int, frameRate: Int) : Closeable {
-
-
+private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?) : Closeable {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     private val info = MediaCodec.BufferInfo()
     private var muxer: MediaMuxer? = null
@@ -142,11 +163,16 @@ private class AvcVideoWriter(path: File, width: Int, height: Int, frameRate: Int
     private var track = -1
     private var muxing = false
     private var lastTimeUs = -1L
+    val size: Size
     val surface: Surface get() = requireNotNull(inputSurface)
 
     init {
         try {
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            size = if (footageAspect == null) Size(720, 1280) else {
+                val video = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+                footageOutputSize(footageAspect, video?.widthAlignment ?: 2, video?.heightAlignment ?: 2)
+            }
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
                 setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)

@@ -31,7 +31,7 @@ class RunVideoPainterTest {
             TrackPoint(2, 37.0, 127.003, 5f, start + 60_000, segment = 1),
             TrackPoint(3, 37.0, 127.004, 5f, start + 90_000, segment = 1),
         )))
-        val trace = RunVideoCourseTrace(route)
+        val trace = RunVideoCourseTrace(videoTestMap(route))
         val gap = trace.position(.5f)
         assertTrue(gap.betweenSegments)
         assertFalse(trace.position(.25f).betweenSegments)
@@ -62,7 +62,7 @@ class RunVideoPainterTest {
         val outfit = AvatarStyle(top = 1)
         val frames = List(ApprovedAvatarRenderer.FRAMES) { renderer.renderForDisplay(it, running = true, style = outfit) }
         val mark = context.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(72, 72)
-        val painter = RunVideoPainter(content, route, frames, mark)
+        val painter = RunVideoPainter(content, videoTestMap(route), frames, mark)
         val first = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
         val second = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
         try {

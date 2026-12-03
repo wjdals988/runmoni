@@ -8,7 +8,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import com.runmoni.app.avatar.ApprovedAvatarRenderer
 import com.runmoni.app.domain.RunShareContent
-import com.runmoni.app.domain.RunShareRoute
 import com.runmoni.app.domain.RunVideoMode
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -17,12 +16,12 @@ import kotlin.math.sin
 /** A painter belongs to one sequential export or preview worker. */
 internal class RunVideoPainter(
     private val content: RunShareContent,
-    route: RunShareRoute?,
+    private val map: RunVideoMap?,
     avatarFrames: List<Bitmap>,
     private val brandMark: Bitmap? = null,
 ) {
     private val frames = avatarFrames.toList()
-    private val trace = route?.let(::RunVideoCourseTrace)
+    private val trace = map?.let(::RunVideoCourseTrace)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pixel = Paint()
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -133,22 +132,32 @@ internal class RunVideoPainter(
 
     private fun drawCourse(canvas: Canvas, time: Long, duration: Long, fraction: Float) {
         val routeTrace = requireNotNull(trace) { "재생할 러닝 경로가 없어요." }
-        brand(canvas, 47f, 46f)
-        text(canvas, "일러스트 배경", 669f, 77f, 22f, SoftInk, alignRight = true)
-        text(canvas, "코스 리플레이", 46f, 170f, 57f, LightInk, Black)
+        val snapshot = requireNotNull(map)
+        brand(canvas, 47f, 32f)
+        text(canvas, "openstreetmap.org/copyright", 674f, 62f, 20f, SoftInk, alignRight = true)
+        text(canvas, "코스 드론뷰", 46f, 142f, 55f, LightInk, Black)
+        metricValue(canvas, snapshot.attribution, "", 46f, 185f, 21f, 630f, SoftInk, Regular)
         val progress = smooth((fraction - .024f) / .745f)
         val wide = smooth((fraction - .67f) / .175f)
         val current = routeTrace.position(progress)
-        val finalScale = min(548f / routeTrace.width.coerceAtLeast(1f), 648f / routeTrace.height.coerceAtLeast(1f)).coerceAtMost(1.1f)
-        val zoom = mix(1.49f, finalScale, wide)
-        val cameraX = mix(current.x, routeTrace.centerX, wide)
-        val cameraY = mix(current.y, routeTrace.centerY - 21f, wide)
+        val mapWidth = snapshot.bitmap.width.toFloat()
+        val mapHeight = snapshot.bitmap.height.toFloat()
+        val boardHeight = 849f
+        val cover = maxOf(VideoWidth / mapWidth, boardHeight / mapHeight)
+        val overview = min(548f / routeTrace.width.coerceAtLeast(1f), 648f / routeTrace.height.coerceAtLeast(1f))
+            .coerceIn(cover, maxOf(cover, 1.1f))
+        val zoom = mix(maxOf(1.49f, overview * 1.7f), overview, wide)
+        val halfWidth = (VideoWidth / (2 * zoom)).coerceAtMost(mapWidth / 2)
+        val halfHeight = (boardHeight / (2 * zoom)).coerceAtMost(mapHeight / 2)
+        val cameraX = mix(current.x, routeTrace.centerX, wide).coerceIn(halfWidth, mapWidth - halfWidth)
+        val cameraY = mix(current.y, routeTrace.centerY - 21f, wide).coerceIn(halfHeight, mapHeight - halfHeight)
         val board = canvas.save()
         canvas.clipRect(0f, 204f, VideoWidth, 1053f)
         canvas.translate(VideoWidth / 2, 628.5f)
         canvas.scale(zoom, zoom)
         canvas.translate(-cameraX, -cameraY)
-        canvas.drawBitmap(RunVideoBackdrops.course, null, RunVideoBackdrops.courseBounds, filtered)
+        target.set(0f, 0f, mapWidth, mapHeight)
+        canvas.drawBitmap(snapshot.bitmap, null, target, filtered)
         courseHalo.strokeWidth = 12f / zoom
         courseLine.strokeWidth = 7f / zoom
         val traveled = routeTrace.pathThrough(progress)
@@ -189,18 +198,22 @@ internal class RunVideoPainter(
 
     private fun drawFootage(canvas: Canvas, width: Float, height: Float, time: Long, overlayRight: Boolean) {
         val panelWidth = 310f
-        val margin = 38f
+        val margin = 40f
         val x = if (overlayRight) margin else width - panelWidth - margin
         val y = margin
-        roundRectangle(canvas, x, y, x + panelWidth, y + 181, 19f, 0xf0142f34.toInt())
+        roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, 0xc8142f34.toInt())
         text(canvas, DistanceLabel, x + 21, y + 36, 24f, SoftInk)
-        metricValue(canvas, content.distance, "km", x + 20, y + 104, 64f, panelWidth - 39, LimeInk, Black)
-        metricValue(canvas, content.duration, "", x + 21, y + 155, 34f, 126f, LightInk, Condensed)
-        metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 155, 34f, 135f, LightInk, Condensed)
+        metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
+        text(canvas, "러닝 시간", x + 21, y + 137, 19f, SoftInk)
+        text(canvas, "평균 페이스", x + 154, y + 137, 19f, SoftInk)
+        metricValue(canvas, content.duration, "", x + 21, y + 177, 34f, 126f, LightInk, Condensed)
+        metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 177, 34f, 135f, LightInk, Condensed)
         if (frames.isNotEmpty()) {
-            val runnerWidth = 157f
+            val runnerWidth = 172f
             val left = if (overlayRight) width - runnerWidth - margin else margin
-            avatar(canvas, left, height - runnerWidth * 1.5f - margin, runnerWidth, time, mirror = overlayRight)
+            val ground = height - margin
+            oval(canvas, left + 27f, ground - 8f, left + runnerWidth - 21f, ground + 7f, 0x70243936)
+            avatar(canvas, left, ground - runnerWidth * 1.5f, runnerWidth, time, mirror = overlayRight)
         }
     }
 

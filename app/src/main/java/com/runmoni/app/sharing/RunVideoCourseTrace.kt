@@ -1,15 +1,19 @@
 package com.runmoni.app.sharing
 
+import android.graphics.Bitmap
 import android.graphics.Path
-import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.RunShareRoutePoint
 import kotlin.math.hypot
 
+/** Fractions refer to the snapshot pixels, including the map outside the route bounds. */
+internal data class RunVideoMap(val bitmap: Bitmap, val attribution: String, val segments: List<List<RunShareRoutePoint>>)
+
 /** Playback weight is illustrative. Only the sampled, recorded segments are painted. */
-internal class RunVideoCourseTrace(route: RunShareRoute) {
+internal class RunVideoCourseTrace(map: RunVideoMap) {
     data class Position(val x: Float, val y: Float, val facingLeft: Boolean = false, val betweenSegments: Boolean = false)
     private data class Leg(val start: Position, val end: Position, val weight: Float, val gap: Boolean)
-    private val segments = route.segments.map { segment ->
-        segment.map { point -> courseProjection((point.x - .5f) * 850f, (point.y - .5f) * 850f) }
+    private val segments = map.segments.map { segment ->
+        segment.map { point -> Position(point.x * map.bitmap.width, point.y * map.bitmap.height) }
     }
     private val points = segments.flatten()
     private val left = points.minOf { it.x }
@@ -83,6 +87,3 @@ internal class RunVideoCourseTrace(route: RunShareRoute) {
 
     private fun length(a: Position, b: Position) = hypot(b.x - a.x, b.y - a.y)
 }
-
-internal fun courseProjection(x: Float, y: Float, height: Float = 0f): RunVideoCourseTrace.Position =
-    RunVideoCourseTrace.Position(1024f + x * .91f - y * .50f, 1024f + x * .32f + y * .72f - height)

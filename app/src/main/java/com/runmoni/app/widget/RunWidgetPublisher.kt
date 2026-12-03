@@ -208,11 +208,7 @@ object RunWidgetPublisher {
             }
             for (id in widgetIds) {
                 val options = manager.getAppWidgetOptions(id)
-                // AppWidgetHostView.updateAppWidgetSize has already removed
-                // the launcher's default padding from these content bounds.
-                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                val views = RunWidgetViews.forSize(context, state.snapshot, state.live, width, height, state.actions)
+                val views = RunWidgetViews.forOptions(context, state.snapshot, state.live, options, state.actions)
                 val published = synchronized(this) {
                     if (state.generation != renderGeneration ||
                         state.live != session.isLive(state.snapshot, SystemClock.elapsedRealtime())) false

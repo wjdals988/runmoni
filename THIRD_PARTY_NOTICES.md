@@ -1,7 +1,7 @@
 # Third-party libraries and SDK notices
 
 Generated offline from the resolved releaseRuntimeClasspath, cached POM metadata and artifact LICENSE/NOTICE entries.
-Google SDK and OpenFreeMap service/data terms may be separate from open-source licenses. OpenFreeMap is provided as-is without an SLA (https://openfreemap.org/terms-of-service/); map data attribution is shown on each map. This inventory is not a legal compliance certification.
+Google SDK and OpenFreeMap service/data terms may be separate from open-source licenses. OpenFreeMap is provided as-is without an SLA (https://openfreemap.org/tos/); map data attribution is shown on each map. This inventory is not a legal compliance certification.
 
 | Runtime artifact | Published license / terms | Source |
 |---|---|---|

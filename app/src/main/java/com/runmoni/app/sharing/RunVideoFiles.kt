@@ -14,7 +14,7 @@ import com.runmoni.app.avatar.ApprovedAvatarRenderer
 import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
-import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.ui.avatarBitmap
 import java.io.File
@@ -30,12 +30,12 @@ internal class RunVideoFiles(context: Context) {
     private val app = context.applicationContext
     private val directory = File(app.cacheDir, "exports/run-videos")
 
-    suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: RunShareRoute?,
+    suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: List<List<TrackPoint>>?,
         source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, onProgress: (Float) -> Unit): File {
         val content = requireNotNull(RunShareContent.from(record))
         require(when (mode) {
             RunVideoMode.CARD -> startMs == 0L && durationMs == 5_000L && source == null
-            RunVideoMode.COURSE -> startMs == 0L && durationMs == 10_000L && source == null && route != null
+            RunVideoMode.COURSE -> startMs == 0L && durationMs == 10_000L && source == null && !route.isNullOrEmpty()
             RunVideoMode.FOOTAGE -> startMs >= 0 && durationMs in 1..30_000 && source?.scheme == "content"
         })
         val id = UUID.randomUUID()
@@ -54,8 +54,13 @@ internal class RunVideoFiles(context: Context) {
                     avatarBitmap(app, avatar, index, running = true)
                 }
                 val mark = app.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(96, 96)
-                val painter = RunVideoPainter(content, route.takeIf { mode == RunVideoMode.COURSE }, frames, mark)
-                RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, onProgress)
+                val map = if (mode == RunVideoMode.COURSE) RunVideoMapLoader(app).load(requireNotNull(route)) else null
+                try {
+                    val painter = RunVideoPainter(content, map, frames, mark)
+                    RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, onProgress)
+                } finally {
+                    map?.bitmap?.recycle()
+                }
                 currentCoroutineContext().ensureActive()
                 check(staging.length() > 0 && staging.renameTo(file)) { "영상을 준비하지 못했어요." }
             }

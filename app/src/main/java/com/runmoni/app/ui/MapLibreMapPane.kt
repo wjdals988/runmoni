@@ -64,12 +64,12 @@ internal const val OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/l
  * requests. Production always uses MapView, never a remote JavaScript WebView. */
 internal val LocalMapLibreViewFactory = staticCompositionLocalOf<(Context) -> MapView> { ::createOpenFreeMapView }
 
-private object OpenFreeMapTransport {
-    private var configured = false
-    @Synchronized fun configure(context: Context) {
-        if (configured) return
+internal object OpenFreeMapTransport {
+    private var client: OkHttpClient? = null
+    @Synchronized fun configure(context: Context): OkHttpClient {
+        client?.let { return it }
         val dispatcher = Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 }
-        HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().dispatcher(dispatcher)
+        return OkHttpClient.Builder().dispatcher(dispatcher)
             .cache(Cache(File(context.applicationContext.cacheDir, "openfreemap-http"), 24L * 1024 * 1024))
             .connectTimeout(5, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
             .followRedirects(false).followSslRedirects(false)
@@ -79,8 +79,7 @@ private object OpenFreeMapTransport {
                     throw IOException("Unexpected map resource host")
                 chain.proceed(request.newBuilder().header("User-Agent",
                     "Runmoni/${BuildConfig.VERSION_NAME} (Android; https://github.com/wjdals988/runmoni)").build())
-            }.build())
-        configured = true
+            }.build().also { HttpRequestUtil.setOkHttpClient(it); client = it }
     }
 }
 
