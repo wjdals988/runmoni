@@ -109,7 +109,13 @@ class ClosetNavigationUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("kit_color_shoes_5").performClick().assertIsSelected()
         compose.onNodeWithTag("closet_content_end").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
-        noTextOverflow("root closet final item and color actions")
+        val fittingPreview = hasAnyAncestor(hasTestTag("closet_avatar_preview"))
+        compose.waitUntil(120_000) {
+            compose.onAllNodes(hasTestTag("minimi_loading") and fittingPreview, useUnmergedTree = true)
+                .fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNode(hasTestTag("minimi_retry") and fittingPreview, useUnmergedTree = true).assertDoesNotExist()
+        noTextOverflow("root closet final item and color actions", awaitAvatarReady = false)
         capture("closet-navigation-last-actions-fixture")
         captureDevice("closet-navigation-last-actions-device")
         compose.runOnIdle {

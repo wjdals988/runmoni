@@ -1,5 +1,7 @@
 # 0.20.0-dev 러닝으로 돌아가기와 개인 기록
 
+기존 배포 키로 서명한 `0.20.0-dev/code47`를 한국 시간 2026-12-03 20:23에 공개했다. APK 출처는 `6214299ba41acf7ec682cc293792b38ba3a557f2`이며 크기는 177,255,371바이트다. SHA-256은 `b3e0a827cdea70a6ee6cf70b12365d83aab5441d0344ac1cb69d90841b6add79`다. 서명 CI에서 JVM 테스트 324개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.20.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/47091005073) · [검토 화면](docs/app-review/runner-experience-0.20/README.md) · [업데이트 피드](updates/android.json)
+
 - 홈에서 진행 중인 러닝의 거리와 활동 시간을 확인하고 기록 화면으로 돌아갈 수 있다.
 - 프로필에 가장 길게 달린 러닝과 실제로 측정한 가장 빠른 1km를 표시한다. 기록을 선택하면 해당 러닝 결과를 열고, 기록이 없는 기간에서는 최근 기록일로 이동할 수 있다.
 - 직접 촬영 영상 편집기에서 선택한 구간의 첫 장면을 보고 미니미를 왼쪽이나 오른쪽에 배치할 수 있다.
