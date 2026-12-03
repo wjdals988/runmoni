@@ -62,6 +62,7 @@ class RunShareImeUiTest : RunmoniDesignTestBase() {
                 compose.runOnIdle {
                     val decor = compose.activity.window.decorView
                     val insets = requireNotNull(ViewCompat.getRootWindowInsets(decor))
+                    assertTrue("The keyboard must still be visible for $tag", insets.isVisible(WindowInsetsCompat.Type.ime()))
                     val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
                     val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
                     val coordinates = node.layoutInfo.coordinates
@@ -138,12 +139,14 @@ class RunShareImeUiTest : RunmoniDesignTestBase() {
                 }
             }
             withinWindow("close_run_share")
-            compose.onNodeWithTag("save_run_share").performScrollTo()
-            withinWindow("save_run_share")
-            compose.onNodeWithTag("save_run_share").performClick()
-            compose.onNodeWithTag("send_run_share").performScrollTo()
-            withinWindow("send_run_share")
-            compose.onNodeWithTag("send_run_share").performClick()
+            for (tag in listOf("save_run_share", "send_run_share")) {
+                val inEditorScroll = hasTestTag(tag) and hasAnyAncestor(hasTestTag("run_share_editor_scroll"))
+                if (compose.onAllNodes(inEditorScroll).fetchSemanticsNodes().isNotEmpty()) {
+                    compose.onNode(inEditorScroll).performScrollTo()
+                }
+                withinWindow(tag)
+                compose.onNodeWithTag(tag).performClick()
+            }
             compose.runOnIdle { assertEquals(1, saves); assertEquals(1, shares); assertEquals("키보드 접근성 검토", draft.value.caption) }
             captureDevice("run-share-native320-font2-ime-fixture")
             compose.onNodeWithTag("close_run_share").performClick()

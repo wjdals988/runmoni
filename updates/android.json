@@ -1,19 +1,19 @@
 {
   "preview": {
-    "version": "0.19.2-dev",
-    "versionCode": 46,
-    "fileName": "runmoni-0.19.2-dev.apk",
-    "sizeBytes": 177173451,
-    "sha256": "025dbd3a73831eeee3cb4ddbf7b19ce8fb76b55be522dfd50b480a7b319aacc0",
+    "version": "0.20.0-dev",
+    "versionCode": 47,
+    "fileName": "runmoni-0.20.0-dev.apk",
+    "sizeBytes": 177255371,
+    "sha256": "b3e0a827cdea70a6ee6cf70b12365d83aab5441d0344ac1cb69d90841b6add79",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "4030c619f7cfaa692de2466289449689b6ef1a2a",
+    "sourceRevision": "6214299ba41acf7ec682cc293792b38ba3a557f2",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.19.2-dev/runmoni-0.19.2-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.19.2-dev",
-    "notes": "새 러닝 위젯을 2×1로 놓고, 코스 드론뷰를 실제 지도 위에서 볼 수 있습니다. 직접 촬영 영상은 원본 비율로 화면을 채우고 미니미와 기록을 올립니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.20.0-dev/runmoni-0.20.0-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.20.0-dev",
+    "notes": "홈에서 달리던 러닝으로 돌아가고 개인 기록과 촬영 영상 미리보기를 확인합니다. 크루 모임을 캘린더에 추가하고 탐색 지도에서 러너 정보를 닫을 수 있습니다."
   },
   "schemaVersion": 1,
   "stable": null

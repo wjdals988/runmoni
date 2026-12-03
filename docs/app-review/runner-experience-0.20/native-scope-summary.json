@@ -1,0 +1,722 @@
+{
+  "android": "AOSP Android 10/API29 x86_64, isolated read-only emulator",
+  "plannedUniquePassed": 137,
+  "additionalUniquePassed": 4,
+  "uniquePassed": 141,
+  "sameApkFullSuite": false,
+  "inputs": {
+    "initial": {
+      "sourceHead": "334bb2a85a32d6baa49b4c455a24f1124c17c017",
+      "apkSha256": "db8fa01c56a9ae5a0bca776b491ef49bc83a2f755a59259de8861cc4224924f4"
+    },
+    "preview": {
+      "sourceHead": "550f0dfbfde7473907e237ef99284abf6e198e4f",
+      "apkSha256": "ea1ec85a28b897dfead215e66a1c7dae67290abcdea8f2429eb6742d4d47b50b"
+    },
+    "home": {
+      "sourceHead": "30ac036d72b5685659594e46cf17bb2395aae689",
+      "apkSha256": "f899f733bb18baf71ee77cde8a18042c88d14388b985fccba0b16aa375d59ca8"
+    },
+    "wardrobe": {
+      "sourceHead": "626c90c68830142a2354ffc08748c7ae5896d42b",
+      "apkSha256": "1e2572297efca6421034ca1e61cae616a9d923c40eb0246a061d797b41f12243"
+    }
+  },
+  "testOnlyApkRefreshes": {
+    "refresh-centered-installed.json": "58bf80f008e218ec167dc8e2a7d69a76b5ca281f8e17d829353d465d73946592",
+    "refresh-observers-installed.json": "cd63bf0ac7c900602c40333829f6299321de7a94ceb0231129a39cb8697ee9d5"
+  },
+  "productionEquivalence": [
+    "Initial widget files and tests are unchanged in the same 0.20 task.",
+    "Exact filmed preview engine verified on 550f0df. Later production differences concerned compact Home and compact wardrobe, aside from release text.",
+    "Cases from 30ac036 outside wardrobe are collected with unchanged user-facing code. All changed wardrobe cases point to 626c90c, Android product source equivalent to the signed CI merge.",
+    "A failed group supplies its successful member outcomes only when its run and matching complete failure list explicitly identify the failed methods. Each failed method is separately verified on the replacement product or corrected observer. No run or case is counted twice; initial setup or debug artifact comparisons are not native tests."
+  ],
+  "scope": "Synthetic run, local storage, permissions, fixtures and real public licensed gallery clip. Network map availability, production accounts, outdoor GPS, OEM launcher and API31+ were not exercised in these Android 10 runs.",
+  "groups": {
+    "changed-flows": {
+      "passed": 5,
+      "initialLog": "changed-flows-final.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.HomeWeatherLayoutTest#activeSessionAppearsBeforeDepartureAndOpensTheSameRun": {
+          "log": "home-return-centered.txt",
+          "input": "home",
+          "note": "actual compact label; centered-text observer corrected"
+        },
+        "ui.RunPersonalRecordsUiTest#opensStoredEffortsAndKeepsTheSelectedPeriod": {
+          "log": "changed-flows-final.txt",
+          "input": "preview"
+        },
+        "ui.RunPersonalRecordsUiTest#emptyPeriodCanJumpToTheMostRecentSavedDate": {
+          "log": "changed-flows-final.txt",
+          "input": "preview"
+        },
+        "ui.CommunityRoomsTest#joinedRunnerCanPrepareUpcomingPartyInCalendar": {
+          "log": "changed-flows-final.txt",
+          "input": "preview"
+        },
+        "ui.RunnerDiscoveryUiTest#closingMapDetailsKeepsRunnerVisibilityIndependent": {
+          "log": "changed-flows-final.txt",
+          "input": "preview"
+        }
+      }
+    },
+    "home-nav": {
+      "passed": 10,
+      "initialLog": "home-nav-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.HomeWeatherLayoutTest#departureCompactsAroundTheUnchangedStandardAvatarAndWeatherAction": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.HomeWeatherLayoutTest#oneHomeActionOpensTheLatestSavedResultAndSevenDayTotalsStayHonestWithCachedHistory": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.HomeWeatherLayoutTest#valuesStayBesideTheAvatarAtPhoneWidthsAndReflowWithLargeText": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.HomeWeatherLayoutTest#failedRefreshAndOldForecastKeepValuesWithoutFreshClothingAdvice": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.HomeWeatherLayoutTest#runTabUsesTrueSessionStatusOnHomeAndAllFiveTabsStayReachableInANarrowWindow": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.RecentRunTimelineUiTest#weeklyBarsReadActualDistancesAndTheSelectedDayShowsItsSavedFigures": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.StartupUiTest#launchAndRecreationRestoreTheAppThemeAndSelectedDestination": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.StartupUiTest#returningToTheAppKeepsItsDestinationWithoutAnotherSplashActivity": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.RunmoniDesignTest#runningActionsStayVisibleAcrossNineViewportAndFontCases": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        },
+        "ui.RunmoniDesignTest#fiveTabsFitNineViewportAndFontCases": {
+          "log": "home-nav-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "run-setup-active": {
+      "passed": 16,
+      "initialLog": "run-setup-active-compact.txt",
+      "initialGroupFullyPassed": false,
+      "cases": {
+        "ui.RunPreparationUiTest#blockedLocationOffersTheRightSettingsBesideTheFixedStartButton": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunPreparationUiTest#savingSelectingAndDeletingATrainingKeepsTheRunUnstarted": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReadinessTest#locationRecoveryActionsAndLargeTextKeepStartAccessible": {
+          "log": "run-readiness-wardrobe-final.txt",
+          "input": "wardrobe",
+          "note": "fixed footer readiness observer corrected"
+        },
+        "ui.RunReadinessTest#pauseReasonIsExplicitAndResumeAndFinishStayReachable": {
+          "log": "run-readiness-wardrobe-final.txt",
+          "input": "wardrobe",
+          "note": "exact readiness group repeat"
+        },
+        "ui.RunOutdoorFocusUiTest#normalTextPaletteSeparatesNavigationAndOutdoorGpsInBothThemes": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunOutdoorFocusUiTest#shortLargeTextWindowKeepsDistanceGpsAndRunControlsUsable": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunOutdoorFocusUiTest#configuredTimeGoalUsesActiveTimeAndYieldsToTheCurrentInterval": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunOutdoorFocusUiTest#finishConfirmationShowsLiveMetricsAndCancellingKeepsTheRecorderPhase": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunOutdoorFocusUiTest#intervalFocusUsesCurrentAndNextPhaseAndMovesOnlyOnTheAdjacentLiveTransition": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReliabilityUiTest#recoveryReadFailureBlocksNewRunUntilTheRetrySucceeds": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReliabilityUiTest#checkpointFailureExplainsStoragePauseAndRetriesOnlyStorage": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReliabilityUiTest#unfinishedFinalSaveCannotResumeOrSubmitAnotherFinish": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReliabilityUiTest#savedRecordKeepsCreditRetrySeparateFromCloudBackup": {
+          "log": "saved-credit-observers.txt",
+          "input": "wardrobe",
+          "note": "observer updated for current full record page"
+        },
+        "ui.RunReliabilityUiTest#currentStorageFailureTakesPriorityOverOlderPendingCredit": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReliabilityUiTest#linkingCommunityGoogleRequiresConfirmationAndKeepsExistingDataOnConflict": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReliabilityUiTest#restoringCommunityGoogleIsExplicitAndSeparateFromCreatingOrLinkingAProfile": {
+          "log": "run-setup-active-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "results-history": {
+      "passed": 13,
+      "initialLog": "results-history-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.RunRecordScreenUiTest#resultPaceChartAndRowsUseTheSameSelectionAndRequestTheMapOnlyOnTap": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordScreenUiTest#compactResultKeepsSummaryAndShareFullyVisibleBeforeScroll": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordScreenUiTest#summaryAlignsStoredTimesShowsEqualDistancePacesAndDisclosesInterruptionsBeforeAnalysis": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordScreenUiTest#recordsWithoutGpsPositionsShowAnExplanationAndKeepSharingAvailable": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordNavigationUiTest#savedTrainingOpensPreparationWithOnlyItsTrainingAndDoesNotStartTheRecorder": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordNavigationUiTest#closedAndReopenedSameRecordRejectsOldClickAndPendingPreparation": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordNavigationUiTest#savedDatePickerOpensAllRunsOnThatDayAndReturnsToToday": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordNavigationUiTest#profileHistoryShortcutScrollsWithinTheProfileAndPreservesPeriodAndReturnPosition": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordNavigationUiTest#detailReplacesMainNavigationAndBothBackActionsPreserveTheProfilePeriod": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunRecordNavigationUiTest#failedDeleteKeepsDetailAndOnlyCompletedActualRemovalReturnsToTheList": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunHistoryFilterUiTest#trainingFilterScopesTotalsAndSavedDaysAndSurvivesTheRecordRoundTrip": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunHistoryFilterUiTest#compactFilterKeepsEveryActionReachableAndCachedEmptyResultsExplicit": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        },
+        "ui.RunReflectionUiTest#optionalReflectionCanBeSavedRetriedEditedAndClearedWithLargeText": {
+          "log": "results-history-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "explore-map": {
+      "passed": 11,
+      "initialLog": "explore-map-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.RunnerDiscoveryUiTest#guestAlwaysHasAMapAndProfileEntryWithoutCrewPartyOrCachedRunnerLeakage": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.RunnerDiscoveryUiTest#sharingButtonRequestsConsentAndCannotDirectlyConfirmOrMutateSharingState": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.RunnerDiscoveryUiTest#explicitRefreshStaysOutsideTheMapAndCanRetryWithoutChangingConfirmedMarkersOrConsent": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.RunnerDiscoveryUiTest#mapAndOutsideActionsRemainReadableAcrossNarrowScreensAndLargeText": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.RunnerDiscoveryUiTest#shortLargeTextDestinationShowsBothDiscoveryCommandsAndMapCreditWithoutScrolling": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.RunnerDiscoveryUiTest#shortLargeTextScreenCanStopOwnLocationSharingBeforeTheMapDuringConnectionOrLive": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.MapLibreMapPaneUiTest#offlineFixtureNeverConstructsTheProductionNativeProvider": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.MapLibreMapPaneUiTest#initializationFailureIsReportedInsteadOfCrashingThePage": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.MapLibreMapPaneUiTest#missingAssetStyleReportsFailureFromTheActualNativeSdk": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.MapLibreMapPaneUiTest#explicitLocationRequestRecentersTheNativeCameraAfterManualBrowsing": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        },
+        "ui.MapLibreMapPaneUiTest#directNativeFooterFitsAt320DpAndDoubleTextWithoutConstructingGl": {
+          "log": "explore-map-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "crew-chat": {
+      "passed": 14,
+      "initialLog": "crew-chat-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.CommunityRoomsTest#browseSearchAndEnterCrewWithoutInviteCode": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityRoomsTest#joinedCrewPutsUpcomingPartyAndJoinActionBeforeTheRestOfTheSchedule": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityRoomsTest#sameDayJoinedPartyRemainsReachableThroughTheStartAndMovesToPastAtLocalMidnight": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityRoomsTest#openPartyRegistrationClosesAtTheExactScheduledTimeAndRejectsAStaleTap": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityRoomsTest#failedCrewCreationKeepsDraftAndSuccessOpensCreatedCrew": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityRoomsTest#partyIsCreatedInsideCrewAndJoinedPartyOffersChat": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityRoomsTest#crewListDetailsAndCreationStayUsableAt320WithDoubleText": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityPageNavigationTest#crewLeaveRequiresConfirmationAndKeepsTheDetailUntilMembershipUpdates": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityPageNavigationTest#partyChatBackReturnsToTheSamePartyScrollAndCrewTab": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityPageNavigationTest#crewCreationBackKeepsTheDraftAndSuccessStartsTheNextDraftEmpty": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityPageNavigationTest#partyCreationBackKeepsTheDraftInsideItsSelectedCrew": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityPageNavigationTest#newNavigationEpochAndInitialTupleReplaceSavedSubpagesAndDrafts": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.CommunityPageNavigationTest#profileBackReturnsToTheSamePartyWithoutJoining": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        },
+        "ui.RunmoniDialogDesignTest#chatClearsOnlyAnAcknowledgedDraftAndNeverRestoresItForOtherErrors": {
+          "log": "crew-chat-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "settings-profile": {
+      "passed": 7,
+      "initialLog": "settings-profile-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.AppInformationTest#topRightUpdateDotLeadsToVisibleSettingsNoticeAndConfirmation": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        },
+        "ui.AppInformationTest#downloadNeedsConfirmationAndLaunchesOnlyThePinnedApkLinkOnce": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        },
+        "ui.AppInformationTest#aboutShowsInstalledVersionHistoryLinksLicensesAndHonestFailure": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        },
+        "ui.AppearanceUiTest#oppositeThemeRootsKeepTheirOwnSemanticColoursAndReadableContrast": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        },
+        "ui.AppearanceUiTest#choosingThemePersistsAcrossFreshReaderAndRecomposesCurrentContent": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        },
+        "ui.UnifiedProfileUiTest#guestLocalSaveUsesAnEmptyCommunityUidAndPreservesWalletAndBackupAccount": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        },
+        "ui.UnifiedProfileUiTest#failedConnectionKeepsTheNicknameAndWalletAndClosesOnlyForItsConnectionAcknowledgement": {
+          "log": "settings-profile-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "wardrobe": {
+      "passed": 9,
+      "initialLog": "wardrobe-full-corrected.txt",
+      "initialGroupFullyPassed": false,
+      "cases": {
+        "ui.ClosetNavigationUiTest#rootClosetRemovesMainNavigationAndBackRestoresTheSelectedHistoryPeriod": {
+          "log": "wardrobe-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ClosetNavigationUiTest#lastAvailableItemAndColorCanBeTouchedAboveSystemNavigation": {
+          "log": "closet-final-actions-observers.txt",
+          "input": "wardrobe",
+          "note": "waited for visible fitting preview; clipped offscreen thumbnail no longer blocked observer"
+        },
+        "ui.ClosetAtelierUiTest#narrowClosetShowsTwoWholeRowsAndOffersAllPartsWithoutChangingTheOutfit": {
+          "log": "closet-compact-wardrobe-final.txt",
+          "input": "wardrobe",
+          "note": "strict real 320×520 wardrobe geometry after production fix"
+        },
+        "ui.ClosetAtelierUiTest#aNewShellAndSeparateVestCanBeWornTogether": {
+          "log": "closet-fit-ime-observers.txt",
+          "input": "wardrobe",
+          "note": "actual visible IME verified before touch and strict row bounds/selection"
+        },
+        "ui.ClosetAtelierUiTest#partSearchFiltersRealNamesAndSelectingKeepsOtherEquipmentAndMileage": {
+          "log": "wardrobe-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ClosetAtelierUiTest#noMatchesOffersAnAccessibleResetAndNeverChangesTheOutfit": {
+          "log": "wardrobe-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ClosetAtelierUiTest#movingBetweenPartsDoesNotCarryAQueryThatHidesTheNextPart": {
+          "log": "wardrobe-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ClosetAtelierUiTest#changingAvailableHeightPreservesTheSearchAcrossFittingLayouts": {
+          "log": "wardrobe-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.StudioRefreshUiTest#systemMotionOffShowsTheClosetAsStopped": {
+          "log": "wardrobe-full-corrected.txt",
+          "input": "wardrobe"
+        }
+      }
+    },
+    "share": {
+      "passed": 6,
+      "initialLog": "share-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.RunShareUiTest#settledPreviewAndPhotoActionAreVisibleBeforeScrollingInARegularAndCompactWindow": {
+          "log": "share-compact.txt",
+          "input": "home"
+        },
+        "ui.RunShareUiTest#previewFailureKeepsRecoveryVisibleAndPreviousImageKeepsItsOwnDescription": {
+          "log": "share-compact.txt",
+          "input": "home"
+        },
+        "ui.RunShareUiTest#shortHeightWithLargeTextKeepsBackFixedAndBothFooterActionsReachableByScroll": {
+          "log": "share-compact.txt",
+          "input": "home"
+        },
+        "ui.RunShareUiTest#failedRestoredPhotoCanBeRemovedWithoutLosingTheCaptionOrOtherDraftChoices": {
+          "log": "share-compact.txt",
+          "input": "home"
+        },
+        "ui.RunShareUiTest#canvasRatioStaysReachableFromEveryToolWithoutResettingIndependentEdits": {
+          "log": "share-compact.txt",
+          "input": "home"
+        },
+        "ui.RunShareUiTest#rootEditorBackRestoresRecordScrollAndRejectsDisposedOrRemovedRecordShareCallbacks": {
+          "log": "share-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "video-ui-files": {
+      "passed": 7,
+      "initialLog": "video-ui-files-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.RunVideoUiTest#courseOptionsRequireConsentAndRemainUsableAtLargeText": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        },
+        "ui.RunVideoUiTest#footageTrimOverlayAndCancelFollowTheSelectedDraft": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        },
+        "ui.RunVideoUiTest#resultAndImageEditorOpenVideoAndBackKeepsTheImageDraft": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        },
+        "ui.RunVideoUiTest#completedFileSuppliesThePosterAndPlaysOnlyOnRequest": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        },
+        "sharing.RunVideoPainterTest#completedTraceContainsSeparateContoursAndHidesTheGapMarker": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        },
+        "sharing.RunVideoPainterTest#threeVideoFormatsUseTheirOwnCanvasAndTheCardAndCourseHoldTheirEnd": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        },
+        "sharing.RunVideoFilesTest#chooserAndGalleryReadTheSameCompletedFileAndRejectUnownedFiles": {
+          "log": "video-ui-files-compact.txt",
+          "input": "home"
+        }
+      }
+    },
+    "widget": {
+      "passed": 19,
+      "initialLog": "widget.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "widget.RunWidgetFactoryTest#metricsCacheRoundTripsOnlyTheExplicitSafeFieldsAndRejectsCorruption": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#runningAndPausedViewsExposeCurrentMetricsAndSeparateControls": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#coldOrRecoveryViewsHaveNoServiceControlsAndNeverUseAChronometer": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#largeTextKeepsOneCompleteAccessibleAction": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#immutableVerbAndRunIdentitiesSeparateOldControlsAndConfirmedFinish": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#narrowWidgetMatrixMeasuresWholeTextAndButtonsAtNormalAndEnlargedFontSizes": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#launcherPaddingAndTinyFallbackKeepTheAppActionAccessible": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#idlePanelUsesItsContentHeightAndRetainsIdentityWithoutEmptyStatistics": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#wideShortLiveWidgetKeepsTwoMetricsAndSeparateNamedIconControls": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#directActionsFitAndExposeSeparateFinishConfirmationAndSavedResult": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#idleTicketCanOnlyBeConsumedOnceAndReceiptSurvivesNewCacheInstances": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#pausedWidgetWithLocationOffCanFinishButResumesThroughTheApp": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#pairedReviewCapturesIdleActivePausedWideAndDarkAtFixedHostSizes": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#oneRowKeepsDirectActionsAndKnownResizeTargets": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#pickerProviderDeclaresBrandedPreviewAndItInflatesAsRemoteViews": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#olderAndroidLoadsTheRegisteredRasterWidgetPreview": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetFactoryTest#reusedRemoteViewsReplaceTheRecordingMarkAndClearItWhenStale": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetNightTest#dayAndNightResourcesKeepReadableTextAndActions": {
+          "log": "widget.txt",
+          "input": "initial"
+        },
+        "widget.RunWidgetNightTest#nightIdleRemoteViewsUsesNightInkAndKeepsItsOpenActionAtFontTwo": {
+          "log": "widget.txt",
+          "input": "initial"
+        }
+      }
+    },
+    "recorder-storage": {
+      "passed": 12,
+      "initialLog": "recorder-storage-compact.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "tracking.RecorderServiceTest#recoveryRetryAndLateIdleActionsStopTheirServiceAndRemoveTheRecorderNotification": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RecorderServiceTest#foregroundRecorderStoresBackgroundLocationsAndSeparatesPause": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RecorderServiceTest#foregroundRunKeepsItsIdentityAndTimeWithTheDisplayAsleep": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RunNotificationsTest#runningNotificationShowsPauseAndConfirmedFinishWithSecondResolution": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RunNotificationsTest#bothKindsOfPauseOfferResumeAndFinishButNeverShowStaleSpeed": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RunNotificationsTest#blockedSaveStatesReplaceRunControlsWithOpeningSaveChecking": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RunNotificationsTest#privateNotificationAndItsPublicVersionDoNotExposeCoordinatesOrPrivateMetrics": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RunNotificationsTest#runAndVerbIdentitiesKeepOldActionsSeparateFromNewRunsAndConfirmFinish": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "tracking.RunNotificationsTest#idleAndRecoveryFactoryResultsNeverOfferAnOperationThatStartsRecording": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "data.RunPersistenceTest#parentUpdatePreservesEntireTrackAndCascadeDeleteRemovesIt": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "data.RunPersistenceTest#unfinishedTrackSurvivesDatabaseReopenWithSegments": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        },
+        "data.RunPersistenceTest#walletReplayedCompletionCreditsExactlyOnceAndDoesNotResetCosmetics": {
+          "log": "recorder-storage-compact.txt",
+          "input": "wardrobe"
+        }
+      }
+    },
+    "footage-draft": {
+      "passed": 1,
+      "initialLog": "footage-draft-final.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.RunFootageDraftPreviewTest#rotatedContentShowsTheSelectedSceneAndBothOverlayPositionsBeforeEncoding": {
+          "log": "footage-draft-final.txt",
+          "input": "preview"
+        }
+      }
+    },
+    "footage-real": {
+      "passed": 1,
+      "initialLog": "footage-real-final.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.RunFootageDraftPreviewTest#optionalPublicOutdoorClipShowsTheDraftBeforeEncoding": {
+          "log": "footage-real-final.txt",
+          "input": "preview"
+        }
+      }
+    },
+    "native-large": {
+      "passed": 6,
+      "initialLog": "native-large-compact.txt",
+      "initialGroupFullyPassed": false,
+      "cases": {
+        "ui.AppInformationNativeTest#largeAboutAndUpdateConfirmationRemainReadableAndScrollable": {
+          "log": "native-large-compact.txt",
+          "input": "wardrobe"
+        },
+        "ui.ClosetNavigationNativeUiTest#largeSystemTextKeepsTheLastItemAndPaletteAboveSystemNavigation": {
+          "log": "native-large-compact.txt",
+          "input": "wardrobe"
+        },
+        "ui.RunRecordScreenNativeUiTest#nativeLargeTextKeepsLowerActionsReachableAndBackCancelsBeforeLeaving": {
+          "log": "native-large-compact.txt",
+          "input": "wardrobe"
+        },
+        "ui.RunmoniDialogDesignTest#largeFontSettingsAndClosetKeepSingleCloseAndSelectableSlots": {
+          "log": "native-large-compact.txt",
+          "input": "wardrobe"
+        },
+        "ui.RunmoniDialogDesignTest#arrivingChatDoesNotMoveReadersAwayFromOlderMessages": {
+          "log": "native-large-compact.txt",
+          "input": "wardrobe"
+        },
+        "ui.RunShareImeUiTest#realKeyboardKeepsCloseAndScrollableExportActionsOutsideImeAndSystemBars": {
+          "log": "native-ime-only-observers.txt",
+          "input": "wardrobe",
+          "note": "observer follows actual adaptive footer, real 320dp system font2 and active IME"
+        }
+      }
+    },
+    "closet-intent": {
+      "passed": 4,
+      "initialLog": "closet-intent-full-corrected.txt",
+      "initialGroupFullyPassed": true,
+      "cases": {
+        "ui.ConsumerClosetTest#normalWidthOpensTheWornGarmentPaletteAndReturnsToTheSameItemList": {
+          "log": "closet-intent-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ConsumerClosetTest#hairThumbnailsShowDistinctCutsWhileTheFittingKeepsItsHat": {
+          "log": "closet-intent-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ConsumerClosetTest#preparedThumbnailStaysVisibleWhileOnlyAFreshProjectionWaitsForTheHero": {
+          "log": "closet-intent-full-corrected.txt",
+          "input": "wardrobe"
+        },
+        "ui.ConsumerClosetTest#fullScreenClosetKeepsPreviewAndInventoryAcrossEveryCategory": {
+          "log": "closet-intent-full-corrected.txt",
+          "input": "wardrobe"
+        }
+      }
+    }
+  }
+}

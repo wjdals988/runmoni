@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.runmoni.app.domain.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -50,13 +52,26 @@ class ClosetAtelierUiTest : RunmoniDesignTestBase() {
         val actions = RunmoniUiTest.FakeActions(state)
         compose.setContent { RunmoniTheme { ClosetDialog(state.value.profile, actions) {} } }
         compose.onNodeWithTag("closet_animation").performClick()
-        compose.onNodeWithTag("closet_search").performScrollTo().performTextInput("나이트 방풍")
-        compose.onNodeWithTag("closet_top_11").performScrollTo().performClick().assertIsSelected()
+        fun searchAndWear(query: String, tag: String) {
+            compose.onNodeWithTag("closet_search").performScrollTo().performClick().performTextInput(query)
+            val decor = compose.activity.window.decorView
+            compose.waitUntil(30_000) {
+                ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            }
+            val item = compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+            captureDevice("wardrobe-search-ime-before-$tag")
+            assertClosetActionInsideSafeArea(compose, tag)
+            compose.runOnIdle {
+                assertTrue("The keyboard must still be visible before tapping $tag",
+                    ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true)
+            }
+            item.performClick().assertIsSelected()
+        }
+        searchAndWear("나이트 방풍", "closet_top_11")
         compose.onNodeWithTag("closet_fitted_item").assertTextEquals("나이트 방풍 셸")
         compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick()
         compose.onNodeWithTag("closet_slot_hydration").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_search").performScrollTo().performTextInput("플라스크")
-        compose.onNodeWithTag("closet_hydration_7").performScrollTo().performClick().assertIsSelected()
+        searchAndWear("플라스크", "closet_hydration_7")
         compose.onNodeWithTag("closet_fitted_item").assertTextEquals("듀얼 플라스크 조끼")
         compose.runOnIdle {
             val profile = state.value.profile
