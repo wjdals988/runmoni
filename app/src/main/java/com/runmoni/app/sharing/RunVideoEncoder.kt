@@ -1,6 +1,9 @@
 package com.runmoni.app.sharing
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -153,6 +156,55 @@ internal class RunVideoEncoder(context: Context) {
         }
     }
 }
+
+/** Decode the same frame and crop used at the start of a trimmed MP4. Runs on one IO/EGL thread. */
+internal suspend fun footageStartFrame(context: Context, uri: Uri, startMs: Long, width: Int, height: Int): Bitmap =
+    withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
+        val metadata = readVideoMetadata(context, uri)
+        require(startMs in 0 until metadata.durationMs && startMs <= Long.MAX_VALUE / 1_000)
+        val startUs = startMs * 1_000
+        ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).use { reader ->
+            VideoRenderSurface(reader.surface, width, height).use { renderer ->
+                renderer.openClip(metadata.rotation).use { clip ->
+                    var available = false
+                    decodeClip(context, uri, startUs, clip, job::ensureActive) { decodedUs ->
+                        if (available && decodedUs > startUs) false else {
+                            available = true
+                            true
+                        }
+                    }
+                    check(available)
+                    renderer.frame(0, clip) { }
+                    val deadline = SystemClock.elapsedRealtime() + 5_000
+                    var image = reader.acquireNextImage()
+                    while (image == null && SystemClock.elapsedRealtime() < deadline) {
+                        job.ensureActive()
+                        SystemClock.sleep(10)
+                        image = reader.acquireNextImage()
+                    }
+                    requireNotNull(image).use { frame ->
+                        val plane = frame.planes.single()
+                        check(plane.pixelStride == 4)
+                        val pixels = plane.buffer
+                        val stride = plane.rowStride
+                        val packed = if (stride == width * 4) pixels else {
+                            val rows = ByteBuffer.allocateDirect(width * height * 4)
+                            val source = pixels.duplicate()
+                            val offset = source.position()
+                            for (row in 0 until height) {
+                                val pos = offset + row * stride
+                                source.limit(pos + width * 4).position(pos)
+                                rows.put(source)
+                            }
+                            rows.apply { rewind() }
+                        }
+                        Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(packed) }
+                    }
+                }
+            }
+        }
+    }
 
 private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?) : Closeable {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)

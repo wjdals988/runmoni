@@ -2,7 +2,6 @@ package com.runmoni.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +24,8 @@ import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.sharing.RunVideoPainter
+import com.runmoni.app.sharing.footageStartFrame
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -42,14 +43,12 @@ internal fun FootageDraftPreview(uri: Uri, aspect: Float, startMs: Long, overlay
     var failed by remember(uri, startMs) { mutableStateOf(false) }
     LaunchedEffect(uri, startMs, aspect) {
         delay(140) // A dragged trim slider should only decode the settled position.
-        frame = withContext(Dispatchers.IO) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, uri)
-                retriever.getScaledFrameAtTime(startMs * 1_000, MediaMetadataRetriever.OPTION_CLOSEST, 640, 640)
-            } catch (_: RuntimeException) {
-                null
-            } finally { runCatching { retriever.release() } }
+        frame = try {
+            footageStartFrame(context, uri, startMs, width, height)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
         failed = frame == null
     }

@@ -78,10 +78,11 @@ class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
         time.assertIsDisplayed().assertTextEquals("18:35")
         action.assertIsDisplayed().assertHeightIsAtLeast(56.dp)
         val navigation = compose.onNodeWithTag("nav_home").getUnclippedBoundsInRoot()
-        assertTrue("The entire return action must remain above bottom navigation",
-            action.getUnclippedBoundsInRoot().bottom <= navigation.top)
-        noTextOverflow("active run at 320dp and 200% text", awaitAvatarReady = false)
+        val returnAction = action.getUnclippedBoundsInRoot()
         capture("home-paused-run-320-font2")
+        assertTrue("The entire return action must remain above bottom navigation: $returnAction / $navigation",
+            returnAction.bottom <= navigation.top)
+        noTextOverflow("active run at 320dp and 200% text", awaitAvatarReady = false)
 
         compose.runOnIdle { state.value = state.value.copy(activeRun = run.copy(phase = RunPhase.PAUSED, pauseReason = PauseReason.AUTOMATIC)) }
         status.assertTextEquals("자동 일시정지 중")
