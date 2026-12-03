@@ -19,18 +19,34 @@ import org.junit.Test
 class RunRecordedCourseVideoTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    // Public demonstration area around Bryant Park, not a user's activity.
+    // Public Bryant Park footway from OpenFreeMap z14/4824/6157. Times are synthesized.
     private fun demoRun(): RunRecord {
         val start = 1_770_000_000_000L
-        val corners = listOf(40.75391 to -73.98429, 40.75517 to -73.98339, 40.75373 to -73.98007,
-            40.75249 to -73.98098, 40.75391 to -73.98429)
-        val vertices = corners.zipWithNext().flatMap { (first, next) ->
-            (0 until 6).map { i -> val t = i / 6.0
+        val loop = listOf(
+            40.7538323 to -73.9841276, 40.7538404 to -73.9840043, 40.7538648 to -73.9839560,
+            40.7538932 to -73.9839184, 40.7539745 to -73.9838916, 40.7540111 to -73.9838916,
+            40.7540517 to -73.9839131, 40.7540924 to -73.9839506, 40.7541899 to -73.9838701,
+            40.7537917 to -73.9829153, 40.7533365 to -73.9832479, 40.7537307 to -73.9841974,
+            40.7538323 to -73.9841276,
+        )
+        val vertices = loop.zipWithNext().flatMap { (first, next) ->
+            val meters = RunEngine.haversineMeters(first.first, first.second, next.first, next.second)
+            val steps = kotlin.math.ceil(meters / 12.0).toInt().coerceAtLeast(1)
+            (0 until steps).map { i -> val t = i.toDouble() / steps
                 (first.first + (next.first - first.first) * t) to
                     (first.second + (next.second - first.second) * t) }
-        } + corners.last()
-        val points = vertices.mapIndexed { i, (lat, lon) -> TrackPoint(i, lat, lon, 5f, start + i * 14_000L) }
-        val distance = points.zipWithNext().sumOf { (a, b) -> RunEngine.haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude) }
+        } + loop.last()
+        var distance = 0.0
+        var elapsed = 0L
+        val points = vertices.mapIndexed { i, (lat, lon) ->
+            if (i > 0) {
+                val previous = vertices[i - 1]
+                val meters = RunEngine.haversineMeters(previous.first, previous.second, lat, lon)
+                distance += meters
+                elapsed += (meters * 400).toLong().coerceAtLeast(1L)
+            }
+            TrackPoint(i, lat, lon, 5f, start + elapsed)
+        }
         val end = points.last().recordedAtMillis
         return RunRecord("public-park-demo", start, end, distance, end - start, points = points)
     }
