@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageFormat
+import android.graphics.PixelFormat
 import android.media.Image
+import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -92,9 +94,12 @@ class RunVideoEncoderTest {
             RunVideoEncoder(context).encode(output, RunVideoMode.FOOTAGE, painter(frames), source,
                 1_250, 750, overlayRight = false) { }
             assertVideo(output, 750, width = 960, height = 720)
-            val frame = readFrames(output, listOf(200_000)).single()
-            assertTrue(isGreen(frame.pixel(2, 300)))
-            assertTrue(isBlue(frame.pixel(177, 310)))
+            val frame = readLandscapeSurfaceFrame(output, 200_000)
+            val leftEdge = frame.pixel(2, 300)
+            val rightEdge = frame.pixel(177, 310)
+            assertTrue("Left edge ${describe(leftEdge)}, right edge ${describe(rightEdge)}, " +
+                "upper corners ${describe(frame.pixel(2, 15))} / ${describe(frame.pixel(177, 15))}, ${frame.layout}", isGreen(leftEdge))
+            assertTrue("Right edge ${describe(rightEdge)}, ${frame.layout}", isBlue(rightEdge))
             assertPixels(frame, 118..172, 32..67, "Metrics over the recorded right side", ::isLime)
             assertPixels(frame, 8..45, 184..302, "Minimi over the recorded left side", ::isSpriteWarmPixel)
             assertPixels(frame, 8..45, 184..302, "Left-side footage is visible around Minimi", ::isGreen)
@@ -250,23 +255,52 @@ class RunVideoEncoderTest {
     private fun isSpriteWarmPixel(color: Int): Boolean = Color.red(color) > 140 &&
         Color.red(color) > Color.green(color) + 14 && Color.green(color) > Color.blue(color) + 15
 
+    private data class SurfaceFrameReader(val clip: ClipSurface, val capture: (Long) -> DecodedFrame)
+
+    private fun readLandscapeSurfaceFrame(file: File, timeUs: Long): DecodedFrame {
+        // This AOSP 29 CPU Image decoder supplied neutral lower chroma for 960×720.
+        // Use a playback Surface and sample its RGB without changing the probes.
+        ImageReader.newInstance(960, 720, PixelFormat.RGBA_8888, 2).use { reader ->
+            VideoRenderSurface(reader.surface, reader.width, reader.height).use { renderer ->
+                renderer.openClip(0).use { clip ->
+                    val readback = SurfaceFrameReader(clip) { presentationUs ->
+                        renderer.frame(presentationUs, clip) { }
+                        val deadline = SystemClock.elapsedRealtime() + 5_000
+                        var pending = reader.acquireNextImage()
+                        while (pending == null && SystemClock.elapsedRealtime() < deadline) {
+                            SystemClock.sleep(10)
+                            pending = reader.acquireNextImage()
+                        }
+                        requireNotNull(pending) { "Decoded landscape surface did not yield an RGBA frame" }.use(::normalizeRgba)
+                    }
+                    return readFrames(file, listOf(timeUs), readback).single()
+                }
+            }
+        }
+    }
+
     // The API 29 FrameDecoder used by MediaMetadataRetriever can give up on
     // the first WOULD_BLOCK. Poll an AVC decoder and inspect real output images.
-    private fun readFrames(file: File, timesUs: List<Long>): List<DecodedFrame> = withTracks(file) { extractor ->
+    private fun readFrames(file: File, timesUs: List<Long>, surfaceReader: SurfaceFrameReader? = null): List<DecodedFrame> = withTracks(file) { extractor ->
         extractor.selectTrack(0)
         extractor.seekTo(timesUs.first(), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         val format = extractor.getTrackFormat(0)
         val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
         val flexible = MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
-        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, flexible)
-        val software = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
-            !info.isEncoder && info.isSoftwareOnly && mime in info.supportedTypes &&
-                flexible in info.getCapabilitiesForType(mime).colorFormats
+        val software = if (surfaceReader == null) {
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, flexible)
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+                !info.isEncoder && info.isSoftwareOnly && mime in info.supportedTypes &&
+                    flexible in info.getCapabilitiesForType(mime).colorFormats
+            }
+        } else {
+            surfaceReader.clip.configure(format)
+            null
         }
         val codec = if (software == null) MediaCodec.createDecoderByType(mime) else MediaCodec.createByCodecName(software.name)
         var started = false
         try {
-            codec.configure(format, null, null, 0)
+            codec.configure(format, surfaceReader?.clip?.surface, null, 0)
             codec.start()
             started = true
             val targetFrames = mutableListOf<DecodedFrame>()
@@ -291,20 +325,30 @@ class RunVideoEncoderTest {
                     }
                 }
                 val outputIndex = codec.dequeueOutputBuffer(info, 10_000)
+                if (outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED)
+                    surfaceReader?.clip?.configure(codec.outputFormat)
                 if (outputIndex >= 0) {
+                    var released = false
                     try {
                         val wanted = timesUs[targetFrames.size]
                         if (info.size > 0 && info.presentationTimeUs >= wanted) {
                             assertTrue("${file.name}: sample at ${info.presentationTimeUs}us for $wanted us",
                                 info.presentationTimeUs - wanted <= 85_000)
-                            val image = requireNotNull(codec.getOutputImage(outputIndex)) {
-                                "${codec.name} did not expose decoded planes for ${file.name}"
+                            if (surfaceReader == null) {
+                                val image = requireNotNull(codec.getOutputImage(outputIndex)) {
+                                    "${codec.name} did not expose decoded planes for ${file.name}"
+                                }
+                                image.use { targetFrames += normalize(it, codec.getOutputFormat(outputIndex)) }
+                            } else {
+                                codec.releaseOutputBuffer(outputIndex, true)
+                                released = true
+                                surfaceReader.clip.acquire { check(SystemClock.elapsedRealtime() < deadline) }
+                                targetFrames += surfaceReader.capture(info.presentationTimeUs)
                             }
-                            image.use { targetFrames += normalize(it, codec.getOutputFormat(outputIndex)) }
                         }
                         receivedEnd = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     } finally {
-                        codec.releaseOutputBuffer(outputIndex, false)
+                        if (!released) codec.releaseOutputBuffer(outputIndex, false)
                     }
                 }
             }
@@ -314,6 +358,23 @@ class RunVideoEncoderTest {
             if (started) runCatching { codec.stop() }
             codec.release()
         }
+    }
+
+    private fun normalizeRgba(image: Image): DecodedFrame {
+        assertEquals(PixelFormat.RGBA_8888, image.format)
+        val crop = image.cropRect
+        val plane = image.planes.single()
+        val bytes = plane.buffer
+        val offset = bytes.position()
+        val pixels = IntArray(FrameWidth * FrameHeight)
+        for (y in 0 until FrameHeight) for (x in 0 until FrameWidth) {
+            val sourceX = crop.left + (x * crop.width() + crop.width() / 2) / FrameWidth
+            val sourceY = crop.top + (y * crop.height() + crop.height() / 2) / FrameHeight
+            val pos = offset + sourceY * plane.rowStride + sourceX * plane.pixelStride
+            pixels[y * FrameWidth + x] = Color.rgb(bytes.get(pos).toInt() and 0xff,
+                bytes.get(pos + 1).toInt() and 0xff, bytes.get(pos + 2).toInt() and 0xff)
+        }
+        return DecodedFrame(pixels, "RGBA surface, crop=$crop, stride=${plane.rowStride}/${plane.pixelStride}@$offset")
     }
 
     private fun normalize(image: Image, format: MediaFormat): DecodedFrame {
@@ -341,7 +402,10 @@ class RunVideoEncoderTest {
             val v = (sample(2, sourceX / 2, sourceY / 2) - 128) * chroma
             pixels[y * FrameWidth + x] = Color.rgb(channel(l + red * v), channel(l - greenFromBlue * u - greenFromRed * v), channel(l + blue * u))
         }
-        return DecodedFrame(pixels)
+        val matrix = if (bt709) "BT.709" else "BT.601"
+        val strides = planes.mapIndexed { index, plane -> "${plane.rowStride}/${plane.pixelStride}@${offsets[index]}" }
+        val layout = "crop=$crop ${image.width}×${image.height}, planes=$strides, $matrix, fullRange=$fullRange"
+        return DecodedFrame(pixels, layout)
     }
 
     private fun channel(value: Double): Int = value.roundToInt().coerceIn(0, 255)
@@ -357,7 +421,7 @@ class RunVideoEncoderTest {
         assertTrue("${file.name} must contain visually different frames", changed >= 8)
     }
 
-    private class DecodedFrame(private val pixels: IntArray) {
+    private class DecodedFrame(private val pixels: IntArray, val layout: String) {
         fun pixel(x: Int, y: Int) = pixels[y * FrameWidth + x]
     }
 

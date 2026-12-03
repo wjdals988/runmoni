@@ -1,5 +1,7 @@
 # 0.19.2-dev 한 줄 위젯과 실제 지도·영상 오버레이
 
+기존 배포 키로 서명한 `0.19.2-dev/code46`를 한국 시간 2026-12-03 11:31에 공개했다. APK 출처는 `4030c619f7cfaa692de2466289449689b6ef1a2a`이며 크기는 177,173,451바이트다. SHA-256은 `025dbd3a73831eeee3cb4ddbf7b19ce8fb76b55be522dfd50b480a7b319aacc0`다. 서명 CI에서 JVM 테스트 321개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.19.2-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/47017342473) · [검토 화면](docs/app-review/run-corrections-0.19.2/README.md) · [업데이트 피드](updates/android.json)
+
 - 새 위젯의 기본 배치를 2×1로 요청하며 짧은 높이에 맞춰 러닝 조작을 한 줄에 배치한다.
 - 코스 영상에서 실제 기록 좌표와 같은 지도를 따라 미니미가 달린다. 지도와 위치 공유 확인, 지도 로드 실패 안내, 출처 표시를 반영했다.
 - 촬영한 영상의 방향·화면비를 반영해 거리·시간·평균 페이스와 미니미를 장면 안에 겹쳐 내보낸다. [수정 및 검토 화면](docs/app-review/run-corrections-0.19.2/README.md)

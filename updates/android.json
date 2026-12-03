@@ -1,19 +1,19 @@
 {
   "preview": {
-    "version": "0.19.1-dev",
-    "versionCode": 45,
-    "fileName": "runmoni-0.19.1-dev.apk",
-    "sizeBytes": 177124243,
-    "sha256": "4a46a37c8db3ae10d5c961cb463a882348c77c5e6a303f6d96a1c7b5aa0c31dd",
+    "version": "0.19.2-dev",
+    "versionCode": 46,
+    "fileName": "runmoni-0.19.2-dev.apk",
+    "sizeBytes": 177173451,
+    "sha256": "025dbd3a73831eeee3cb4ddbf7b19ce8fb76b55be522dfd50b480a7b319aacc0",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "02a650d77807e1c6f7eed7428a2d79e32eb9f067",
+    "sourceRevision": "4030c619f7cfaa692de2466289449689b6ef1a2a",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.19.1-dev/runmoni-0.19.1-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.19.1-dev",
-    "notes": "작은 러닝 위젯에서 시간과 조작 버튼을 먼저 보고, 넓은 위젯에서는 거리까지 확인합니다. 위젯 선택기 미리보기도 새로 만들었습니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.19.2-dev/runmoni-0.19.2-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.19.2-dev",
+    "notes": "새 러닝 위젯을 2×1로 놓고, 코스 드론뷰를 실제 지도 위에서 볼 수 있습니다. 직접 촬영 영상은 원본 비율로 화면을 채우고 미니미와 기록을 올립니다."
   },
   "schemaVersion": 1,
   "stable": null
