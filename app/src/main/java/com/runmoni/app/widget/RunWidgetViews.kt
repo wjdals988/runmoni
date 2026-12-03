@@ -78,6 +78,7 @@ internal object RunWidgetViews {
         val content = RunWidgetContent.from(snapshot, live)
         val directFinish = widthDp >= 240 && snapshot != null && actions.live != null &&
             fits(context, confirmation(context, snapshot.runId), widthDp, heightDp)
+        val maxStripHeight = if (widthDp < 208) 128 else 112
         val candidates = sequence {
             if (actions.confirmation != null && directFinish) {
                 yield(confirmation(context, snapshot.runId, actions.confirmation, content))
@@ -85,13 +86,13 @@ internal object RunWidgetViews {
             }
             if (widthDp >= 240 && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
-            if (widthDp >= 96 && heightDp in 48..112) {
+            if (widthDp >= 96 && heightDp in 48..maxStripHeight) {
                 if (isIdle(snapshot) && actions.start != null && actions.savedRunId == null)
-                    yield(strip(context, snapshot, live, actions, textStart = true))
+                    yield(strip(context, snapshot, live, actions, heightDp, textStart = true))
                 if (!isIdle(snapshot) && widthDp >= 208)
-                    yield(strip(context, snapshot, live, actions, showDistance = true))
-                yield(strip(context, snapshot, live, actions))
-                yield(strip(context, snapshot, live, actions, showBody = false))
+                    yield(strip(context, snapshot, live, actions, heightDp, showDistance = true))
+                yield(strip(context, snapshot, live, actions, heightDp))
+                yield(strip(context, snapshot, live, actions, heightDp, showBody = false))
             }
             if (widthDp >= 240 && heightDp <= 180 && content.control != null)
                 yield(populate(context, snapshot, live, R.layout.run_widget_wide, compact = true, iconControls = true, actions = actions, directFinish = directFinish))
@@ -252,7 +253,7 @@ internal object RunWidgetViews {
         else -> 0
     }
 
-    private fun strip(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, actions: RunWidgetActions,
+    private fun strip(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, actions: RunWidgetActions, heightDp: Int,
                       textStart: Boolean = false, showDistance: Boolean = false, showBody: Boolean = true): RemoteViews {
         val content = RunWidgetContent.from(snapshot, live)
         val idle = isIdle(snapshot)
@@ -278,7 +279,11 @@ internal object RunWidgetViews {
         val useText = textStart && !direct && primaryLabel == R.string.run_widget_start
         val actionView = if (useText) R.id.run_widget_strip_start else R.id.run_widget_open
         val summary = actionStatus ?: description(content, footer(snapshot, compact = true), idle)
+        val density = context.resources.displayMetrics.density
+        val gutter = (4 * density).roundToInt()
+        val vertical = (minOf(4f, (heightDp - 48) / 2f) * density).toInt()
         return RemoteViews(context.packageName, R.layout.run_widget_strip).apply {
+            setViewPadding(R.id.run_widget_panel, gutter, vertical, gutter, vertical)
             setContentDescription(R.id.run_widget_root, summary)
             setViewVisibility(R.id.run_widget_brand_icon, if (idle && showBody) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.run_widget_metrics, if (!idle && showBody) View.VISIBLE else View.GONE)

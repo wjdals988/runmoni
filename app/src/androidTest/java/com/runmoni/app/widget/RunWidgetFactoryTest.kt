@@ -572,11 +572,17 @@ class RunWidgetFactoryTest {
                     View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
                 root.layout(0, 0, w, h)
                 assertFits(root, w, h, density, "one row $width x $height font=$font")
-                assertNotNull("The short background fills the available cell", root.background)
+                val panel = root.findViewById<View>(R.id.run_widget_panel)
+                assertNull("Unused host space must show the wallpaper", root.background)
+                assertNotNull(panel.background)
+                val expectedHeight = (minOf(height, 56) * density).roundToInt()
+                assertEquals("The colored strip hugs its controls", expectedHeight, panel.height)
+                assertTrue("The visible strip is centered", kotlin.math.abs(h - panel.height - 2 * panel.top) <= 1)
                 return root
             }
 
             val idle = render(null, false, ready)
+            render(null, false, ready, width = 164, height = 123)
             val start = idle.findViewById<Button>(R.id.run_widget_strip_start)
             assertEquals(View.VISIBLE, start.visibility)
             assertTrue(start.isClickable)
@@ -633,7 +639,7 @@ class RunWidgetFactoryTest {
             val root = RemoteViews(display.packageName, R.layout.run_widget_preview)
                 .apply(display, FrameLayout(display)) as ViewGroup
             val track = root.findViewById<ImageView>(R.id.run_widget_brand_icon)
-            start = root.getChildAt(root.childCount - 1) as TextView
+            start = root.findViewById(R.id.run_widget_strip_start)
             assertNotNull(track.drawable)
             assertEquals(display.getString(R.string.run_widget_start_short), start.text.toString())
             assertFalse("The picker artwork must not send an action", start.isClickable)
