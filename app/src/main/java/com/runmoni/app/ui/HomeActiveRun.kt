@@ -1,6 +1,7 @@
 package com.runmoni.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,11 +42,6 @@ internal fun HomeActiveRun(run: ActiveRun, persistence: RunPersistenceState, onO
         run.phase == RunPhase.PAUSED -> "일시정지 중"
         else -> "러닝 기록 중"
     }
-    val action = when {
-        storageIssue || persistence.finishing -> "러닝 저장 상태 보기"
-        run.phase == RunPhase.RECOVERY -> "중단된 러닝 보기"
-        else -> "러닝으로 돌아가기"
-    }
     val statusInk = if (storageIssue || run.phase == RunPhase.RECOVERY) RunmoniTrack.Attention else RunmoniTrack.OnBoard
     val distanceValue = run.distanceMeters.takeIf { it.isFinite() && it >= 0 }
         ?.let { "${distance(it)} km" } ?: "—"
@@ -72,10 +68,20 @@ internal fun HomeActiveRun(run: ActiveRun, persistence: RunPersistenceState, onO
                     MaterialTheme.typography.headlineMedium, Modifier.weight(1f).alignBy(LastBaseline))
             }
         }
-        Button(onClick = onOpen, shape = RunmoniShapes.Action,
-            colors = ButtonDefaults.buttonColors(containerColor = RunmoniTrack.Recovery, contentColor = RunmoniTrack.Board),
-            modifier = Modifier.fillMaxWidth().heightIn(min = RunmoniLayout.ActionHeight).testTag("home_start_run")) {
-            Text(action, style = MaterialTheme.typography.titleMedium)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compactAction = largeText && maxWidth < 300.dp
+            val action = when {
+                storageIssue || persistence.finishing -> "러닝 저장 상태 보기"
+                run.phase == RunPhase.RECOVERY -> "중단된 러닝 보기"
+                compactAction -> "러닝 보기"
+                else -> "러닝으로 돌아가기"
+            }
+            Button(onClick = onOpen, shape = RunmoniShapes.Action,
+                contentPadding = if (compactAction) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
+                colors = ButtonDefaults.buttonColors(containerColor = RunmoniTrack.Recovery, contentColor = RunmoniTrack.Board),
+                modifier = Modifier.fillMaxWidth().heightIn(min = RunmoniLayout.ActionHeight).testTag("home_start_run")) {
+                Text(action, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            }
         }
     }
 }

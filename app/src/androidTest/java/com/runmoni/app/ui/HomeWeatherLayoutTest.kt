@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.*
 import java.time.LocalDate
@@ -76,12 +78,16 @@ class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
         }
         status.assertTextEquals("일시정지 중")
         time.assertIsDisplayed().assertTextEquals("18:35")
-        action.assertIsDisplayed().assertHeightIsAtLeast(56.dp)
+        action.assertIsDisplayed().assertHeightIsAtLeast(56.dp).assertTextContains("러닝 보기")
         val navigation = compose.onNodeWithTag("nav_home").getUnclippedBoundsInRoot()
         val returnAction = action.getUnclippedBoundsInRoot()
         capture("home-paused-run-320-font2")
         assertTrue("The entire return action must remain above bottom navigation: $returnAction / $navigation",
             returnAction.bottom <= navigation.top)
+        val actionText = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("러닝 보기", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(actionText) }
+        assertEquals("Compact return action stays on one line at 200%", 1, actionText.single().lineCount)
         noTextOverflow("active run at 320dp and 200% text", awaitAvatarReady = false)
 
         compose.runOnIdle { state.value = state.value.copy(activeRun = run.copy(phase = RunPhase.PAUSED, pauseReason = PauseReason.AUTOMATIC)) }
