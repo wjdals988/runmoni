@@ -24,13 +24,17 @@ class ClosetAtelierUiTest : RunmoniDesignTestBase() {
             }
         }
         compose.onNodeWithTag("closet_animation").performClick()
+        capture("closet-refined-320-font2-fixture")
         val list = compose.onNodeWithTag("closet_item_list").fetchSemanticsNode().boundsInRoot
         for (tag in listOf("closet_top_0", "closet_top_1")) {
             val row = compose.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(48.dp).fetchSemanticsNode()
-            assertTrue("$tag must fit before scrolling", row.positionInRoot.y >= list.top &&
-                row.positionInRoot.y + row.size.height <= list.bottom + 1f)
+            val rowBottom = row.positionInRoot.y + row.size.height
+            assertTrue("$tag must fit before scrolling: ${row.positionInRoot.y}..$rowBottom / $list",
+                row.positionInRoot.y >= list.top && rowBottom <= list.bottom + 1f)
         }
-        capture("closet-refined-320-font2-fixture")
+        compose.onNodeWithTag("closet_search").assertIsDisplayed()
+        compose.onNodeWithTag("closet_open_colors").assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp).assertContentDescriptionContains("상의 색상 바꾸기")
         compose.onNodeWithTag("closet_open_parts").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("closet_part_top").assertIsSelected()
         compose.onNodeWithTag("closet_part_hydration").performScrollTo().performClick()

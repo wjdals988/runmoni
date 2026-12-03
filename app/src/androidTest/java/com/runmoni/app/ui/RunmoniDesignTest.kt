@@ -20,6 +20,7 @@ import androidx.compose.ui.test.*
 import androidx.activity.enableEdgeToEdge
 import android.view.WindowManager
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -111,9 +112,13 @@ abstract class RunmoniDesignTestBase(
             layouts.forEach {
                 // Fractional font metrics can round to a pixel boundary. Reject clipping
                 // beyond one physical pixel and all max-line truncation, without hiding it.
-                // Paragraph width may include unused layout space. Check actual lines.
-                val right = (0 until it.lineCount).maxOfOrNull { line -> it.getLineRight(line) } ?: 0f
-                val left = (0 until it.lineCount).minOfOrNull { line -> it.getLineLeft(line) } ?: 0f
+                // A centered paragraph can report coordinates in the wider alignment box.
+                // Translate both glyph edges into the measured text box before checking them.
+                val centerOffset = if (it.layoutInput.style.textAlign == TextAlign.Center) {
+                    (it.multiParagraph.width - it.size.width).coerceAtLeast(0f) / 2f
+                } else 0f
+                val right = (0 until it.lineCount).maxOfOrNull { line -> it.getLineRight(line) - centerOffset } ?: 0f
+                val left = (0 until it.lineCount).minOfOrNull { line -> it.getLineLeft(line) - centerOffset } ?: 0f
                 val bottom = (0 until it.lineCount).maxOfOrNull { line -> it.getLineBottom(line) } ?: 0f
                 val dx = right - it.size.width
                 val dy = bottom - it.size.height

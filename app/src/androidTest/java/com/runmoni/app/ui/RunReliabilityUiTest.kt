@@ -123,7 +123,7 @@ class RunReliabilityUiTest : RunmoniDesignTestBase() {
         assertAbsentOrDisabled("retry_run_save")
         assertAbsentOrDisabled("resume_run")
         assertAbsentOrDisabled("finish_run")
-        compose.onNodeWithText("나의 러닝 기록").assertDoesNotExist()
+        compose.onNodeWithTag("record_detail_scroll").assertDoesNotExist()
     }
 
     @Test fun savedRecordKeepsCreditRetrySeparateFromCloudBackup() {
@@ -145,15 +145,18 @@ class RunReliabilityUiTest : RunmoniDesignTestBase() {
                 runPersistence = RunPersistenceState(issue = RunPersistenceIssue.CREDIT,
                     initialized = true, creditPending = true, pendingCreditRunIds = setOf(id)))
         }
-        compose.onNodeWithText("나의 러닝 기록").assertIsDisplayed()
-        compose.onNode(hasText(state.value.runPersistence.message!!) and hasAnyAncestor(hasTestTag("form_dialog"))).assertExists()
-        compose.onNode(hasTestTag("retry_run_save") and hasAnyAncestor(hasTestTag("form_dialog")))
-            .performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("기기에 저장됨").assertExists()
+        compose.onNodeWithTag("record_detail_scroll").assertIsDisplayed()
+        compose.onNodeWithTag("record_distance").assertIsDisplayed().assertTextEquals("1.25 km")
+        val inRecord = hasAnyAncestor(hasTestTag("record_detail_scroll"))
+        compose.onNode(hasText(state.value.runPersistence.message!!) and inRecord).assertExists()
+        val retry = compose.onNode(hasTestTag("retry_run_save") and inRecord)
+        retry.performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("record_storage_status").assertTextContains("기기에 저장됨")
         compose.onNodeWithText("백업 완료", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("backup_cloud_run").assertDoesNotExist()
         noTextOverflow("saved record credit pending 320 / 2")
         captureReliability("saved-record-credit-pending-320-200")
-        compose.onNode(hasTestTag("retry_run_save") and hasAnyAncestor(hasTestTag("form_dialog"))).performClick()
+        retry.performClick()
         compose.runOnIdle {
             assertEquals(1, retries)
             assertEquals(listOf(record), state.value.records)

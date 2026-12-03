@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -90,6 +91,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
             .testTag("closet_safe_content")) {
             val sidePreview = maxWidth >= 480.dp && maxHeight < 420.dp
             val compactList = largeText && maxWidth < 360.dp
+            val inlineColorShortcut = compactList && maxHeight <= 540.dp
             // An unusually short portrait window must scroll its controls rather
             // than reserve all of the available height for fixed decoration.
             val scrollingHeader = !sidePreview && (maxHeight < 360.dp || (largeText && maxHeight < 420.dp))
@@ -147,7 +149,8 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                             ClosetPartBar(category, { category = it }, openParts, Modifier.padding(horizontal = pageGutter()))
                             ClosetItems(profile, actions, slot, categoryKey, accessorySlots, accessory, { accessory = it },
                                 Modifier.background(RunmoniColors.Paper).padding(horizontal = pageGutter()),
-                                secondaryReady = true, query = query, onQuery = { query = it }, compactList = compactList)
+                                secondaryReady = true, query = query, onQuery = { query = it },
+                                compactList = compactList, inlineColorShortcut = inlineColorShortcut)
                         }
                     }
                 } else {
@@ -161,7 +164,8 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                     ClosetPicker(profile, actions, slot, categoryKey, accessorySlots, accessory, { accessory = it },
                         Modifier.weight(1f).widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth()
                             .align(Alignment.CenterHorizontally),
-                        secondaryReady = secondaryReady, query = query, onQuery = { query = it }, compactList = compactList)
+                        secondaryReady = secondaryReady, query = query, onQuery = { query = it },
+                        compactList = compactList, inlineColorShortcut = inlineColorShortcut)
                 }
             }
         }
@@ -223,11 +227,13 @@ private fun ClosetPicker(
     secondaryReady: Boolean = true,
     query: String, onQuery: (String) -> Unit,
     compactList: Boolean = false,
+    inlineColorShortcut: Boolean = false,
 ) {
     key(slot.key) {
         Column(modifier.background(RunmoniColors.Paper).verticalScroll(rememberScrollState()).testTag("closet_item_list")) {
             ClosetItems(profile, actions, slot, categoryKey, accessorySlots, accessory, onAccessory,
-                Modifier.padding(horizontal = horizontalPadding), secondaryReady, query, onQuery, compactList)
+                Modifier.padding(horizontal = horizontalPadding), secondaryReady, query, onQuery,
+                compactList, inlineColorShortcut)
         }
     }
 }
@@ -241,6 +247,7 @@ private fun ClosetItems(
     secondaryReady: Boolean = true,
     query: String, onQuery: (String) -> Unit,
     compactList: Boolean = false,
+    inlineColorShortcut: Boolean = false,
 ) {
     val largeText = LocalDensity.current.fontScale >= 1.3f
     val ready = slot.variants.indices.filter { AvatarArtwork.itemReady(slot.key, it, profile.avatar.gender) }
@@ -296,14 +303,27 @@ private fun ClosetItems(
                 color = RunmoniColors.Muted, modifier = Modifier.testTag("closet_artwork_status"))
             Spacer(Modifier.height(gap))
         }
-        if (fabricRegion != null) TextButton(onClick = {
+        val openColors: () -> Unit = {
             keyboard?.hide()
             focus.clearFocus()
             scope.launch { colorPanel.bringIntoView() }
-        }, modifier = Modifier.heightIn(min = 48.dp).testTag("closet_open_colors")) {
-            Text("${fabricRegion.label} 색상 바꾸기")
         }
-        ClosetSearch(query, onQuery, Modifier.bringIntoViewRequester(itemSearch))
+        val search = Modifier.bringIntoViewRequester(itemSearch)
+        if (inlineColorShortcut && fabricRegion != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+                ClosetSearch(query, onQuery, search.weight(1f), showLeadingIcon = false)
+                OutlinedIconButton(onClick = openColors, modifier = Modifier.size(48.dp).testTag("closet_open_colors")) {
+                    Icon(Icons.Outlined.Palette, "${fabricRegion.label} 색상 바꾸기", tint = RunmoniColors.Primary)
+                }
+            }
+        } else {
+            if (fabricRegion != null) TextButton(onClick = openColors,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("closet_open_colors")) {
+                Text("${fabricRegion.label} 색상 바꾸기")
+            }
+            ClosetSearch(query, onQuery, search)
+        }
         Spacer(Modifier.height(gap))
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // One fitting scene, then small actual garment details. At narrow
@@ -350,13 +370,15 @@ private fun ClosetItems(
 }
 
 @Composable
-private fun ClosetSearch(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun ClosetSearch(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier,
+    showLeadingIcon: Boolean = true,
+) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
     OutlinedTextField(value = query, onValueChange = { onQuery(it.take(40)) },
         modifier = modifier.fillMaxWidth().testTag("closet_search"),
         label = { Text("이름 검색") }, singleLine = true,
-        leadingIcon = { Icon(Icons.Outlined.Search, null, tint = RunmoniColors.Muted) },
+        leadingIcon = if (showLeadingIcon) { { Icon(Icons.Outlined.Search, null, tint = RunmoniColors.Muted) } } else null,
         trailingIcon = if (query.isNotEmpty()) {
             {
                 IconButton(onClick = { onQuery("") }, modifier = Modifier.size(48.dp).testTag("closet_search_clear")) {
