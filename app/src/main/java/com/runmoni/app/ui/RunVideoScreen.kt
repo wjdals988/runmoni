@@ -9,6 +9,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -53,7 +55,7 @@ import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.sharing.RunVideoMapUnavailableException
 import com.runmoni.app.sharing.RunVideoFiles
-import com.runmoni.app.sharing.videoDurationMs
+import com.runmoni.app.sharing.inspectRunVideoInput
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToLong
@@ -98,6 +100,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     var routeStatus by remember(record.points) { mutableStateOf<List<List<TrackPoint>>?>(null) }
     var routeAccepted by remember(record.id, record.points) { mutableStateOf(false) }
     var source by remember { mutableStateOf<Uri?>(null) }
+    var clipAspect by remember { mutableFloatStateOf(1f) }
     var trim by remember { mutableStateOf<VideoTrim?>(null) }
     var sourceAccepted by remember { mutableStateOf(false) }
     var overlayRight by remember { mutableStateOf(true) }
@@ -188,12 +191,12 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             sourceJob?.cancel()
             sourceJob = scope.launch {
                 try {
-                    val sourceDuration = withContext(Dispatchers.IO) { videoDurationMs(context, uri) }
-                    require(sourceDuration > 0)
+                    val clip = withContext(Dispatchers.IO) { inspectRunVideoInput(context, uri) }
                     ensureActive()
                     if (alive) {
                         source = uri
-                        trim = VideoTrim(sourceDuration)
+                        clipAspect = clip.outputAspect
+                        trim = VideoTrim(clip.durationMs)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { if (alive) error = "영상을 읽지 못했어요. 다른 영상을 선택해 주세요." }
@@ -275,6 +278,11 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     RunVideoEditorUi(mode, routeStatus != null, course != null, routeAccepted, trim, loading, sourceAccepted,
         overlayRight, valid, input != null, latestOutput?.file, operation, progress,
         if (valid) error else "이 기록을 확인할 수 없어요. 뒤로 가서 기록을 다시 선택해 주세요.", message,
+        draftPreview = {
+            source?.let { uri -> trim?.let { timing ->
+                FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, avatar)
+            } }
+        },
         onMode = { next -> if (mode != next) edit { mode = next; routeAccepted = false; sourceAccepted = false } },
         onRouteAccept = { consent -> edit { routeAccepted = consent } },
         onPickVideo = { if (permitted() && !loading && operation == null) {
@@ -293,7 +301,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
     canRender: Boolean, output: File?, operation: VideoOperation?, progress: Float, error: String?, message: String?,
     onMode: (RunVideoMode) -> Unit, onRouteAccept: (Boolean) -> Unit, onPickVideo: () -> Unit, onTrim: (VideoTrim) -> Unit,
     onSourceAccept: (Boolean) -> Unit, onOverlay: (Boolean) -> Unit, onRender: () -> Unit, onCancel: () -> Unit,
-    onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit) {
+    onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit, draftPreview: @Composable () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     LaunchedEffect(output) { if (output != null) scroll.scrollTo(0) }
@@ -344,6 +352,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                                     if (trim != null) {
                                         VideoTrimControls(trim, enabled, onTrim)
+                                        if (output == null && operation == null) draftPreview()
                                         VideoOverlayControls(overlayRight, enabled, onOverlay)
                                         Text("얼굴과 장소가 영상에 보일 수 있어요.", color = RunmoniColors.Muted,
                                             style = MaterialTheme.typography.bodyMedium)
@@ -378,8 +387,10 @@ private fun VideoModeRow(mode: RunVideoMode, selected: Boolean, enabled: Boolean
     }
     val ink = if (selected) RunmoniColors.OnPrimarySoft else RunmoniColors.Ink
     val detailInk = if (selected) RunmoniColors.OnPrimarySoft else RunmoniColors.Muted
+    val surface by animateColorAsState(if (selected) RunmoniColors.PrimarySoft else RunmoniColors.Cream,
+        animationSpec = tween(if (rememberPageAnimationsEnabled()) 120 else 0), label = "video mode selection")
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RunmoniShapes.Action)
-        .background(if (selected) RunmoniColors.PrimarySoft else RunmoniColors.Cream)
+        .background(surface)
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
         .testTag("run_video_mode_${mode.name.lowercase()}").padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -1,5 +1,8 @@
 package com.runmoni.app.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.provider.CalendarContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -22,15 +26,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.*
 
+private fun Party.canAddToCalendar(now: Long) = (joined || isOrganizer) && !cancelled && startsAtMillis > now
+
+private fun Party.calendarDraft() = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI).apply {
+    putExtra(CalendarContract.Events.TITLE, title)
+    putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startsAtMillis)
+    if (kind == PartyKind.LOCAL && meetingLabel.isNotBlank())
+        putExtra(CalendarContract.Events.EVENT_LOCATION, meetingLabel)
+}
+
 @Composable
 internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, onSignIn: () -> Unit = {}, onDismiss: () -> Unit) {
     val party = state.parties.firstOrNull { it.id == original.id } ?: original
     val crew = state.crews.firstOrNull { it.id == party.crewId }
+    val context = LocalContext.current
     val clock = LocalPartyWallClock.current
     val now = rememberPartyScheduleTime(listOf(party.startsAtMillis))
     val latestState by rememberUpdatedState(state)
     val interactionContext = remember(party.id, party.crewId, state.communityBackend, state.communityUid, state.signedIn) { Any() }
     val latestContext by rememberUpdatedState(interactionContext)
+    var calendarUnavailable by remember(interactionContext) { mutableStateOf(false) }
     var confirmation by remember(interactionContext) { mutableStateOf(false) }
     var deleteRequest by remember(interactionContext) { mutableStateOf<Any?>(null) }
     var pageAlive by remember { mutableStateOf(true) }
@@ -74,6 +89,22 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
                             Icon(Icons.Outlined.Event, null, tint = RunmoniColors.Primary, modifier = Modifier.size(24.dp))
                             Text(dateTime(party.startsAtMillis), style = MaterialTheme.typography.titleLarge,
                                 color = RunmoniColors.Primary, modifier = Modifier.weight(1f))
+                        }
+                        if (party.canAddToCalendar(now)) {
+                            OutlinedButton(onClick = {
+                                val current = latestState.parties.firstOrNull { it.id == party.id && it.crewId == party.crewId }
+                                if (pageAlive && latestContext === interactionContext && current?.canAddToCalendar(clock()) == true) {
+                                    calendarUnavailable = try {
+                                        context.startActivity(current.calendarDraft())
+                                        false
+                                    } catch (_: ActivityNotFoundException) { true }
+                                    catch (_: SecurityException) { true }
+                                }
+                            }, shape = RunmoniShapes.Action, modifier = Modifier.heightIn(min = 48.dp)
+                                .padding(start = 36.dp).testTag("party_calendar")) { Text("내 캘린더에 추가") }
+                            if (calendarUnavailable) Text("캘린더 앱을 열 수 없어요. 일정 앱을 설치하거나 사용 설정해 주세요.",
+                                style = MaterialTheme.typography.bodySmall, color = RunmoniColors.CoralInk,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         }
                         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Icon(Icons.Outlined.LocationOn, null, tint = RunmoniColors.Primary, modifier = Modifier.size(24.dp))

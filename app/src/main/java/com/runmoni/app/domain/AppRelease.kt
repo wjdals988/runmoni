@@ -42,6 +42,13 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.20.0-dev", "2026-12-03", "러닝으로 돌아가기와 개인 기록 · 개발 프리뷰", listOf(
+        "홈에서 진행 중인 러닝의 거리와 시간을 보고 기록 화면으로 돌아가요.",
+        "프로필에서 가장 길게 달린 러닝과 가장 빠르게 달린 1km를 골라 그날의 기록을 봐요. 기록이 없는 기간에서는 최근 기록일로 이동해요.",
+        "직접 촬영 영상은 선택한 구간의 첫 장면에서 미니미를 왼쪽이나 오른쪽에 놓아 봐요.",
+        "참가한 크루 모임의 일시와 장소를 내 캘린더에 추가해요.",
+        "탐색 지도에서 러너 정보를 닫으면 보던 지도로 돌아가요.",
+    )),
     AppVersionEntry("0.19.2-dev", "2026-12-03", "2×1 러닝 위젯과 영상 배경 · 개발 프리뷰", listOf(
         "새 러닝 위젯은 홈 화면에 가로 두 칸, 세로 한 칸 크기로 추가해요.",
         "코스 드론뷰에서 달린 경로를 실제 지리 좌표에 맞춘 지도 위에서 따라가요.",

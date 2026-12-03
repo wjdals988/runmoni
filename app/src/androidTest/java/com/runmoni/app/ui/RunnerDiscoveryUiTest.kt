@@ -43,6 +43,39 @@ class RunnerDiscoveryUiTest : RunmoniDesignTestBase() {
         }
     }
 
+    @Test fun closingMapDetailsKeepsRunnerVisibilityIndependent() {
+        val state = mutableStateOf(AppState(signedIn = true, communityUid = "demo",
+            discovery = RunnerDiscoveryUi(checkedAtMillis = System.currentTimeMillis())))
+        val actions = Actions(state)
+        compose.setContent {
+            ViewportBox(Viewport(390)) { RunmoniTheme { RunnerDiscoveryScreen(state.value, actions) {} } }
+        }
+        val runners = compose.onNodeWithTag("refresh_runners")
+        runners.performClick()
+        val map = compose.onNodeWithTag("route_map_viewport")
+        val expandedMapTop = map.getUnclippedBoundsInRoot().top
+        val close = compose.onNodeWithTag("close_discovery_panel").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        capture("explore-compact-panel-390")
+        close.performClick()
+        compose.onNodeWithTag("runner_discovery_status").assertDoesNotExist()
+        runners.assertTextContains("러너 표시 중")
+        assertTrue(map.getUnclippedBoundsInRoot().top < expandedMapTop)
+        runners.performClick()
+        compose.onNodeWithTag("runner_discovery_status").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf(true), actions.visibility)
+            assertEquals(1, actions.refreshes)
+            assertTrue(actions.sharingRequests.isEmpty())
+        }
+        compose.onNodeWithTag("hide_discovered_runners").performClick()
+        compose.runOnIdle { assertEquals(listOf(true, false), actions.visibility) }
+        compose.onNodeWithTag("locate_explore").performClick()
+        compose.onNodeWithTag("explore_current_area").assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("explore_current_area").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, actions.locates); assertTrue(actions.sharingRequests.isEmpty()) }
+    }
+
     @Test fun guestAlwaysHasAMapAndProfileEntryWithoutCrewPartyOrCachedRunnerLeakage() {
         val now = System.currentTimeMillis()
         val state = mutableStateOf(AppState(

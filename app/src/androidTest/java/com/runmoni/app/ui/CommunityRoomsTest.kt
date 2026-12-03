@@ -1,5 +1,10 @@
 package com.runmoni.app.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ContextWrapper
+import android.content.Intent
+import android.provider.CalendarContract
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +21,60 @@ class CommunityRoomsTest : RunmoniDesignTestBase() {
     private val crew = Crew("open-crew", "한강 저녁 러닝", "퇴근 후 함께 달려요", "서울", "6:00/km", 3, isOpen = true)
     private val party = Party("open-party", crew.id, "주말 원격 5K", PartyKind.REMOTE,
         System.currentTimeMillis() + 3600000, distanceKm = 5.0, capacity = 10, participantCount = 2)
+
+    @Test fun joinedRunnerCanPrepareUpcomingPartyInCalendar() {
+        val now = mutableLongStateOf(1_800_000_000_000L)
+        val local = party.copy(kind = PartyKind.LOCAL, title = "한강 저녁 5K", joined = true,
+            startsAtMillis = now.longValue + 3_600_000L, meetingLabel = "공원 2번 입구")
+        val state = mutableStateOf(AppState(signedIn = true, crews = listOf(crew.copy(joined = true)),
+            parties = listOf(local)))
+        val intents = mutableListOf<Intent>()
+        var available = true
+        val context = object : ContextWrapper(compose.activity) {
+            override fun startActivity(intent: Intent) {
+                if (!available) throw ActivityNotFoundException()
+                intents += intent
+            }
+        }
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent {
+            CompositionLocalProvider(LocalContext provides context, LocalPartyWallClock provides { now.longValue }) {
+                ViewportBox(Viewport(390)) { RunmoniTheme { PartyDialog(state.value, local, actions) {} } }
+            }
+        }
+        val button = compose.onNodeWithTag("party_calendar").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        capture("crew-party-calendar-390")
+        button.performClick()
+        compose.runOnIdle {
+            val draft = intents.single()
+            assertEquals(Intent.ACTION_INSERT, draft.action)
+            assertEquals(CalendarContract.Events.CONTENT_URI, draft.data)
+            assertEquals(local.title, draft.getStringExtra(CalendarContract.Events.TITLE))
+            assertEquals(local.startsAtMillis, draft.getLongExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, 0L))
+            assertEquals(local.meetingLabel, draft.getStringExtra(CalendarContract.Events.EVENT_LOCATION))
+            assertFalse(draft.hasExtra(CalendarContract.EXTRA_EVENT_END_TIME))
+            state.value = state.value.copy(parties = listOf(local.copy(kind = PartyKind.REMOTE)))
+        }
+        button.performClick()
+        compose.runOnIdle { assertFalse(intents.last().hasExtra(CalendarContract.Events.EVENT_LOCATION)); available = false }
+        button.performClick()
+        compose.onNodeWithText("캘린더 앱을 열 수 없어요", substring = true).performScrollTo().assertIsDisplayed()
+        val stale = requireNotNull(button.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        compose.runOnIdle {
+            available = true
+            now.longValue = local.startsAtMillis
+            stale()
+            assertEquals(2, intents.size)
+        }
+        button.assertDoesNotExist()
+        compose.runOnIdle {
+            now.longValue -= 60_000L
+            state.value = state.value.copy(parties = listOf(local.copy(cancelled = true)))
+        }
+        button.assertDoesNotExist()
+        compose.runOnIdle { state.value = state.value.copy(parties = listOf(local.copy(joined = false))) }
+        button.assertDoesNotExist()
+    }
 
     @Test fun browseSearchAndEnterCrewWithoutInviteCode() {
         val state = mutableStateOf(AppState(serverConnected = true, communityBackend = CommunityBackend.FIREBASE, crews = listOf(crew), parties = listOf(party)))

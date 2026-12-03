@@ -1,5 +1,8 @@
 package com.runmoni.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -91,6 +94,7 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
     val sharingEnabled = state.sharingPreferenceEnabled || state.publicLocation
     val sharingPrepared = state.sharingPreferenceEnabled && !state.publicLocation && !state.sharing.busy
     val needsProfile = panel == DiscoveryPanel.RUNNERS && !state.signedIn && !sharingEnabled
+    BackHandler(enabled = panel != null) { panel = null }
     val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("runner_discovery")) {
         val density = LocalDensity.current
@@ -113,7 +117,8 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
                 if (showTitle) Text("탐색", style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.padding(horizontal = pageGutter(), vertical = 8.dp).semantics { heading() })
                 DiscoveryCommands(
-                    viewingRunners = lookupActive && panel == DiscoveryPanel.RUNNERS,
+                    lookupActive = lookupActive,
+                    showingRunnerDetails = panel == DiscoveryPanel.RUNNERS,
                     runnersEnabled = panel != DiscoveryPanel.RUNNERS || !canLookup || !state.discovery.loading,
                     onLocate = {
                         panel = DiscoveryPanel.LOCATION
@@ -126,11 +131,12 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
                         }
                     },
                     onRunners = {
+                        val alreadyShowing = panel == DiscoveryPanel.RUNNERS
                         panel = DiscoveryPanel.RUNNERS
                         if (canLookup) {
                             lookupAccount = state.communityUid
                             if (!state.discovery.loading) {
-                                if (lookupActive) actions.refreshRunners() else explicitLookupPending = true
+                                if (!lookupActive) explicitLookupPending = true else if (alreadyShowing) actions.refreshRunners()
                             }
                         }
                     },
@@ -152,24 +158,25 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
                             .semantics { contentDescription = stopLabel }) { Text("끄기") }
                 }
             }
-            if (panel != null || lookupActive) Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
-                .padding(start = pageGutter(), end = pageGutter(), top = 4.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (panel) {
-                    DiscoveryPanel.LOCATION -> {
-                        CurrentAreaLabel(state.currentArea, clock, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        when (state.currentArea.phase) {
-                            CurrentAreaPhase.PERMISSION_REQUIRED -> DiscoveryAction("앱 권한 설정", actions::openAppPermissionSettings, "explore_location_settings")
-                            CurrentAreaPhase.LOCATION_DISABLED -> DiscoveryAction("기기 위치 설정", actions::openLocationSettings, "explore_location_settings")
-                            else -> Unit
-                        }
+            if (panel != null) Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper)
+                .padding(start = pageGutter(), end = pageGutter(), bottom = 8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        if (panel == DiscoveryPanel.LOCATION)
+                            CurrentAreaLabel(state.currentArea, clock, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        else RunnerDiscoveryStatus(state, lookupActive, publicRunners.size)
                     }
-                    DiscoveryPanel.RUNNERS -> {
-                        RunnerDiscoveryStatus(state, lookupActive, publicRunners.size)
-                        if (needsProfile) DiscoveryAction("프로필 연결", onProfile, "toggle_runner_sharing", enabled = !state.sharing.busy)
+                    IconButton(onClick = { panel = null }, modifier = Modifier.size(48.dp).testTag("close_discovery_panel")) {
+                        Icon(Icons.Outlined.Close, "지도 안내 닫기")
                     }
-                    null -> Unit
                 }
+                if (panel == DiscoveryPanel.LOCATION) when (state.currentArea.phase) {
+                    CurrentAreaPhase.PERMISSION_REQUIRED -> DiscoveryAction("앱 권한 설정", actions::openAppPermissionSettings, "explore_location_settings")
+                    CurrentAreaPhase.LOCATION_DISABLED -> DiscoveryAction("기기 위치 설정", actions::openLocationSettings, "explore_location_settings")
+                    else -> Unit
+                }
+                if (needsProfile) DiscoveryAction("프로필 연결", onProfile, "toggle_runner_sharing", enabled = !state.sharing.busy)
                 if (lookupActive) DiscoveryAction("지도에서 러너 숨기기", {
                     lookupAccount = null
                     if (panel == DiscoveryPanel.RUNNERS) panel = null
@@ -193,14 +200,20 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
 }
 
 @Composable
-private fun DiscoveryCommands(viewingRunners: Boolean, runnersEnabled: Boolean, onLocate: () -> Unit, onRunners: () -> Unit) {
+private fun DiscoveryCommands(lookupActive: Boolean, showingRunnerDetails: Boolean, runnersEnabled: Boolean,
+                              onLocate: () -> Unit, onRunners: () -> Unit) {
     val locationLabel = "내 위치"
-    val runnersLabel = if (viewingRunners) "새로고침" else "러너 보기"
+    val viewingRunners = lookupActive && showingRunnerDetails
+    val runnersLabel = when {
+        viewingRunners -> "새로고침"
+        lookupActive -> "러너 표시 중"
+        else -> "러너 보기"
+    }
     val density = LocalDensity.current
     val measure = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelLarge
     val labelWidth = with(density) {
-        listOf(locationLabel, "러너 보기", "새로고침").maxOf {
+        listOf(locationLabel, runnersLabel).maxOf {
             measure.measure(AnnotatedString(it), style = labelStyle, maxLines = 1, softWrap = false).size.width
         }.toDp()
     }

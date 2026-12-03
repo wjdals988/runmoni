@@ -61,7 +61,9 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
     val weatherNavigation = rememberCoroutineScope()
     val hasForecast = state.weather.snapshot != null
     val forecastStillPresent by rememberUpdatedState(hasForecast)
+    val activeRun = state.activeRun.takeIf { it.id.isNotBlank() && it.phase != RunPhase.IDLE }
     ScreenContent(spacing = RunmoniLayout.SectionGap, topPadding = RunmoniLayout.ContentGap) {
+        if (activeRun != null) HomeActiveRun(activeRun, state.runPersistence, onRun)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val besideAvatar = maxWidth >= 240.dp && !largeText
             val avatarWidth = if (maxWidth < 280.dp) 80.dp else 96.dp
@@ -88,7 +90,7 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                     }
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onRun, shape = RunmoniShapes.Action,
+                    if (activeRun == null) Button(onClick = onRun, shape = RunmoniShapes.Action,
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = RunmoniColors.Primary, contentColor = RunmoniColors.OnPrimary),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("home_start_run")) {
@@ -245,6 +247,11 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
     }
     LaunchedEffect(filteredHistory.isEmpty()) { if (filteredHistory.isEmpty()) pickingDay = false }
     val historyControls = remember { BringIntoViewRequester() }
+    val latestRecord = remember { BringIntoViewRequester() }
+    var revealLatest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(revealLatest) {
+        if (revealLatest > 0 && records.isNotEmpty()) latestRecord.bringIntoView()
+    }
     val scope = rememberCoroutineScope()
     ScreenContent(spacing = 24.dp, topPadding = 16.dp) {
         EditorialHeading("", "프로필")
@@ -350,10 +357,25 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                         else "이 기간에 불러온 $trainingName 기록이 없어요"
                     if (filteredHistory.isEmpty()) EmptyCard(title, "", "전체 기록 보기") { trainingFilter = RunHistoryFilter.ALL }
                     else EmptyCard(title, "", "다른 기록일 선택") { pickingDay = true }
-                } else if (historyReady) EmptyCard("이 기간에는 기록이 없어요", "러닝을 마치면 여기에 기록돼요.", "러닝 준비", onRun)
+                } else if (historyReady) {
+                    val latestDate = filteredHistory.asSequence().filter { it.startedAtMillis > 0L }
+                        .map { Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
+                        .filter { it <= today }.maxOrNull()
+                    if (latestDate != null) EmptyCard("이 기간에는 기록이 없어요", "다른 날에 저장한 러닝이 있어요.", "최근 기록일로") {
+                        referenceEpoch = latestDate.toEpochDay()
+                        period = 0
+                        revealLatest++
+                    } else EmptyCard("이 기간에는 기록이 없어요", "러닝을 마치면 여기에 기록돼요.", "러닝 준비", onRun)
+                }
             }
+            if (state.records.isNotEmpty()) RunPersonalRecordsSection(state.records,
+                today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1,
+                zone, cached = !historyReady, onRecord = onRecord)
             if (records.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
-                records.forEach { record -> RecordRow(record) { onRecord(record) } }
+                records.forEachIndexed { index, record ->
+                    if (index == 0) Box(Modifier.bringIntoViewRequester(latestRecord)) { RecordRow(record) { onRecord(record) } }
+                    else RecordRow(record) { onRecord(record) }
+                }
             }
         }
         ScreenSection("계정 및 앱 정보") {
