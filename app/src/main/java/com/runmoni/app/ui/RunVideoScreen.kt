@@ -49,7 +49,9 @@ import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.sharing.RunVideoMapUnavailableException
 import com.runmoni.app.sharing.RunVideoFiles
 import com.runmoni.app.sharing.videoDurationMs
 import java.io.File
@@ -75,11 +77,10 @@ internal data class VideoTrim(val totalMs: Long, val startMs: Long = 0L,
     fun endAt(position: Long) = copy(lengthMs = (position - startMs).coerceIn(minimum, maxLength))
 }
 
-private data class VideoRouteStatus(val outline: RunShareRoute?)
 internal enum class VideoOperation { RENDER, SAVE }
 
 private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode,
-    val route: RunShareRoute? = null, val source: Uri? = null, val startMs: Long = 0L,
+    val route: List<List<TrackPoint>>? = null, val source: Uri? = null, val startMs: Long = 0L,
     val durationMs: Long, val overlayRight: Boolean = true)
 private data class VideoOutput(val input: VideoInput, val file: File, val shared: AtomicBoolean = AtomicBoolean()) {
     fun discard() { if (!shared.get()) file.delete() }
@@ -94,7 +95,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val scope = rememberCoroutineScope()
     val files = remember(context) { RunVideoFiles(context.applicationContext) }
     var mode by remember { mutableStateOf(RunVideoMode.CARD) }
-    var routeStatus by remember(record.points) { mutableStateOf<VideoRouteStatus?>(null) }
+    var routeStatus by remember(record.points) { mutableStateOf<List<List<TrackPoint>>?>(null) }
     var routeAccepted by remember(record.id, record.points) { mutableStateOf(false) }
     var source by remember { mutableStateOf<Uri?>(null) }
     var trim by remember { mutableStateOf<VideoTrim?>(null) }
@@ -114,13 +115,13 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     var alive by remember { mutableStateOf(true) }
     val available by rememberUpdatedState(recordAvailable)
     val allowed by rememberUpdatedState(authorize)
-    val outline = routeStatus?.outline
+    val course = routeStatus?.takeIf { it.isNotEmpty() }
     val valid = recordAvailable && RunShareContent.from(record) != null
     val input = when {
         !valid -> null
         mode == RunVideoMode.CARD -> VideoInput(record, avatar, mode, durationMs = CardTimeMs)
-        mode == RunVideoMode.COURSE && routeAccepted && outline != null ->
-            VideoInput(record, avatar, mode, route = outline, durationMs = CourseTimeMs)
+        mode == RunVideoMode.COURSE && routeAccepted && course != null ->
+            VideoInput(record, avatar, mode, route = course, durationMs = CourseTimeMs)
         mode == RunVideoMode.FOOTAGE && sourceAccepted && !loading -> {
             val clip = source
             val timing = trim
@@ -149,9 +150,9 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         change()
     }
     LaunchedEffect(record.points) {
-        val prepared = VideoRouteStatus(withContext(Dispatchers.Default) { RunShareRoute.from(record.points) })
+        val prepared = withContext(Dispatchers.Default) { RunShareRoute.videoSegments(record.points) }
         routeStatus = prepared
-        if (mode == RunVideoMode.COURSE && prepared.outline == null) mode = RunVideoMode.CARD
+        if (mode == RunVideoMode.COURSE && prepared.isEmpty()) mode = RunVideoMode.CARD
     }
     LaunchedEffect(input) {
         if (output != null && latestOutput == null || operatingOn != null && operatingOn != input) invalidate()
@@ -222,6 +223,9 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
                     rendered = null
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: RunVideoMapUnavailableException) {
+                if (alive && ticket == revision) error = "코스 지도를 불러오지 못했어요. 연결을 확인하고 다시 만들어 주세요."
+            }
             catch (_: Exception) {
                 if (alive && ticket == revision) error = "영상을 만들지 못했어요. 다시 시도해 주세요."
             } finally {
@@ -268,7 +272,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         invalidate()
         onBack()
     }
-    RunVideoEditorUi(mode, routeStatus != null, outline != null, routeAccepted, trim, loading, sourceAccepted,
+    RunVideoEditorUi(mode, routeStatus != null, course != null, routeAccepted, trim, loading, sourceAccepted,
         overlayRight, valid, input != null, latestOutput?.file, operation, progress,
         if (valid) error else "이 기록을 확인할 수 없어요. 뒤로 가서 기록을 다시 선택해 주세요.", message,
         onMode = { next -> if (mode != next) edit { mode = next; routeAccepted = false; sourceAccepted = false } },
@@ -323,9 +327,9 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                             when (mode) {
                                 RunVideoMode.CARD -> Unit
                                 RunVideoMode.COURSE -> {
-                                    Text("경로의 모양만 영상에 넣어요. 모양으로 장소를 알아볼 수 있어요.",
+                                    Text("코스 주변 지도를 불러와요. 공유 영상에 출발·도착 위치와 주변 지명이 보여요.",
                                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                                    VideoConsent("경로 모양을 영상에 넣을게요", routeAccepted, enabled && routeAvailable,
+                                    VideoConsent("지도에 내 러닝 코스를 표시할게요", routeAccepted, enabled && routeAvailable,
                                         "run_video_route_consent", onRouteAccept)
                                 }
                                 RunVideoMode.FOOTAGE -> {
@@ -368,9 +372,9 @@ private fun VideoModeRow(mode: RunVideoMode, selected: Boolean, enabled: Boolean
         RunVideoMode.COURSE -> Triple("코스 드론뷰", when {
             !routeEvaluated -> "기록의 경로 확인 중…"
             !routeAvailable -> "표시할 수 있는 경로가 없어요"
-            else -> "러닝 경로의 윤곽을 따라 그려요 · 10초"
+            else -> "미니미가 지도 위 내 코스를 달려요 · 10초"
         }, Icons.Outlined.Route)
-        RunVideoMode.FOOTAGE -> Triple("직접 촬영 영상", "내 영상에 러닝 기록과 미니미 넣기", Icons.Outlined.Videocam)
+        RunVideoMode.FOOTAGE -> Triple("직접 촬영 영상", "원본 화면 위에 기록과 미니미 겹치기", Icons.Outlined.Videocam)
     }
     val ink = if (selected) RunmoniColors.OnPrimarySoft else RunmoniColors.Ink
     val detailInk = if (selected) RunmoniColors.OnPrimarySoft else RunmoniColors.Muted
@@ -490,6 +494,7 @@ private fun RunVideoPlayback(file: File) {
     var poster by remember(file) { mutableStateOf<Bitmap?>(null) }
     var play by remember(file) { mutableStateOf(false) }
     var playbackFailed by remember(file) { mutableStateOf(false) }
+    var playbackAspect by remember(file) { mutableFloatStateOf(9f / 16f) }
     LaunchedEffect(file) {
         poster = withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
@@ -507,18 +512,27 @@ private fun RunVideoPlayback(file: File) {
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("영상 미리보기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Box(Modifier.fillMaxWidth().height(230.dp).clip(RunmoniShapes.Surface)
-            .background(RunmoniTrack.Board).testTag("run_video_preview"), contentAlignment = Alignment.Center) {
-            if (!play) poster?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().testTag("run_video_poster"),
-                contentScale = ContentScale.Fit) }
-            if (play) AndroidView(factory = { context ->
-                VideoView(context).apply {
-                    setOnPreparedListener { start() }
-                    setOnCompletionListener { play = false }
-                    setOnErrorListener { _, _, _ -> playbackFailed = true; play = false; true }
-                    setVideoPath(file.absolutePath)
-                }
-            }, modifier = Modifier.fillMaxSize().testTag("run_video_player"), onReset = null, onRelease = { it.stopPlayback() })
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val ratio = poster?.let { it.width.toFloat() / it.height } ?: playbackAspect
+            val width = minOf(maxWidth, 230.dp * ratio)
+            Box(Modifier.size(width, width / ratio).clip(RunmoniShapes.Surface)
+                .background(RunmoniTrack.Board).testTag("run_video_preview")) {
+                if (!play) poster?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().testTag("run_video_poster"),
+                    contentScale = ContentScale.Fit) }
+                if (play) AndroidView(factory = { context ->
+                    VideoView(context).apply {
+                        setOnPreparedListener { media ->
+                            if (media.videoWidth > 0 && media.videoHeight > 0) {
+                                playbackAspect = media.videoWidth.toFloat() / media.videoHeight
+                            }
+                            start()
+                        }
+                        setOnCompletionListener { play = false }
+                        setOnErrorListener { _, _, _ -> playbackFailed = true; play = false; true }
+                        setVideoPath(file.absolutePath)
+                    }
+                }, modifier = Modifier.fillMaxSize().testTag("run_video_player"), onReset = null, onRelease = { it.stopPlayback() })
+            }
         }
         FilledTonalButton(onClick = { playbackFailed = false; play = !play }, shape = RunmoniShapes.Action,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("run_video_play")) {

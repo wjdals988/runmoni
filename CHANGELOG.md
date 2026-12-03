@@ -1,3 +1,9 @@
+# 0.19.2-dev 한 줄 위젯과 실제 지도·영상 오버레이
+
+- 새 위젯의 기본 배치를 2×1로 요청하며 짧은 높이에 맞춰 러닝 조작을 한 줄에 배치한다.
+- 코스 영상에서 실제 기록 좌표와 같은 지도를 따라 미니미가 달린다. 지도와 위치 공유 확인, 지도 로드 실패 안내, 출처 표시를 반영했다.
+- 촬영한 영상의 방향·화면비를 반영해 거리·시간·평균 페이스와 미니미를 장면 안에 겹쳐 내보낸다. [수정 및 검토 화면](docs/app-review/run-corrections-0.19.2/README.md)
+
 # 0.19.1-dev 홈 화면 러닝 위젯
 
 기존 배포 키로 서명한 `0.19.1-dev/code45`를 한국 시간 2026-12-03 01:01에 공개했다. APK 출처는 `02a650d77807e1c6f7eed7428a2d79e32eb9f067`이며 크기는 177,124,243바이트다. SHA-256은 `4a46a37c8db3ae10d5c961cb463a882348c77c5e6a303f6d96a1c7b5aa0c31dd`다. 서명 CI에서 JVM 테스트 320개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.19.1-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/46917571793) · [검토 화면](docs/app-review/widget-0.19.1/README.md) · [업데이트 피드](updates/android.json)

@@ -12,7 +12,9 @@ import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Bundle
 import android.util.DisplayMetrics
+import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -36,6 +38,7 @@ import org.junit.runner.RunWith
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /** Inflates factory output only. Never pins a widget, sends an action, starts
  * a Service, or changes the application's real widget cache/run/profile data. */
@@ -534,10 +537,90 @@ class RunWidgetFactoryTest {
         captureFixture("widget-dark-idle-256x320-font2", idle, false, 256, 320, readyActions, night = true, font = 2f)
     }
 
+    @Test fun oneRowKeepsDirectActionsAndKnownResizeTargets() {
+        val readyToken = UUID.randomUUID().toString()
+        val liveToken = UUID.randomUUID().toString()
+        val ready = RunWidgetActions(start = readyToken)
+        val controls = RunWidgetActions(live = liveToken)
+        val state = snapshot()
+        val paused = snapshot(run.copy(phase = RunPhase.PAUSED, pauseReason = PauseReason.MANUAL))
+        rememberIntents(state)
+        created += RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", readyToken))
+        for (operation in listOf(RunWidgetOperation.PAUSE, RunWidgetOperation.RESUME))
+            created += RunWidgetIntents.pending(context, RunWidgetTap(operation, run.id, liveToken))
+
+        captureFixture("widget-one-row-idle-128x56", snapshot(ActiveRun()), false, 128, 56, ready)
+        captureFixture("widget-one-row-active-128x56", state, true, 128, 56, controls)
+        captureFixture("widget-one-row-paused-128x56", paused, true, 128, 56, controls)
+        captureFixture("widget-one-row-dark-wide-320x64", state, true, 320, 64, controls, night = true)
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            fun render(state: RunWidgetSnapshot?, live: Boolean, actions: RunWidgetActions,
+                       width: Int = 128, height: Int = 56, font: Float = 1f): ViewGroup {
+                val display = context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale = font })
+                val options = Bundle().apply {
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width)
+                    putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height)
+                }
+                val remote = RunWidgetViews.forOptions(display, state, live, options, actions)
+                assertEquals(R.layout.run_widget_strip, remote.layoutId)
+                val root = remote.apply(display, FrameLayout(display)) as ViewGroup
+                val density = display.resources.displayMetrics.density
+                val w = (width * density).toInt()
+                val h = (height * density).toInt()
+                root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                root.layout(0, 0, w, h)
+                assertFits(root, w, h, density, "one row $width x $height font=$font")
+                assertNotNull("The short background fills the available cell", root.background)
+                return root
+            }
+
+            val idle = render(null, false, ready)
+            val start = idle.findViewById<Button>(R.id.run_widget_strip_start)
+            assertEquals(View.VISIBLE, start.visibility)
+            assertTrue(start.isClickable)
+            assertTrue(start.contentDescription.toString().startsWith("기본 러닝 시작"))
+            assertEquals(View.VISIBLE, idle.findViewById<View>(R.id.run_widget_brand_icon).visibility)
+            assertEquals(View.GONE, idle.findViewById<View>(R.id.run_widget_metrics).visibility)
+            val running = render(state, true, controls, width = 112, height = 48)
+            assertEquals(View.VISIBLE, running.findViewById<View>(R.id.run_widget_metrics).visibility)
+            assertEquals("01:15", running.findViewById<TextView>(R.id.run_widget_duration).text.toString())
+            assertTrue(running.findViewById<View>(R.id.run_widget_open).contentDescription.toString().startsWith("러닝 일시정지"))
+            val bigPaused = render(paused, true, controls, width = 112, height = 48, font = 2f)
+            val resume = bigPaused.findViewById<View>(R.id.run_widget_open)
+            assertTrue(resume.isClickable)
+            assertTrue(resume.contentDescription.toString().startsWith("러닝 재개"))
+            assertTrue(resume.contentDescription.toString().contains("01:15"))
+            val stale = render(state, false, controls)
+            assertTrue(stale.findViewById<View>(R.id.run_widget_open).contentDescription.toString().startsWith("러닝 열기"))
+            assertEquals(View.GONE, stale.findViewById<View>(R.id.run_widget_status_mark).visibility)
+            val noLocation = render(paused, true, controls.copy(resumeNeedsApp = true))
+            assertTrue(noLocation.findViewById<View>(R.id.run_widget_open).contentDescription.toString().startsWith("앱에서 재개"))
+            val wide = render(state, true, controls, width = 320, height = 64)
+            assertEquals(View.VISIBLE, wide.findViewById<View>(R.id.run_widget_distance).visibility)
+
+            if (Build.VERSION.SDK_INT >= 31) {
+                val exact = Bundle().apply {
+                    putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, arrayListOf(SizeF(128f, 56f)))
+                }
+                assertEquals(R.layout.run_widget_strip, RunWidgetViews.forOptions(context, state, true, exact, controls).layoutId)
+            }
+        }
+    }
+
     @Test fun pickerProviderDeclaresBrandedPreviewAndItInflatesAsRemoteViews() {
         val provider = installedProvider()
         assertEquals(R.layout.run_widget_action_only, provider.initialLayout)
-        if (Build.VERSION.SDK_INT >= 31) assertEquals(R.layout.run_widget_preview, provider.previewLayout)
+        val heightInPixels = (48 * context.resources.displayMetrics.density).roundToInt()
+        assertEquals(heightInPixels, provider.minHeight)
+        assertEquals(heightInPixels, provider.minResizeHeight)
+        assertEquals(android.appwidget.AppWidgetProviderInfo.RESIZE_BOTH, provider.resizeMode)
+        if (Build.VERSION.SDK_INT >= 31) {
+            assertEquals(R.layout.run_widget_preview, provider.previewLayout)
+            assertEquals(2, provider.targetCellWidth)
+            assertEquals(1, provider.targetCellHeight)
+        }
         context.resources.getXml(R.xml.run_widget_info).use { manifest ->
             while (manifest.next() != XmlPullParser.START_TAG) {
                 check(manifest.eventType != XmlPullParser.END_DOCUMENT)
@@ -546,15 +629,13 @@ class RunWidgetFactoryTest {
                 manifest.getAttributeResourceValue("http://schemas.android.com/apk/res/android", "previewLayout", 0))
         }
         lateinit var start: TextView
-        captureNativeFixture("widget-picker-preview-128x140", 128, 140) { display ->
+        captureNativeFixture("widget-picker-preview-128x56", 128, 56) { display ->
             val root = RemoteViews(display.packageName, R.layout.run_widget_preview)
                 .apply(display, FrameLayout(display)) as ViewGroup
-            val brand = root.findViewById<TextView>(R.id.run_widget_brand)
             val track = root.findViewById<ImageView>(R.id.run_widget_brand_icon)
             start = root.getChildAt(root.childCount - 1) as TextView
-            assertEquals("runmoni", brand.text.toString())
             assertNotNull(track.drawable)
-            assertEquals(display.getString(R.string.run_widget_start), start.text.toString())
+            assertEquals(display.getString(R.string.run_widget_start_short), start.text.toString())
             assertFalse("The picker artwork must not send an action", start.isClickable)
             assertFalse("The pictured action must stay out of the focus order", start.isFocusable)
             root
@@ -565,10 +646,10 @@ class RunWidgetFactoryTest {
     @Test fun olderAndroidLoadsTheRegisteredRasterWidgetPreview() {
         val provider = installedProvider()
         assertEquals(R.drawable.run_widget_picker_image, provider.previewImage)
-        captureNativeFixture("widget-picker-preview-api29-128x140", 128, 140) { display ->
+        captureNativeFixture("widget-picker-preview-api29-128x56", 128, 56) { display ->
             val preview = provider.loadPreviewImage(display, DisplayMetrics.DENSITY_DEFAULT) as BitmapDrawable
             assertEquals(128, preview.bitmap.width)
-            assertEquals(140, preview.bitmap.height)
+            assertEquals(56, preview.bitmap.height)
             FrameLayout(display).apply {
                 addView(ImageView(display).apply { setImageDrawable(preview) },
                     FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

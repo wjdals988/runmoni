@@ -42,6 +42,11 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.19.2-dev", "2026-12-03", "2×1 러닝 위젯과 영상 배경 · 개발 프리뷰", listOf(
+        "새 러닝 위젯은 홈 화면에 가로 두 칸, 세로 한 칸 크기로 추가해요.",
+        "코스 드론뷰에서 달린 경로를 실제 지리 좌표에 맞춘 지도 위에서 따라가요.",
+        "직접 촬영 영상은 원본 비율로 화면을 채우고 미니미와 러닝 기록을 올려요.",
+    )),
     AppVersionEntry("0.19.1-dev", "2026-12-03", "홈 화면 러닝 위젯 · 개발 프리뷰", listOf(
         "위젯에서 운동 시간을 먼저 보고, 넓은 위젯에서는 거리까지 함께 확인해요.",
         "준비·러닝·일시정지를 글자와 도형으로 구분하고 코발트색 버튼으로 조작해요.",

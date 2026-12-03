@@ -1,11 +1,15 @@
 package com.runmoni.app.widget
 
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.os.Looper
+import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -44,6 +48,23 @@ internal object RunWidgetViews {
         RunNotifications.activity(context, snapshot!!.runId, false)
     else RunWidgetIntents.prepare(context)
 
+    @Suppress("DEPRECATION")
+    fun forOptions(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, options: Bundle,
+                   actions: RunWidgetActions): RemoteViews {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
+                .filter { it.width.isFinite() && it.height.isFinite() && it.width >= 1 && it.height >= 1 }
+                .distinct().take(16)
+            if (sizes.isNotEmpty()) {
+                val layouts = sizes.associateWith { forSize(context, snapshot, live, it.width.toInt(), it.height.toInt(), actions) }
+                return if (layouts.size == 1) layouts.values.first() else RemoteViews(layouts)
+            }
+        }
+        // The host has already removed its default padding from the content bounds.
+        return forSize(context, snapshot, live, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), actions)
+    }
+
     /** Measure every candidate, including the compact fallback, using the
      * launcher's available bounds and the user's actual font configuration.
      * Never shrink text below that font setting to make a widget fit. */
@@ -64,6 +85,14 @@ internal object RunWidgetViews {
             }
             if (widthDp >= 240 && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
+            if (widthDp >= 96 && heightDp in 48..112) {
+                if (isIdle(snapshot) && actions.start != null && actions.savedRunId == null)
+                    yield(strip(context, snapshot, live, actions, textStart = true))
+                if (!isIdle(snapshot) && widthDp >= 208)
+                    yield(strip(context, snapshot, live, actions, showDistance = true))
+                yield(strip(context, snapshot, live, actions))
+                yield(strip(context, snapshot, live, actions, showBody = false))
+            }
             if (widthDp >= 240 && heightDp <= 180 && content.control != null)
                 yield(populate(context, snapshot, live, R.layout.run_widget_wide, compact = true, iconControls = true, actions = actions, directFinish = directFinish))
             if (widthDp >= 208) yield(populate(context, snapshot, live, R.layout.run_widget, compact = false, actions = actions, directFinish = directFinish))
@@ -201,6 +230,72 @@ internal object RunWidgetViews {
         else -> null
     }
 
+    private fun RunWidgetActions.showsRunControls(content: RunWidgetContent): Boolean =
+        content.control != null && content.canFinish && !starting && !saving && !needsApp && retry == null
+
+    private fun primaryAction(context: Context, snapshot: RunWidgetSnapshot?, actions: RunWidgetActions,
+                              resumeInApp: Boolean, open: PendingIntent): Pair<Int, PendingIntent> = when {
+        actions.retry != null && snapshot != null -> R.string.run_widget_retry to
+            RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.RETRY, snapshot.runId, actions.retry))
+        actions.savedRunId != null -> R.string.run_widget_result to RunWidgetIntents.result(context, actions.savedRunId)
+        actions.start != null -> R.string.run_widget_start to
+            RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", actions.start))
+        actions.needsApp && isIdle(snapshot) -> R.string.run_widget_prepare to open
+        resumeInApp -> R.string.run_widget_resume_in_app to open
+        else -> R.string.run_widget_open to open
+    }
+
+    private fun statusMark(content: RunWidgetContent, actionStatus: String?): Int = when {
+        actionStatus != null -> 0
+        content.control == RunWidgetControl.PAUSE -> R.drawable.run_widget_recording_mark
+        content.control == RunWidgetControl.RESUME -> R.drawable.run_widget_paused_mark
+        else -> 0
+    }
+
+    private fun strip(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, actions: RunWidgetActions,
+                      textStart: Boolean = false, showDistance: Boolean = false, showBody: Boolean = true): RemoteViews {
+        val content = RunWidgetContent.from(snapshot, live)
+        val idle = isIdle(snapshot)
+        val actionStatus = actions.status(context)
+        val resumeInApp = actions.resumeNeedsApp && content.control == RunWidgetControl.RESUME
+        val pause = content.control == RunWidgetControl.PAUSE
+        val liveToken = actions.live
+        val direct = !resumeInApp && liveToken != null && actions.showsRunControls(content)
+        val (primaryLabel, primaryIntent) = primaryAction(context, snapshot, actions, resumeInApp, open(context, snapshot))
+        val (label, intent) = if (direct) {
+            val operation = if (pause) RunWidgetOperation.PAUSE else RunWidgetOperation.RESUME
+            val word = context.getString(if (pause) R.string.run_widget_pause else R.string.run_widget_resume)
+            "러닝 $word" to RunWidgetIntents.pending(context,
+                RunWidgetTap(operation, requireNotNull(snapshot).runId, requireNotNull(liveToken)))
+        } else context.getString(primaryLabel) to primaryIntent
+        val mark = statusMark(content, actionStatus)
+        val icon = when {
+            direct && pause -> R.drawable.run_widget_pause_icon
+            direct || primaryLabel == R.string.run_widget_start -> R.drawable.run_widget_resume_icon
+            resumeInApp -> R.drawable.run_widget_resume_in_app_icon
+            else -> R.drawable.run_widget_forward
+        }
+        val useText = textStart && !direct && primaryLabel == R.string.run_widget_start
+        val actionView = if (useText) R.id.run_widget_strip_start else R.id.run_widget_open
+        val summary = actionStatus ?: description(content, footer(snapshot, compact = true), idle)
+        return RemoteViews(context.packageName, R.layout.run_widget_strip).apply {
+            setContentDescription(R.id.run_widget_root, summary)
+            setViewVisibility(R.id.run_widget_brand_icon, if (idle && showBody) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.run_widget_metrics, if (!idle && showBody) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.run_widget_status_mark, if (mark == 0) View.GONE else View.VISIBLE)
+            if (mark != 0) setImageViewResource(R.id.run_widget_status_mark, mark)
+            setTextViewText(R.id.run_widget_duration, content.duration)
+            setContentDescription(R.id.run_widget_duration, "러닝 시간 ${content.duration}")
+            setViewVisibility(R.id.run_widget_distance, if (!idle && showDistance) View.VISIBLE else View.GONE)
+            setTextViewText(R.id.run_widget_distance, content.distance)
+            setViewVisibility(R.id.run_widget_strip_start, if (useText) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.run_widget_open, if (useText) View.GONE else View.VISIBLE)
+            setImageViewResource(R.id.run_widget_open, icon)
+            setContentDescription(actionView, context.getString(R.string.run_widget_action_summary, label, summary))
+            setOnClickPendingIntent(actionView, intent)
+        }
+    }
+
     private fun populate(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, layout: Int,
                          compact: Boolean, minimal: Boolean = false, iconControls: Boolean = false,
                          actions: RunWidgetActions = RunWidgetActions(), directFinish: Boolean = false): RemoteViews {
@@ -223,12 +318,7 @@ internal object RunWidgetViews {
             content.control == RunWidgetControl.RESUME -> if (snapshot?.automaticPause == true) "자동 일시정지" else "일시정지 중"
             else -> content.title
         })
-        val statusMark = when {
-            actionStatus != null -> 0
-            content.control == RunWidgetControl.PAUSE -> R.drawable.run_widget_recording_mark
-            content.control == RunWidgetControl.RESUME -> R.drawable.run_widget_paused_mark
-            else -> 0
-        }
+        val statusMark = statusMark(content, actionStatus)
         views.setViewVisibility(R.id.run_widget_status_mark, if (statusMark == 0) View.GONE else View.VISIBLE)
         if (statusMark != 0) views.setImageViewResource(R.id.run_widget_status_mark, statusMark)
         val footer = footer(snapshot, compact)
@@ -237,16 +327,7 @@ internal object RunWidgetViews {
             if (!idle && footer.isNotEmpty() && (!compact || content.control == null)) View.VISIBLE else View.GONE)
         views.setContentDescription(R.id.run_widget_root, actionStatus ?: description(content, footer, idle))
         views.setOnClickPendingIntent(R.id.run_widget_root, open)
-        val (primaryLabel, primaryAction) = when {
-            actions.retry != null && snapshot != null -> R.string.run_widget_retry to
-                RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.RETRY, snapshot.runId, actions.retry))
-            actions.savedRunId != null -> R.string.run_widget_result to RunWidgetIntents.result(context, actions.savedRunId)
-            actions.start != null -> R.string.run_widget_start to
-                RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", actions.start))
-            actions.needsApp && idle -> R.string.run_widget_prepare to open
-            resumeInApp -> R.string.run_widget_resume_in_app to open
-            else -> R.string.run_widget_open to open
-        }
+        val (primaryLabel, primaryAction) = primaryAction(context, snapshot, actions, resumeInApp, open)
         views.setOnClickPendingIntent(R.id.run_widget_open, primaryAction)
         views.setContentDescription(R.id.run_widget_open, context.getString(primaryLabel))
         views.setTextViewText(R.id.run_widget_open, context.getString(primaryLabel))
@@ -261,8 +342,7 @@ internal object RunWidgetViews {
                 views.setViewVisibility(R.id.run_widget_speed,
                     if (content.control == RunWidgetControl.PAUSE) View.VISIBLE else View.GONE)
             }
-            val controls = content.control != null && content.canFinish && !actions.starting && !actions.saving &&
-                !actions.needsApp && actions.retry == null && (!resumeInApp || (directFinish && !durationOnly))
+            val controls = actions.showsRunControls(content) && (!resumeInApp || (directFinish && !durationOnly))
             views.setViewVisibility(R.id.run_widget_actions, if (controls) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.run_widget_open, if (controls) View.GONE else View.VISIBLE)
             if (controls) {
