@@ -18,18 +18,18 @@ class RunReadinessTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("nav_run").performClick()
         compose.onNodeWithText("GPS 꺼짐").assertExists()
         compose.onNodeWithText("정확도 ±5m").assertDoesNotExist()
-        compose.onNodeWithTag("location_settings").performScrollTo().performClick()
+        compose.onNodeWithTag("location_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(1, actions.locationSettings) }
         capture("run-gps-disabled-360-100")
         compose.runOnIdle { viewport.value = Viewport(320, 2f) }
         compose.onNodeWithTag("start_run").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
-        compose.onNodeWithTag("location_settings").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithTag("location_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         noTextOverflow("GPS recovery 320 / 2")
         capture("run-gps-disabled-320-200")
         compose.runOnIdle { state.value = state.value.copy(locationAccess = LocationAccess(false, false)) }
-        compose.onNodeWithTag("app_permission_settings").performScrollTo().performClick()
+        compose.onNodeWithTag("app_permission_settings").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(1, actions.permissionSettings) }
-        compose.onNodeWithText("위치 권한 필요").assertExists()
+        compose.onNodeWithTag("gps_status").assertIsDisplayed().assertTextEquals("정확한 위치 권한 필요")
         compose.onNodeWithTag("start_run").assertIsDisplayed()
         noTextOverflow("permission recovery 320 / 2")
         capture("run-permission-320-200")
