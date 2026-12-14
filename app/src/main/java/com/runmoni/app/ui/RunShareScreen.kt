@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -69,7 +71,7 @@ import kotlinx.coroutines.flow.conflate
 internal val RunShareDraftSaver = listSaver<RunShareDraft, Any>(
     save = { listOf(it.ratio.name, it.theme.name, it.placement.name, it.caption, it.showDate, it.showName,
         it.showAvatar, it.avatarX, it.avatarY, it.avatarScale, it.photoZoom, it.photoX, it.photoY,
-        it.style.name, it.textTone.name, it.recordX, it.recordY, it.showRoute) },
+        it.style.name, it.textTone.name, it.recordX, it.recordY, it.showRoute, it.recordTransparency, it.routeTransparency) },
     restore = { values -> runCatching {
         RunShareDraft(RunShareRatio.valueOf(values[0] as String), RunShareTheme.valueOf(values[1] as String),
             RunSharePlacement.valueOf(values[2] as String), values[3] as String, values[4] as Boolean,
@@ -79,7 +81,9 @@ internal val RunShareDraftSaver = listSaver<RunShareDraft, Any>(
                 if (values.size >= 17) old.copy(style = RunShareStyle.valueOf(values[13] as String),
                     textTone = RunShareTextTone.valueOf(values[14] as String),
                     recordX = values[15] as Float, recordY = values[16] as Float,
-                    showRoute = values.getOrNull(17) as? Boolean ?: false) else old
+                    showRoute = values.getOrNull(17) as? Boolean ?: false,
+                    recordTransparency = values.getOrNull(18) as? Int ?: 0,
+                    routeTransparency = values.getOrNull(19) as? Int ?: 0) else old
             }
     }.getOrNull() },
 )
@@ -475,6 +479,14 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                 }
                             }
                             1 -> {
+                                TransparencyControl("기록", draft.recordTransparency, editable, "share_record_transparency") {
+                                    onDraft(draft.copy(recordTransparency = it))
+                                }
+                                if (routeIncluded) {
+                                    TransparencyControl("코스", draft.routeTransparency, editable, "share_route_transparency") {
+                                        onDraft(draft.copy(routeTransparency = it))
+                                    }
+                                }
                                 Text("글씨", style = MaterialTheme.typography.titleSmall,
                                     modifier = Modifier.semantics { heading() })
                                 ShareToneChoices(draft.textTone, editable) { onDraft(draft.copy(textTone = it)) }
@@ -595,6 +607,32 @@ private fun ShareToolTabs(tool: Int, enabled: Boolean, onTool: (Int) -> Unit) {
                 Text(label, style = MaterialTheme.typography.titleSmall, color = color)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TransparencyControl(subject: String, percent: Int, enabled: Boolean, tag: String,
+    onChange: (Int) -> Unit,
+) {
+    val label = "$subject 투명도"
+    val interactions = remember { MutableInteractionSource() }
+    Column(Modifier.fillMaxWidth()) {
+        SharePropertyHeading(label, "$percent%")
+        Slider(value = percent.toFloat(), valueRange = 0f..100f, steps = 19, enabled = enabled,
+            onValueChange = { value ->
+                val next = kotlin.math.round(value / 5f).toInt() * 5
+                if (next != percent) onChange(next)
+            },
+            interactionSource = interactions,
+            thumb = {
+                SliderDefaults.Thumb(interactionSource = interactions, enabled = enabled,
+                    thumbSize = DpSize(6.dp, 48.dp))
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).semantics {
+                contentDescription = label
+                stateDescription = "$percent%"
+            })
     }
 }
 

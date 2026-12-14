@@ -79,22 +79,26 @@ object RunShareCardRenderer {
             val rect = RunShareRecordPlacement.rect(result.width, result.height, layout.width, layout.height, config)
             canvas.save()
             canvas.translate(rect.left, rect.top)
-            for (line in layout.lines) drawLine(canvas, line, config.textTone)
-            layout.caption?.let { caption ->
-                canvas.save(); canvas.translate(0f, layout.captionY)
-                // The cache is shared by cancelled/concurrent preview renders.
-                synchronized(caption) {
-                    val paint = caption.paint
-                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f; paint.color = outline(config.textTone)
-                    paint.clearShadowLayer(); caption.draw(canvas)
-                    paint.style = Paint.Style.FILL; paint.strokeWidth = 0f; paint.color = ink(config.textTone)
-                    paint.setShadowLayer(2f, 0f, 1f, outline(config.textTone)); caption.draw(canvas)
+            canvas.drawOverlay(config.recordTransparency) {
+                for (line in layout.lines) drawLine(canvas, line, config.textTone)
+                layout.caption?.let { caption ->
+                    canvas.save(); canvas.translate(0f, layout.captionY)
+                    // The cache is shared by cancelled/concurrent preview renders.
+                    synchronized(caption) {
+                        val paint = caption.paint
+                        paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f; paint.color = outline(config.textTone)
+                        paint.clearShadowLayer(); caption.draw(canvas)
+                        paint.style = Paint.Style.FILL; paint.strokeWidth = 0f; paint.color = ink(config.textTone)
+                        paint.setShadowLayer(2f, 0f, 1f, outline(config.textTone)); caption.draw(canvas)
+                    }
+                    canvas.restore()
                 }
-                canvas.restore()
             }
             if (layout.routeY != null && route != null) {
                 val left = if (config.style == RunShareStyle.STAMP) (layout.width - 224f) / 2 else 0f
-                drawRoute(canvas, route, left, layout.routeY)
+                canvas.drawOverlay(config.routeTransparency, left, layout.routeY, left + 224f, layout.routeY + 160f) {
+                    drawRoute(canvas, route, left, layout.routeY)
+                }
             }
             canvas.restore()
             return result

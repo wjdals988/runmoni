@@ -24,6 +24,23 @@ class RunVideoPainterTest {
         RunRecord("video-painter-fixture", start, start + 1_635_000, 5_000.0, 1_635_000),
     ))
 
+    @Test fun footageTransparencyBlendsTheWholePanelOnce() {
+        val frame = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+        try {
+            fun alphaAt(percent: Int): Int {
+                frame.eraseColor(0)
+                RunVideoPainter(content, null, emptyList(), transparency = percent)
+                    .draw(Canvas(frame), RunVideoMode.FOOTAGE, 0, 1000)
+                return android.graphics.Color.alpha(frame.getPixel(60, 60))
+            }
+            assertEquals(200, alphaAt(0))
+            assertTrue(alphaAt(50) in 99..101)
+            assertEquals(0, alphaAt(100))
+        } finally {
+            frame.recycle()
+        }
+    }
+
     @Test fun completedTraceContainsSeparateContoursAndHidesTheGapMarker() {
         val route = requireNotNull(RunShareRoute.from(listOf(
             TrackPoint(0, 37.0, 127.000, 5f, start),
@@ -83,6 +100,10 @@ class RunVideoPainterTest {
             draw(first, RunVideoMode.COURSE, 9_900, 10_000)
             assertTrue(first.sameAs(second))
             capture(second, "video-course-10s-end")
+            RunVideoPainter(content, videoTestMap(route), frames, mark, transparency = 50)
+                .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
+            assertFalse(first.sameAs(second))
+            assertEquals(first.getPixel(100, 600), second.getPixel(100, 600))
 
             val backdrop = 0xff467894.toInt()
             first.eraseColor(backdrop)

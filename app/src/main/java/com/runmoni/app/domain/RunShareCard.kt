@@ -38,9 +38,13 @@ data class RunShareDraft(
     val recordX: Float = .5f,
     val recordY: Float = if (placement == RunSharePlacement.TOP) .25f else .80f,
     val showRoute: Boolean = false,
+    val recordTransparency: Int = 0,
+    val routeTransparency: Int = 0,
 ) {
     /** Call at the rendering/export boundary; editable text should retain its trailing spaces while typing. */
     fun normalized() = copy(
+        recordTransparency = recordTransparency.coerceIn(0, 100),
+        routeTransparency = routeTransparency.coerceIn(0, 100),
         caption = RunShareText.clean(caption, MAX_CAPTION_CODE_POINTS),
         avatarX = avatarX.finiteOr(.76f).coerceIn(0f, 1f),
         avatarY = avatarY.finiteOr(.50f).coerceIn(0f, 1f),

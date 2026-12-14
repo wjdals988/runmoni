@@ -19,6 +19,7 @@ internal class RunVideoPainter(
     private val map: RunVideoMap?,
     avatarFrames: List<Bitmap>,
     private val brandMark: Bitmap? = null,
+    private val transparency: Int = 0,
 ) {
     private val frames = avatarFrames.toList()
     private val trace = map?.let(::RunVideoCourseTrace)
@@ -161,10 +162,12 @@ internal class RunVideoPainter(
         courseHalo.strokeWidth = 12f / zoom
         courseLine.strokeWidth = 7f / zoom
         val traveled = routeTrace.pathThrough(progress)
-        canvas.drawPath(traveled, courseHalo)
-        canvas.drawPath(traveled, courseLine)
-        circle(canvas, routeTrace.start.x, routeTrace.start.y, 9f / zoom, 0xfffff6dc.toInt())
-        circle(canvas, routeTrace.start.x, routeTrace.start.y, 6f / zoom, 0xff163e3e.toInt())
+        canvas.drawOverlay(transparency) {
+            canvas.drawPath(traveled, courseHalo)
+            canvas.drawPath(traveled, courseLine)
+            circle(canvas, routeTrace.start.x, routeTrace.start.y, 9f / zoom, 0xfffff6dc.toInt())
+            circle(canvas, routeTrace.start.x, routeTrace.start.y, 6f / zoom, 0xff163e3e.toInt())
+        }
         // The camera crosses gaps alone; only the recorded trace carries a runner.
         if (!current.betweenSegments) {
             if (frames.isEmpty()) {
@@ -201,13 +204,15 @@ internal class RunVideoPainter(
         val margin = 40f
         val x = if (overlayRight) margin else width - panelWidth - margin
         val y = margin
-        roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, 0xc8142f34.toInt())
-        text(canvas, DistanceLabel, x + 21, y + 36, 24f, SoftInk)
-        metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
-        text(canvas, "러닝 시간", x + 21, y + 137, 19f, SoftInk)
-        text(canvas, "평균 페이스", x + 154, y + 137, 19f, SoftInk)
-        metricValue(canvas, content.duration, "", x + 21, y + 177, 34f, 126f, LightInk, Condensed)
-        metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 177, 34f, 135f, LightInk, Condensed)
+        canvas.drawOverlay(transparency, x, y, x + panelWidth, y + 200f) {
+            roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, 0xc8101010.toInt())
+            text(canvas, DistanceLabel, x + 21, y + 36, 24f, SoftInk)
+            metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
+            text(canvas, "러닝 시간", x + 21, y + 137, 19f, SoftInk)
+            text(canvas, "평균 페이스", x + 154, y + 137, 19f, SoftInk)
+            metricValue(canvas, content.duration, "", x + 21, y + 177, 34f, 126f, LightInk, Condensed)
+            metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 177, 34f, 135f, LightInk, Condensed)
+        }
         if (frames.isNotEmpty()) {
             val runnerWidth = 172f
             val left = if (overlayRight) width - runnerWidth - margin else margin

@@ -70,6 +70,7 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         val mode = mutableStateOf(RunVideoMode.CARD)
         val trim = mutableStateOf<VideoTrim?>(null)
         val overlay = mutableStateOf(true)
+        val transparency = mutableStateOf(0)
         val sourceConsent = mutableStateOf(false)
         val operation = mutableStateOf<VideoOperation?>(null)
         var picks = 0
@@ -81,6 +82,7 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
                         recordAvailable = true, canRender = sourceConsent.value, output = null, operation = operation.value, progress = .5f,
                         error = null, message = null, onMode = { mode.value = it }, onRouteAccept = {},
                         onPickVideo = { picks++; trim.value = VideoTrim(75_000) }, onTrim = { trim.value = it },
+                        transparency = transparency.value, onTransparency = { transparency.value = it },
                         onSourceAccept = { sourceConsent.value = it }, onOverlay = { overlay.value = it },
                         onRender = { operation.value = VideoOperation.RENDER }, onCancel = { operation.value = null },
                         onSave = {}, onShare = {}, onBack = {})
@@ -97,6 +99,9 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("run_video_trim_start").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(25_000f) }
         compose.onNodeWithTag("run_video_trim_end").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(30_000f) }
         compose.runOnIdle { assertEquals(VideoTrim(75_000, 25_000, 30_000), trim.value) }
+        action("video_record_transparency", scroll = true)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(35f) }
+        compose.runOnIdle { assertEquals(35, transparency.value) }
         action("run_video_overlay_left", scroll = true).performClick().assertIsSelected()
         capture("video-footage-options-390")
         action("run_video_render").assertIsNotEnabled()
