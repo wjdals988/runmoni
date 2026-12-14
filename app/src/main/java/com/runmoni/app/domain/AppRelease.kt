@@ -42,6 +42,11 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.21.0-dev", "2026-12-14", "흑백 테마와 공유 투명도 · 개발 프리뷰", listOf(
+        "앱과 위젯을 흑백 중심으로 바꾸고 흑연색 배경에 흰 R을 담은 아이콘을 적용했어요.",
+        "사진 공유에서 기록과 코스 윤곽의 투명도를 각각 조절할 수 있어요.",
+        "코스 드론뷰의 경로와 직접 촬영 영상의 기록을 5% 단위로 투명하게 만들 수 있어요.",
+    )),
     AppVersionEntry("0.20.0-dev", "2026-12-03", "러닝으로 돌아가기와 개인 기록 · 개발 프리뷰", listOf(
         "홈에서 진행 중인 러닝의 거리와 시간을 보고 기록 화면으로 돌아가요.",
         "프로필에서 가장 길게 달린 러닝과 가장 빠르게 달린 1km를 골라 그날의 기록을 봐요. 기록이 없는 기간에서는 최근 기록일로 이동해요.",

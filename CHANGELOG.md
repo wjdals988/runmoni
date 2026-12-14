@@ -1,3 +1,9 @@
+# 0.21.0-dev 흑백 테마와 공유 투명도
+
+- 앱과 위젯을 흑백 중심으로 바꾸고 흑연색 배경에 흰 R을 담은 아이콘을 적용했어요.
+- 사진 공유에서 기록과 코스 윤곽의 투명도를 각각 조절할 수 있어요.
+- 코스 드론뷰의 경로와 직접 촬영 영상의 기록을 5% 단위로 투명하게 만들 수 있어요.
+
 # 0.20.0-dev 러닝으로 돌아가기와 개인 기록
 
 기존 배포 키로 서명한 `0.20.0-dev/code47`를 한국 시간 2026-12-03 20:23에 공개했다. APK 출처는 `6214299ba41acf7ec682cc293792b38ba3a557f2`이며 크기는 177,255,371바이트다. SHA-256은 `b3e0a827cdea70a6ee6cf70b12365d83aab5441d0344ac1cb69d90841b6add79`다. 서명 CI에서 JVM 테스트 324개와 린트 오류 0개를 확인했다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.20.0-dev) · [서명 CI](https://github.com/wjdals988/runmoni/actions/runs/47091005073) · [검토 화면](docs/app-review/runner-experience-0.20/README.md) · [업데이트 피드](updates/android.json)
