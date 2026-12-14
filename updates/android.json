@@ -1,19 +1,20 @@
 {
   "preview": {
-    "version": "0.20.0-dev",
-    "versionCode": 47,
-    "fileName": "runmoni-0.20.0-dev.apk",
-    "sizeBytes": 177255371,
-    "sha256": "b3e0a827cdea70a6ee6cf70b12365d83aab5441d0344ac1cb69d90841b6add79",
+    "version": "0.21.0-dev",
+    "versionCode": 48,
+    "fileName": "runmoni-0.21.0-dev.apk",
+    "sizeBytes": 177210315,
+    "sha256": "077d89b5f5aa20e3eab1bf16f70358bbc7ce17329353097cc08b550b2a6d88ac",
     "certificateSha256": "a21359c657f6797f5fb8229c3098e48bc72a45f9d25269f8d41ff5122465df4a",
-    "sourceRevision": "6214299ba41acf7ec682cc293792b38ba3a557f2",
+    "sourceRevision": "65c40a06861ac78caa06bc3d64c223aa6533c65e",
     "signed": true,
     "package": "com.runmoni.app",
     "buildType": "release",
     "physicalDeviceTests": 0,
-    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.20.0-dev/runmoni-0.20.0-dev.apk",
-    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.20.0-dev",
-    "notes": "홈에서 달리던 러닝으로 돌아가고 개인 기록과 촬영 영상 미리보기를 확인합니다. 크루 모임을 캘린더에 추가하고 탐색 지도에서 러너 정보를 닫을 수 있습니다."
+    "downloadUrl": "https://github.com/wjdals988/runmoni/releases/download/v0.21.0-dev/runmoni-0.21.0-dev.apk",
+    "releaseUrl": "https://github.com/wjdals988/runmoni/releases/tag/v0.21.0-dev",
+    "notes": "앱과 위젯, R 아이콘이 흑백으로 바뀝니다. 사진의 기록과 코스, 드론뷰 경로와 촬영 영상 위 기록의 투명도를 조절할 수 있습니다.",
+    "packageName": "com.runmoni.app"
   },
   "schemaVersion": 1,
   "stable": null
