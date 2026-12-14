@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -608,17 +610,24 @@ private fun ShareToolTabs(tool: Int, enabled: Boolean, onTool: (Int) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransparencyControl(subject: String, percent: Int, enabled: Boolean, tag: String,
     onChange: (Int) -> Unit,
 ) {
     val label = "$subject 투명도"
+    val interactions = remember { MutableInteractionSource() }
     Column(Modifier.fillMaxWidth()) {
         SharePropertyHeading(label, "$percent%")
         Slider(value = percent.toFloat(), valueRange = 0f..100f, steps = 19, enabled = enabled,
             onValueChange = { value ->
                 val next = kotlin.math.round(value / 5f).toInt() * 5
                 if (next != percent) onChange(next)
+            },
+            interactionSource = interactions,
+            thumb = {
+                SliderDefaults.Thumb(interactionSource = interactions, enabled = enabled,
+                    thumbSize = DpSize(6.dp, 48.dp))
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).semantics {
                 contentDescription = label

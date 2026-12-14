@@ -70,7 +70,7 @@ class RunmoniIconTest {
 
     @Test fun installedNormalRoundAndSmallNotificationResourcesRenderAtTheirConsumerSizes() {
         val directory = File(context.cacheDir, "design-review").apply { mkdirs() }
-        for (size in listOf(48, 96)) for ((label, resource) in listOf(
+        for (size in listOf(48, 72, 96, 144, 192)) for ((label, resource) in listOf(
             "launcher" to R.mipmap.ic_launcher, "launcher-round" to R.mipmap.ic_launcher_round,
             "full-tile" to R.drawable.ic_runmoni,
         )) {
@@ -90,6 +90,11 @@ class RunmoniIconTest {
         val mark = draw(R.drawable.ic_launcher_foreground, 108)
         val tile = draw(R.drawable.ic_runmoni, 24)
         try {
+            for (position in listOf(24, 54, 84)) {
+                val color = plate.getPixel(position, position)
+                assertEquals(android.graphics.Color.red(color), android.graphics.Color.green(color))
+                assertEquals(android.graphics.Color.green(color), android.graphics.Color.blue(color))
+            }
             assertTrue(ColorUtils.calculateLuminance(plate.getPixel(24, 24)) >
                 ColorUtils.calculateLuminance(plate.getPixel(84, 84)))
             for (y in 0 until 108) for (x in 0 until 108) {
