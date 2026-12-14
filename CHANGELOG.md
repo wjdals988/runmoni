@@ -1,5 +1,7 @@
 # 0.21.0-dev 흑백 테마와 공유 투명도
 
+한국 시간 2026-12-14 21:51에 기존 배포 키로 서명한 개발 프리뷰(code 48)를 공개했다. APK 출처는 `65c40a06861ac78caa06bc3d64c223aa6533c65e`이며 크기는 177,210,315바이트다. SHA-256은 `077d89b5f5aa20e3eab1bf16f70358bbc7ce17329353097cc08b550b2a6d88ac`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.21.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49285815187) · [검수 화면](docs/app-review/monochrome-share/README.md)
+
 - 앱과 위젯을 흑백 중심으로 바꾸고 흑연색 배경에 흰 R을 담은 아이콘을 적용했어요.
 - 사진 공유에서 기록과 코스 윤곽의 투명도를 각각 조절할 수 있어요.
 - 코스 드론뷰의 경로와 직접 촬영 영상의 기록을 5% 단위로 투명하게 만들 수 있어요.
