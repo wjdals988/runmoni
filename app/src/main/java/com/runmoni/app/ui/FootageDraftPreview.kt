@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 /** Local edit preview. Selecting an overlay never seeks or encodes the source again. */
 @Composable
 internal fun FootageDraftPreview(uri: Uri, aspect: Float, startMs: Long, overlayRight: Boolean,
-                                record: RunRecord, avatar: AvatarStyle) {
+                                record: RunRecord, avatar: AvatarStyle, transparency: Int = 0) {
     val context = LocalContext.current.applicationContext
     val content = remember(record) { RunShareContent.from(record) } ?: return
     val width = (640f * minOf(1f, aspect)).roundToInt().coerceAtLeast(1)
@@ -56,10 +56,10 @@ internal fun FootageDraftPreview(uri: Uri, aspect: Float, startMs: Long, overlay
     LaunchedEffect(avatar) {
         runner = withContext(Dispatchers.Default) { avatarBitmap(context, avatar, frame = 0, running = true) }
     }
-    val overlay = remember(content, runner, overlayRight, width, height) {
+    val overlay = remember(content, runner, overlayRight, width, height, transparency) {
         runner?.let {
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
-                RunVideoPainter(content, null, listOf(it)).draw(Canvas(bitmap), RunVideoMode.FOOTAGE, 0, 1, overlayRight)
+                RunVideoPainter(content, null, listOf(it), transparency = transparency).draw(Canvas(bitmap), RunVideoMode.FOOTAGE, 0, 1, overlayRight)
             }.asImageBitmap()
         }
     }

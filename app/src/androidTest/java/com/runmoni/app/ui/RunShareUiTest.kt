@@ -333,11 +333,13 @@ class RunShareUiTest : RunmoniDesignTestBase() {
         assertEquals(.25f, restored.recordY, 0f)
         assertFalse(restored.showRoute)
         val custom = restored.copy(style = RunShareStyle.STAMP, textTone = RunShareTextTone.DARK,
-            recordX = .23f, recordY = .63f, showRoute = true)
+            recordX = .23f, recordY = .63f, showRoute = true, recordTransparency = 35, routeTransparency = 65)
         val saverScope = object : SaverScope { override fun canBeSaved(value: Any) = true }
         val saved = requireNotNull(with(RunShareDraftSaver) { saverScope.save(custom) })
         assertEquals(custom, RunShareDraftSaver.restore(saved))
-        assertFalse(requireNotNull(RunShareDraftSaver.restore((saved as List<*>).dropLast(1))).showRoute)
+        val previous = requireNotNull(RunShareDraftSaver.restore((saved as List<*>).take(18)))
+        assertEquals(custom.copy(recordTransparency = 0, routeTransparency = 0), previous)
+        assertFalse(requireNotNull(RunShareDraftSaver.restore(saved.take(17))).showRoute)
         val draft = mutableStateOf(RunShareDraft())
         val tool = mutableStateOf(1)
         val attached = mutableStateOf(true)

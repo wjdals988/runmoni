@@ -83,7 +83,7 @@ internal enum class VideoOperation { RENDER, SAVE }
 
 private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode,
     val route: List<List<TrackPoint>>? = null, val source: Uri? = null, val startMs: Long = 0L,
-    val durationMs: Long, val overlayRight: Boolean = true)
+    val durationMs: Long, val overlayRight: Boolean = true, val transparency: Int = 0)
 private data class VideoOutput(val input: VideoInput, val file: File, val shared: AtomicBoolean = AtomicBoolean()) {
     fun discard() { if (!shared.get()) file.delete() }
 }
@@ -103,6 +103,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     var clipAspect by remember { mutableFloatStateOf(1f) }
     var trim by remember { mutableStateOf<VideoTrim?>(null) }
     var sourceAccepted by remember { mutableStateOf(false) }
+    var routeTransparency by remember(record.id) { mutableIntStateOf(0) }
+    var recordTransparency by remember(record.id) { mutableIntStateOf(0) }
     var overlayRight by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var sourceJob by remember { mutableStateOf<Job?>(null) }
@@ -124,12 +126,13 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         !valid -> null
         mode == RunVideoMode.CARD -> VideoInput(record, avatar, mode, durationMs = CardTimeMs)
         mode == RunVideoMode.COURSE && routeAccepted && course != null ->
-            VideoInput(record, avatar, mode, route = course, durationMs = CourseTimeMs)
+            VideoInput(record, avatar, mode, route = course, durationMs = CourseTimeMs, transparency = routeTransparency)
         mode == RunVideoMode.FOOTAGE && sourceAccepted && !loading -> {
             val clip = source
             val timing = trim
             if (clip != null && timing != null) VideoInput(record, avatar, mode, source = clip,
-                startMs = timing.startMs, durationMs = timing.lengthMs, overlayRight = overlayRight) else null
+                startMs = timing.startMs, durationMs = timing.lengthMs, overlayRight = overlayRight,
+                transparency = recordTransparency) else null
         }
         else -> null
     }
@@ -217,7 +220,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             var rendered: File? = null
             try {
                 val finished = files.render(candidate.record, candidate.avatar, candidate.mode, candidate.route,
-                    candidate.source, candidate.startMs, candidate.durationMs, candidate.overlayRight) { value ->
+                    candidate.source, candidate.startMs, candidate.durationMs, candidate.overlayRight,
+                    candidate.transparency) { value ->
                     if (ticket == revision && value.isFinite()) progress = maxOf(progress, value.coerceIn(0f, 1f))
                 }.also { rendered = it }
                 ensureActive()
@@ -280,7 +284,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         if (valid) error else "이 기록을 확인할 수 없어요. 뒤로 가서 기록을 다시 선택해 주세요.", message,
         draftPreview = {
             source?.let { uri -> trim?.let { timing ->
-                FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, avatar)
+                FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, avatar, recordTransparency)
             } }
         },
         onMode = { next -> if (mode != next) edit { mode = next; routeAccepted = false; sourceAccepted = false } },
@@ -291,6 +295,12 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         } },
         onTrim = { next -> if (trim != next) edit { trim = next } },
         onSourceAccept = { consent -> edit { sourceAccepted = consent } },
+        transparency = if (mode == RunVideoMode.COURSE) routeTransparency else recordTransparency,
+        onTransparency = { value ->
+            edit {
+                if (mode == RunVideoMode.COURSE) routeTransparency = value else recordTransparency = value
+            }
+        },
         onOverlay = { right -> if (overlayRight != right) edit { overlayRight = right } },
         onRender = ::render, onCancel = ::invalidate, onSave = { export(true) }, onShare = { export(false) }, onBack = ::leave)
 }
@@ -301,7 +311,8 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
     canRender: Boolean, output: File?, operation: VideoOperation?, progress: Float, error: String?, message: String?,
     onMode: (RunVideoMode) -> Unit, onRouteAccept: (Boolean) -> Unit, onPickVideo: () -> Unit, onTrim: (VideoTrim) -> Unit,
     onSourceAccept: (Boolean) -> Unit, onOverlay: (Boolean) -> Unit, onRender: () -> Unit, onCancel: () -> Unit,
-    onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit, draftPreview: @Composable () -> Unit = {}) {
+    onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit,
+    transparency: Int = 0, onTransparency: (Int) -> Unit = {}, draftPreview: @Composable () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     LaunchedEffect(output) { if (output != null) scroll.scrollTo(0) }
@@ -335,6 +346,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                             when (mode) {
                                 RunVideoMode.CARD -> Unit
                                 RunVideoMode.COURSE -> {
+                                    TransparencyControl("코스", transparency, enabled, "video_route_transparency", onTransparency)
                                     Text("코스 주변 지도를 불러와요. 공유 영상에 출발·도착 위치와 주변 지명이 보여요.",
                                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                                     VideoConsent("지도에 내 러닝 코스를 표시할게요", routeAccepted, enabled && routeAvailable,
@@ -353,6 +365,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                                     if (trim != null) {
                                         VideoTrimControls(trim, enabled, onTrim)
                                         if (output == null && operation == null) draftPreview()
+                                        TransparencyControl("기록", transparency, enabled, "video_record_transparency", onTransparency)
                                         VideoOverlayControls(overlayRight, enabled, onOverlay)
                                         Text("얼굴과 장소가 영상에 보일 수 있어요.", color = RunmoniColors.Muted,
                                             style = MaterialTheme.typography.bodyMedium)

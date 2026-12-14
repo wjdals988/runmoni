@@ -31,7 +31,8 @@ internal class RunVideoFiles(context: Context) {
     private val directory = File(app.cacheDir, "exports/run-videos")
 
     suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: List<List<TrackPoint>>?,
-        source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, onProgress: (Float) -> Unit): File {
+        source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, transparency: Int = 0,
+        onProgress: (Float) -> Unit): File {
         val content = requireNotNull(RunShareContent.from(record))
         require(when (mode) {
             RunVideoMode.CARD -> startMs == 0L && durationMs == 5_000L && source == null
@@ -56,7 +57,7 @@ internal class RunVideoFiles(context: Context) {
                 val mark = app.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(96, 96)
                 val map = if (mode == RunVideoMode.COURSE) RunVideoMapLoader(app).load(requireNotNull(route)) else null
                 try {
-                    val painter = RunVideoPainter(content, map, frames, mark)
+                    val painter = RunVideoPainter(content, map, frames, mark, transparency)
                     RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, onProgress)
                 } finally {
                     map?.bitmap?.recycle()

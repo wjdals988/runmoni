@@ -71,13 +71,13 @@ internal object RunmoniColors {
 
 /** Both themes use the same high-contrast running surface for a quick glance outside. */
 internal object RunmoniTrack {
-    val Board = Color(0xFF172824)
-    val OnBoard = Color(0xFFF2FCF5)
-    val Detail = Color(0xFFC1D5CB)
-    val Highlight = Color(0xFFD4F781)
-    val Recovery = Color(0xFFA6DDCE)
+    val Board = Color(0xFF101010)
+    val OnBoard = Color(0xFFFFFFFF)
+    val Detail = Color(0xFFCBCBCB)
+    val Highlight = Color(0xFFFFFFFF)
+    val Recovery = Color(0xFFDADADA)
     val Attention = Color(0xFFF3CC7C)
-    val Stage: Color @Composable get() = if (RunmoniColors.IsDark) Color(0xFF2A463C) else Color(0xFFDBEBE4)
+    val Stage: Color @Composable get() = if (RunmoniColors.IsDark) Color(0xFF303030) else Color(0xFFE6E6E6)
 }
 
 private data class RunmoniAccents(
@@ -94,7 +94,7 @@ private data class RunmoniAccents(
 
 private val DayAccents = RunmoniAccents(
     dark = false,
-    mintWash = Color(0xFFE8EFE6),
+    mintWash = Color(0xFFEDEDED),
     coral = Color(0xFF9D3E36),
     good = Color(0xFF27664C),
     goodWash = Color(0xFFE4F1E8),
@@ -105,7 +105,7 @@ private val DayAccents = RunmoniAccents(
 )
 private val NightAccents = RunmoniAccents(
     dark = true,
-    mintWash = Color(0xFF2B3731),
+    mintWash = Color(0xFF303030),
     coral = Color(0xFFFFB4A5),
     good = Color(0xFF9EDEBB),
     goodWash = Color(0xFF223C30),
@@ -117,40 +117,40 @@ private val NightAccents = RunmoniAccents(
 private val LocalRunmoniAccents = staticCompositionLocalOf { DayAccents }
 
 private val DayColors = lightColorScheme(
-    primary = Color(0xFF23533D), onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCEADE), onPrimaryContainer = Color(0xFF173928),
-    secondary = Color(0xFF535D44), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7EFDF), onSecondaryContainer = Color(0xFF323C29),
-    tertiary = Color(0xFF285E76), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFE3EFF2), onTertiaryContainer = Color(0xFF18485D),
-    background = Color(0xFFF1F4F0), onBackground = Color(0xFF1C2A23),
-    surface = Color(0xFFFDFEFA), onSurface = Color(0xFF1C2A23),
-    surfaceBright = Color(0xFFFDFEFA), surfaceDim = Color(0xFFDDE6DF),
-    surfaceContainerLowest = Color(0xFFFDFEFA), surfaceContainerLow = Color(0xFFF5F7F2),
-    surfaceContainer = Color(0xFFEBF0EA), surfaceContainerHigh = Color(0xFFE6ECE5),
-    surfaceContainerHighest = Color(0xFFDDE6DF), surfaceVariant = Color(0xFFDDE6DF),
-    onSurfaceVariant = Color(0xFF51635A), outline = Color(0xFF687A70), outlineVariant = Color(0xFFC9D5CC),
-    surfaceTint = Color(0xFF23533D), inverseSurface = Color(0xFF25352D),
-    inverseOnSurface = Color(0xFFEAF4EB), inversePrimary = Color(0xFFA6DAB8),
+    primary = Color(0xFF111111), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE5E5E5), onPrimaryContainer = Color(0xFF151515),
+    secondary = Color(0xFF393939), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFEFEFEF), onSecondaryContainer = Color(0xFF212121),
+    tertiary = Color(0xFF404040), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE9E9E9), onTertiaryContainer = Color(0xFF191919),
+    background = Color(0xFFF6F6F6), onBackground = Color(0xFF111111),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF111111),
+    surfaceBright = Color(0xFFFFFFFF), surfaceDim = Color(0xFFE0E0E0),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFAFAFA),
+    surfaceContainer = Color(0xFFF0F0F0), surfaceContainerHigh = Color(0xFFEAEAEA),
+    surfaceContainerHighest = Color(0xFFE0E0E0), surfaceVariant = Color(0xFFE0E0E0),
+    onSurfaceVariant = Color(0xFF535353), outline = Color(0xFF737373), outlineVariant = Color(0xFFD7D7D7),
+    surfaceTint = Color(0xFF111111), inverseSurface = Color(0xFF202020),
+    inverseOnSurface = Color(0xFFFAFAFA), inversePrimary = Color(0xFFFFFFFF),
     error = DayAccents.poor, onError = Color.White,
     errorContainer = DayAccents.poorWash, onErrorContainer = DayAccents.poor,
 )
 private val NightColors = darkColorScheme(
-    primary = Color(0xFFA6DAB8), onPrimary = Color(0xFF143423),
-    primaryContainer = Color(0xFF294538), onPrimaryContainer = Color(0xFFD6EFDC),
-    secondary = Color(0xFFC3CFAD), onSecondary = Color(0xFF2A3425),
-    secondaryContainer = Color(0xFF354132), onSecondaryContainer = Color(0xFFE0EACC),
-    tertiary = Color(0xFFA0CFE0), onTertiary = Color(0xFF163644),
-    tertiaryContainer = Color(0xFF233C46), onTertiaryContainer = Color(0xFFC8E7F3),
-    background = Color(0xFF141B19), onBackground = Color(0xFFEAF4EB),
-    surface = Color(0xFF1D2723), onSurface = Color(0xFFEAF4EB),
-    surfaceBright = Color(0xFF344039), surfaceDim = Color(0xFF141B19),
-    surfaceContainerLowest = Color(0xFF101715), surfaceContainerLow = Color(0xFF18211D),
-    surfaceContainer = Color(0xFF1D2723), surfaceContainerHigh = Color(0xFF27322D),
-    surfaceContainerHighest = Color(0xFF344039), surfaceVariant = Color(0xFF344039),
-    onSurfaceVariant = Color(0xFFB0C1B7), outline = Color(0xFF83998D), outlineVariant = Color(0xFF42554C),
-    surfaceTint = Color(0xFFA6DAB8), inverseSurface = Color(0xFFEAF4EB),
-    inverseOnSurface = Color(0xFF1C2A23), inversePrimary = Color(0xFF23533D),
+    primary = Color(0xFFFFFFFF), onPrimary = Color(0xFF111111),
+    primaryContainer = Color(0xFF353535), onPrimaryContainer = Color(0xFFFFFFFF),
+    secondary = Color(0xFFDADADA), onSecondary = Color(0xFF191919),
+    secondaryContainer = Color(0xFF303030), onSecondaryContainer = Color(0xFFF2F2F2),
+    tertiary = Color(0xFFCFCFCF), onTertiary = Color(0xFF171717),
+    tertiaryContainer = Color(0xFF383838), onTertiaryContainer = Color(0xFFF5F5F5),
+    background = Color(0xFF0B0B0B), onBackground = Color(0xFFFAFAFA),
+    surface = Color(0xFF181818), onSurface = Color(0xFFFAFAFA),
+    surfaceBright = Color(0xFF393939), surfaceDim = Color(0xFF0B0B0B),
+    surfaceContainerLowest = Color(0xFF070707), surfaceContainerLow = Color(0xFF121212),
+    surfaceContainer = Color(0xFF181818), surfaceContainerHigh = Color(0xFF242424),
+    surfaceContainerHighest = Color(0xFF323232), surfaceVariant = Color(0xFF323232),
+    onSurfaceVariant = Color(0xFFBDBDBD), outline = Color(0xFF979797), outlineVariant = Color(0xFF414141),
+    surfaceTint = Color(0xFFFFFFFF), inverseSurface = Color(0xFFF5F5F5),
+    inverseOnSurface = Color(0xFF111111), inversePrimary = Color(0xFF111111),
     error = NightAccents.poor, onError = Color(0xFF4F251D),
     errorContainer = NightAccents.poorWash, onErrorContainer = NightAccents.poor,
 )
