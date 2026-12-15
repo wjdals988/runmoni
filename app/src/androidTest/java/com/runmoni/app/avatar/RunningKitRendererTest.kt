@@ -85,19 +85,40 @@ class RunningKitRendererTest {
         assertTrue(renderer.cachedColorBytes() <= ApprovedAvatarRenderer.COLOR_CACHE_BYTES)
     }
 
-    @Test fun displayPaddingLeavesRawFramesAndEveryBodyPixelUnchanged() {
+    @Test fun casualSdCoversBothIdentitiesAndKeepsRawCellsAndEquipmentIntact() {
         val renderer = ApprovedAvatarRenderer(context)
-        for (frame in 0..7) {
-            val colors = RunningKitColors(3, 4, 5)
-            val raw = renderer.render(frame, true, AvatarGender.FEMALE, colors)
+        val sheet = Bitmap.createBitmap(256 * 4, 384 * 4, Bitmap.Config.ARGB_8888)
+        val missing = mutableListOf<String>()
+        for (gender in AvatarGender.entries) for (frame in 0..7) {
+            val style = AvatarStyle(gender = gender)
+            val raw = renderer.render(frame, true, style)
             val before = pixels(raw)
-            val displayed = pixels(renderer.renderForDisplay(frame, true, AvatarGender.FEMALE, colors))
-            for (i in before.indices) {
-                if (i < 256 * ApprovedAvatarRenderer.FEMALE_DISPLAY_PADDING) {
-                    if (displayed[i] != 0) fail("Previous-row padding visible")
-                } else if (displayed[i] != before[i]) fail("Body pixel changed by presentation: $frame/$i")
+            val face = renderer.renderForDisplay(frame, true, style)
+            val displayed = pixels(face)
+            assertTrue("Head escaped frame $gender/$frame", (90..170).all { y ->
+                displayed[y * 256] == 0 && displayed[y * 256 + 255] == 0
+            })
+            // Verify the face at its expected position, independently of outfit colors elsewhere.
+            val anchor = AvatarEquipmentLayers.anchors(frame, gender).eye
+            val x = anchor.x - if (gender == AvatarGender.MALE) 18 else 0
+            val y = anchor.y + if (gender == AvatarGender.MALE) 28 else 33
+            val colors = mutableSetOf<Int>()
+            for (dy in -24..26) for (dx in -28..25) colors.add(face.getPixel(x + dx, y + dy))
+            if (0xff522844.toInt() !in colors) missing.add("iris $gender/$frame")
+            if (0xfff36676.toInt() !in colors) missing.add("blush $gender/$frame")
+            if (gender == AvatarGender.FEMALE) {
+                assertTrue("Top padding $gender/$frame", displayed.take(256 * ApprovedAvatarRenderer.FEMALE_DISPLAY_PADDING).all { it == 0 })
             }
+            val kit = style.copy(top = 1, shoes = 2, eyewear = 1, headwear = 1)
+            val equipped = pixels(renderer.renderForDisplay(frame, true, kit))
+            assertFalse(displayed.contentEquals(equipped))
             assertArrayEquals(before, pixels(raw))
+            sheet.setPixels(if (frame < 4) displayed else equipped, 0, 256, frame % 4 * 256,
+                (gender.spriteRow * 2 + frame / 4) * 384, 256, 384)
         }
+        val dir = java.io.File(context.cacheDir, "design-review").apply { mkdirs() }
+        java.io.File(dir, "casual-sd.png").outputStream().use { assertTrue(sheet.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        sheet.recycle()
+        assertTrue("Missing SD features $missing", missing.isEmpty())
     }
 }

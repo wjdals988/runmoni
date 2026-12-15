@@ -30,8 +30,10 @@ import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.KeyboardArrowRight
@@ -336,7 +338,6 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
     val scroll = rememberScrollState()
     val latestTransform by rememberUpdatedState(onTransform)
     var photoPositionExpanded by rememberSaveable { mutableStateOf(false) }
-    var showInclusion by rememberSaveable { mutableStateOf(false) }
     // API29 adds only residual occlusion after classic fitting, never raw IME twice.
     val contentInsets = legacyEditablePageWindowPolicy()
         ?: WindowInsets.safeDrawing.union(WindowInsets.ime)
@@ -348,13 +349,7 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
           val scrollFooter = maxHeight < 280.dp || LocalDensity.current.fontScale >= 1.3f && maxHeight < 420.dp
           val routeIncluded = routeAvailable && draft.showRoute
           Column(Modifier.fillMaxSize()) {
-            ShareFormatBar(false, editable, onBack, onOpenVideo) {
-                IconButton(onClick = { showInclusion = true }, enabled = editable,
-                    modifier = Modifier.size(48.dp).testTag("run_share_inclusion")
-                        .semantics { stateDescription = if (routeIncluded) "경로 윤곽 포함" else "경로 숨김" }) {
-                    Icon(if (routeIncluded) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, "포함 정보")
-                }
-            }
+            ShareFormatBar(false, editable, onBack, onOpenVideo)
             HorizontalDivider(color = RunmoniColors.Line)
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 val compact = scrollFooter || LocalDensity.current.fontScale >= 1.3f || maxWidth < 360.dp
@@ -419,12 +414,29 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                         .padding(start = gutter, end = gutter, top = frameInset, bottom = RunmoniLayout.ContentGap),
                         verticalArrangement = Arrangement.spacedBy(frameInset)) {
                         ShareToolTabs(tool, !busy, onTool)
-                        Text("이미지 비율", style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.semantics { heading() })
-                        ShareRatioChoices(draft.ratio, editable) { onDraft(draft.copy(ratio = it)) }
-                        Text("스타일", style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.semantics { heading() })
-                        ShareStyleChoices(draft.style, editable) { onDraft(draft.copy(style = it)) }
+                        ShareRail("이미지 비율", "ratio", RunShareRatio.entries.map { it.label }, draft.ratio.ordinal, editable) {
+                            onDraft(draft.copy(ratio = RunShareRatio.entries[it]))
+                        }
+                        ShareRail("스타일", "style", RunShareStyle.entries.map { it.label }, draft.style.ordinal, editable) {
+                            onDraft(draft.copy(style = RunShareStyle.entries[it]))
+                        }
+                        ShareSettingsRow("포함 정보", "run_share_inclusion") {
+                            ShareField("날짜", "date", draft.showDate, editable) { onDraft(draft.copy(showDate = it)) }
+                            ShareField("닉네임", "name", draft.showName, editable) { onDraft(draft.copy(showName = it)) }
+                            ShareField("코스", "route", routeIncluded, editable && routeAvailable) {
+                                onDraft(draft.copy(showRoute = it))
+                            }
+                        }
+                        Text(when {
+                            routeAvailable -> "코스 모양으로 위치를 알아볼 수 있어요."
+                            routePreparing -> "저장된 코스를 확인하고 있어요."
+                            else -> "저장된 코스가 없어 코스 표시는 꺼져 있어요."
+                        }, style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+                        if (routeIncluded) {
+                            TransparencyControl("코스", draft.routeTransparency, editable, "share_route_transparency") {
+                                onDraft(draft.copy(routeTransparency = it))
+                            }
+                        }
                         Text(when (tool) {
                             0 -> if (photoPresent) "사진을 끌거나 두 손가락으로 확대해 보세요." else "사진 위에 나의 기록과 미니미를 담아 보세요."
                             1 -> "기록을 끌어 사진에 어울리는 위치를 찾아보세요."
@@ -467,15 +479,6 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                             1 -> {
                                 TransparencyControl("기록", draft.recordTransparency, editable, "share_record_transparency") {
                                     onDraft(draft.copy(recordTransparency = it))
-                                }
-                                if (routeAvailable) {
-                                    ToggleRow("코스 선 표시", "경로 모양으로 장소를 알아볼 수 있어요.", routeIncluded,
-                                        { onDraft(draft.copy(showRoute = it)) }, editable, "share_record_route")
-                                }
-                                if (routeIncluded) {
-                                    TransparencyControl("코스", draft.routeTransparency, editable, "share_route_transparency") {
-                                        onDraft(draft.copy(routeTransparency = it))
-                                    }
                                 }
                                 Text("글씨", style = MaterialTheme.typography.titleSmall,
                                     modifier = Modifier.semantics { heading() })
@@ -526,26 +529,7 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
           }
         }
     }
-    if (showInclusion) DismissibleAlertDialog(onDismissRequest = { showInclusion = false },
-        title = { Text("포함 정보") },
-        confirmButton = {
-            TextButton(onClick = { showInclusion = false }, shape = RunmoniShapes.Action,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("close_run_share_inclusion")) { Text("완료") }
-        },
-        text = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleRow("경로 윤곽", when {
-                    routeAvailable -> "경로 모양으로 장소를 알아볼 수 있어요."
-                    routePreparing -> "저장된 경로를 확인하는 중이에요."
-                    else -> "확인할 수 있는 저장 경로가 없어요."
-                }, routeAvailable && draft.showRoute, { onDraft(draft.copy(showRoute = it)) },
-                    editable && routeAvailable, "run_share_route")
-                ToggleRow("날짜", "러닝한 날짜를 표시해요.", draft.showDate,
-                    { onDraft(draft.copy(showDate = it)) }, editable, "run_share_date")
-                ToggleRow("닉네임", "현재 기기 프로필 이름을 표시해요.", draft.showName,
-                    { onDraft(draft.copy(showName = it)) }, editable, "run_share_name")
-            }
-        })
+
 }
 
 @Composable
@@ -636,49 +620,84 @@ private fun SharePropertyHeading(label: String, value: String) {
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun ShareRatioChoices(selected: RunShareRatio, enabled: Boolean, onSelect: (RunShareRatio) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("run_share_ratio_choices"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RunShareRatio.entries.forEachIndexed { index, ratio ->
-            val active = selected == ratio
-            val ink = if (active) RunmoniColors.Primary else RunmoniColors.Muted
-            Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .background(if (active) RunmoniColors.PrimarySoft else RunmoniColors.Paper, RunmoniShapes.Action)
-                .border(if (active) 2.dp else 1.dp, if (active) RunmoniColors.Primary else RunmoniColors.Line, RunmoniShapes.Action)
-                .selectable(active, enabled, Role.RadioButton) { onSelect(ratio) }
-                .testTag("run_share_ratio_$index").padding(horizontal = 10.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(16.dp).clearAndSetSemantics { }) {
-                    val h = size.height - 2.dp.toPx()
-                    val w = h * ratio.aspectRatio
-                    drawRect(ink, topLeft = Offset((size.width - w) / 2, 1.dp.toPx()),
-                        size = androidx.compose.ui.geometry.Size(w, h), style = Stroke(1.dp.toPx()))
+private fun ShareSettingsRow(title: String, tag: String, content: @Composable RowScope.() -> Unit) {
+    val label = @Composable {
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+    }
+    Column(Modifier.fillMaxWidth().testTag(tag)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 330.dp || LocalDensity.current.fontScale > 1.12f) {
+                Column {
+                    label()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = content)
                 }
-                Text(ratio.label, style = MaterialTheme.typography.bodyMedium)
-                if (active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = ink)
-                else Spacer(Modifier.size(16.dp))
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(88.dp)) { label() }
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, content = content)
             }
         }
+        HorizontalDivider(color = RunmoniColors.Line)
     }
 }
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun ShareStyleChoices(selected: RunShareStyle, enabled: Boolean, onSelect: (RunShareStyle) -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("run_share_style_choices"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RunShareStyle.entries.forEachIndexed { index, style ->
-            val active = selected == style
-            val surface = if (active) RunmoniColors.PrimarySoft else RunmoniColors.Paper
-            val outline = if (active) RunmoniColors.Primary else RunmoniColors.Line
-            Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .background(surface, RunmoniShapes.Action)
-                .border(if (active) 2.dp else 1.dp, outline, RunmoniShapes.Action)
-                .selectable(active, enabled, Role.RadioButton) { onSelect(style) }
-                .testTag("run_share_style_$index").padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(style.label, style = MaterialTheme.typography.bodyMedium)
+private fun RowScope.ShareField(title: String, tag: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Column(Modifier.weight(1f).heightIn(min = 48.dp).testTag("run_share_$tag")
+        .toggleable(checked, enabled, Role.Checkbox, change), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.size(20.dp))
+        Text(title, style = MaterialTheme.typography.labelMedium,
+            color = if (enabled && checked) RunmoniColors.Ink else RunmoniColors.Muted)
+    }
+}
+
+@Composable
+private fun ShareRail(title: String, tag: String, labels: List<String>, selected: Int, enabled: Boolean, select: (Int) -> Unit) {
+    val threshold = with(LocalDensity.current) { 28.dp.toPx() }
+    var travel by remember { mutableFloatStateOf(0f) }
+    ShareSettingsRow(title, "run_share_${tag}_choices") {
+        Row(Modifier.fillMaxWidth().selectableGroup().draggable(
+            state = rememberDraggableState { travel += it }, orientation = Orientation.Horizontal, enabled = enabled,
+            onDragStarted = { travel = 0f },
+            onDragStopped = {
+                val next = when {
+                    travel > threshold -> selected - 1
+                    travel < -threshold -> selected + 1
+                    else -> selected
+                }
+                if (next in labels.indices && next != selected) select(next)
+            }
+        ), verticalAlignment = Alignment.CenterVertically) {
+            labels.forEachIndexed { index, label ->
+                val active = index == selected
+                val ink = if (active) RunmoniColors.Ink else RunmoniColors.Muted
+                Column(Modifier.weight(1f).heightIn(min = 48.dp)
+                    .selectable(active, enabled, Role.RadioButton) { if (!active) select(index) }
+                    .testTag("run_share_${tag}_$index"), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+                    Canvas(Modifier.size(28.dp, 18.dp)) {
+                        if (tag == "ratio") {
+                            val w = size.height * RunShareRatio.entries[index].aspectRatio
+                            drawRect(ink, Offset((size.width - w) / 2, 0f), androidx.compose.ui.geometry.Size(w, size.height),
+                                style = Stroke(if (active) 2.dp.toPx() else 1.dp.toPx()))
+                        } else {
+                            // The three marks echo left-aligned, split-metric and centered type layouts.
+                            fun line(start: Float, end: Float, y: Float, weight: Float) {
+                                drawLine(ink, Offset(size.width * start, size.height * y),
+                                    Offset(size.width * end, size.height * y), weight.dp.toPx())
+                            }
+                            line(if (index == 2) .3f else .08f, if (index == 2) .7f else .48f, .12f, 1f)
+                            line(.08f, if (index == 0) .72f else .92f, .49f, 5f)
+                            if (index == 1) {
+                                line(.08f, .44f, .85f, 2f)
+                                line(.56f, .92f, .85f, 2f)
+                            } else line(if (index == 2) .24f else .08f, if (index == 2) .76f else .89f, .85f, 1f)
+                        }
+                    }
+                    Text(label, color = ink, style = MaterialTheme.typography.labelMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.size(24.dp, 2.dp).background(if (active) ink else Color.Transparent))
+                }
             }
         }
     }
@@ -792,7 +811,6 @@ private fun <T> ShareChoices(options: List<T>, selected: T, label: (T) -> String
 
 @Composable
 internal fun ShareFormatBar(video: Boolean, enabled: Boolean, onBack: () -> Unit, onSwitch: (() -> Unit)?,
-    trailing: @Composable () -> Unit = { Spacer(Modifier.size(48.dp)) },
 ) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth().padding(8.dp),
@@ -816,7 +834,7 @@ internal fun ShareFormatBar(video: Boolean, enabled: Boolean, onBack: () -> Unit
                     }
                 }
             }
-            trailing()
+            Spacer(Modifier.size(48.dp))
         }
     }
 }

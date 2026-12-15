@@ -64,7 +64,6 @@ class ApprovedAvatarRenderer(context: Context) {
         }
     }
     private val frames = Array(AvatarGender.entries.size) { arrayOfNulls<Bitmap>(FRAMES) }
-    private val femaleDisplayBases = arrayOfNulls<Bitmap>(FRAMES)
     private val colored = object : LruCache<String, Bitmap>(COLOR_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
@@ -184,9 +183,7 @@ class ApprovedAvatarRenderer(context: Context) {
 
     @Synchronized internal fun cachedColorBytes() = colored.size()
 
-    /** Presentation-only clipping of previous-row shoe bleed, above the actual hair.
-     * render() and the approved source remain bit-for-bit intact, including padding.
-     */
+    /** SD display is shared by the closet, maps and both export formats. Raw frames remain immutable. */
     @Synchronized
     fun renderForDisplay(frame: Int, running: Boolean, gender: AvatarGender = AvatarGender.MALE,
         colors: RunningKitColors = RunningKitColors()): Bitmap =
@@ -194,17 +191,16 @@ class ApprovedAvatarRenderer(context: Context) {
 
     @Synchronized
     fun renderForDisplay(frame: Int, running: Boolean, style: AvatarStyle): Bitmap {
-        val image = render(frame, running, style)
-        if (style.gender != AvatarGender.FEMALE) return image
         val selected = if (running) Math.floorMod(frame, FRAMES) else 0
-        val original = image === frames[style.gender.spriteRow][selected]
-        val key = "display|${WardrobeCoverage.VERSION}|${WardrobeClothing.VERSION}|${SockArtwork.VERSION}|${SockClothing.VERSION}|${AvatarEquipmentLayers.VERSION}|${AvatarCostumeLayers.VERSION}|${AvatarHeadwearLayers.VERSION}|${AvatarAtelierClothing.VERSION}|${AsepriteMaterialLayers.VERSION}|${ExpandedAtelierLayers.VERSION}|${HairShapeArtwork.VERSION}|$selected|$style"
-        (if (original) femaleDisplayBases[selected] else colored.get(key))?.let { return it }
-        val pixels = IntArray(WIDTH * HEIGHT)
-        image.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
-        java.util.Arrays.fill(pixels, 0, WIDTH * FEMALE_DISPLAY_PADDING, 0)
-        return Bitmap.createBitmap(pixels, WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
-            if (original) femaleDisplayBases[selected] = it else colored.put(key, it)
-        }
+        val key = "casual-sd|$selected|$style"
+        colored.get(key)?.let { return it }
+        val image = render(selected, true, style)
+        val base = requireNotNull(frames[style.gender.spriteRow][selected])
+        fun Bitmap.readCell() = IntArray(WIDTH * HEIGHT).also { getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
+        val eye = AvatarEquipmentLayers.anchors(selected, style.gender).eye
+        val pixels = CasualSd.draw(image.readCell(), if (base === image) null else base.readCell(),
+            eye.x, eye.y, style.gender == AvatarGender.FEMALE, style.eyewear == 0,
+            style.face == 0, style.hair == 0 && style.variantFor("headwear") == 0 && style.costume == 0)
+        return Bitmap.createBitmap(pixels, WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also { colored.put(key, it) }
     }
 }
