@@ -18,6 +18,22 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RunningKitRendererTest {
+    @Test fun beachHemTracksTheNearThighWithoutPaintingTheShin() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val style = AvatarStyle(gender = AvatarGender.FEMALE, costume = RunningSet.BEACH.costume)
+        val forward = renderer.renderStride(0, style)
+        val back = renderer.renderStride(Stride.COUNT / 2, style)
+        // Both flight poses have identical bounce. The forward thigh uncovers
+        // the patch below the waistband that is coral in the opposite pose.
+        fun averageGreen(image: Bitmap) = (139..143).flatMap { x ->
+            (258..261).map { y -> android.graphics.Color.green(image.getPixel(x,y)) }
+        }.average()
+        assertTrue(averageGreen(forward) > averageGreen(back) + 30)
+        for (y in 310..329) for (x in 175..185) {
+            assertNotEquals("Fabric leaked onto the shin", 0xb62b43, forward.getPixel(x,y) and 0xffffff)
+        }
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private fun decode(path: String): Bitmap = context.assets.open(path).use {
         requireNotNull(BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {

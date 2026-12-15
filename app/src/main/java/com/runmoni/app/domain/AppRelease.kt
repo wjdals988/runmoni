@@ -42,6 +42,10 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.1-dev", "2026-12-15", "바닷가 러닝 세트 착용감 개선 · 개발 프리뷰", listOf(
+        "바닷가 러닝 세트에서 여성 미니미의 하의가 허리에 밀착되고 다리를 뻗을 때 밑단이 허벅지를 따라 움직여요.",
+        "남성 미니미의 어깨선을 다듬고 반바지 양쪽이 각각 다리 움직임을 따라가도록 바꿨어요.",
+    )),
     AppVersionEntry("0.24.0-dev", "2026-12-15", "미니미 러닝 세트와 고글 · 개발 프리뷰", listOf(
         "사계절과 바닷가를 포함한 러닝 세트 18종을 옷장에서 두 벌씩 비교하고 바로 입을 수 있어요.",
         "액세서리에서 고글 7종을 골라 보세요. 옷을 바꿔도 고글은 그대로 유지돼요.",

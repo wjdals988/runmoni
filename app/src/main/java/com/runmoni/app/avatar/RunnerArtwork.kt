@@ -15,7 +15,6 @@ internal class RunnerArtwork(private val assets: AssetManager) {
         RunnerPose(Canvas(result), style.gender == AvatarGender.FEMALE, frame, set, style.goggles) { part ->
             val name = when {
                 set.layered && (part == "f" || part == "m") -> "race-$part"
-                set == RunningSet.BEACH && style.gender == AvatarGender.MALE && part == "shorts" -> "13-shorts"
                 else -> "${set.asset}-$part"
             }
             sprites.getOrPut(name) {
@@ -196,16 +195,12 @@ private class RunnerPose(
         leg(far,false)
         upperBody { arm(far,false) }
         val beach = set == RunningSet.BEACH
-        form(Path().apply { addOval(92f,240f+bob,153f,293f+bob,Path.Direction.CW) },
-            if (beach) PEACH else bottom,3)
+        if (!beach) {
+            form(Path().apply { addOval(92f,240f+bob,153f,293f+bob,Path.Direction.CW) },bottom,3)
+        }
         leg(near,true)
-        local(122,274+bob,drive*6f) {
-            val cut = when {
-                beach && girl -> RectF(-34f,-20f,39f,23f)
-                beach -> RectF(-43f,-23f,43f,36f)
-                set.layered -> RectF(-42f,-25f,43f,28f)
-                else -> RectF(-42f,-33f,42f,33f)
-            }
+        if (!beach) local(122,274+bob,drive*6f) {
+            val cut = if (set.layered) RectF(-42f,-25f,43f,28f) else RectF(-42f,-33f,42f,33f)
             c.drawBitmap(sprite("shorts"), null, cut,filter)
         }
         upperBody {
@@ -223,14 +218,6 @@ private class RunnerPose(
             if (set.layered) {
                 local(0,bob) {
                     if (beach) {
-                        form(Path().apply {
-                            moveTo(104f,176f)
-                            quadTo(151f,167f,159f,206f)
-                            quadTo(164f,222f,151f,254f)
-                            quadTo(127f,260f,94f,248f)
-                            quadTo(99f,229f,92f,209f)
-                        },PEACH,3,0xf28a6a)
-                        line(0xef956b,2,137,242,139,241)
                         if (girl) c.drawBitmap(sprite("top"),null,RectF(88f,171f,166f,230f),filter)
                     } else {
                         val wide = set.sleeves || set == RunningSet.CAMP
@@ -301,8 +288,111 @@ private class RunnerPose(
         return outline
     }
 
+    // The pelvis and the near leg share an outline. Only the upper torso
+    // follows pitch, so the waistband never separates from the hip.
+    private fun beachBody(nearLeg: Path, step: Step, hip: Int) {
+        val torso = Path().apply {
+            moveTo(104f,174f)
+            cubicTo(144f,165f,163f,190f,159f,215f)
+            quadTo(158f,230f,151f,248f)
+            lineTo(93f,248f)
+            cubicTo(102f,225f,78f,196f,104f,174f)
+            close()
+            transform(Matrix().apply { setRotate(pitch,114f,270f) })
+            offset(0f,bob.toFloat())
+        }
+        val pelvis = Path().apply {
+            moveTo(96f,233f)
+            quadTo(95f,244f,90f,259f)
+            cubicTo(78f,293f,108f,304f,136f,293f)
+            cubicTo(158f,284f,154f,261f,151f,246f)
+            lineTo(153f,233f)
+            close()
+            offset(0f,bob.toFloat())
+        }
+        torso.op(pelvis, Path.Op.UNION)
+        torso.op(nearLeg, Path.Op.UNION)
+        form(torso, PEACH, 3, 0xf68b72)
+        c.save()
+        c.clipPath(torso)
+        local(0,bob) {
+            line(0xe58a68,2,136,239,138,238)
+            val waist = Path().apply {
+                moveTo(78f,243f)
+                quadTo(123f,259f,164f,247f)
+            }
+            if (girl) {
+                // Rotate the leg opening with the thigh. The high point travels
+                // forward as the knee rises, while the waist stays anchored.
+                val lift = ((step.kx-hip)/50f).coerceIn(-1f,1f)
+                val edge = Path().apply {
+                    moveTo(75f,283f+20f*lift)
+                    cubicTo(95f,260f+13f*lift,119f+9f*lift,263f-11f*lift,138f,281f-15f*lift)
+                    quadTo(152f,293f-20f*lift,175f,304f-23f*lift)
+                }
+                val fabric = Path(edge).apply {
+                    lineTo(164f,247f)
+                    quadTo(123f,259f,78f,243f)
+                    close()
+                }
+                form(fabric,0xff7469,0,0xb62b43)
+                c.save()
+                c.clipPath(fabric)
+                line(PAPER,13,114,250,98,291)
+                line(0x12bac2,8,114,250,98,291)
+                brush(0xffc2aa,2)
+                c.drawPath(Path().apply { moveTo(125f,263f); quadTo(132f,262f,142f,261f) },pen)
+                c.restore()
+                trim(edge, PAPER)
+            } else {
+                form(path(75,242,159,249,158,278,143,296,86,295),0x15568b,0)
+                boardShorts(step,hip,true)
+            }
+            trim(waist,0x1bcad2)
+        }
+        c.restore()
+    }
+
+    private fun trim(edge: Path, color: Int) {
+        brush(INK,8)
+        c.drawPath(edge,pen)
+        brush(color,5)
+        c.drawPath(edge,pen)
+    }
+
+    // Called inside the leg mask. The cuff stays perpendicular to the thigh.
+    private fun boardShorts(step: Step, hip: Int, near: Boolean) {
+        val angle = atan2((hip-step.kx).toFloat(), (step.ky-281-bob).toFloat()) * 180f / PI.toFloat()
+        local(hip,281,angle) {
+            val cuff = Path().apply {
+                moveTo(-27f,19f)
+                quadTo(0f,30f,27f,19f)
+            }
+            val panel = Path(cuff).apply {
+                lineTo(28f,-25f)
+                lineTo(-28f,-25f)
+            }
+            form(panel,if (near) 0x15568b else 0x15365a,0)
+            if (near) {
+                line(0x12bac2,6,-15,-17,-11,1,-13,18)
+                line(PAPER,2,-10,-15,-7,0,-9,18)
+                brush(0x14b8cc,5)
+                c.drawPath(Path().apply {
+                    moveTo(-6f,14f)
+                    cubicTo(2f,16f,4f,3f,13f,9f)
+                    quadTo(17f,12f,12f,14f)
+                },pen)
+                line(PAPER,2,-5,12,1,10,6,5,11,5,15,8,11,8,9,11)
+                dot(14,2,1,PAPER)
+                dot(8,0,1,PAPER)
+            }
+            trim(cuff,0x78e6ea)
+        }
+    }
+
     private fun leg(p: Step, front: Boolean) {
-        val hip = 114 + if (front) hipShift else -hipShift
+        val beach = set == RunningSet.BEACH
+        val hip = if (beach && !front) 132-hipShift else 114 + if (front) hipShift else -hipShift
         val y = 281 + bob
         val tight = set.tights
         val shade = if (front) PEACH else 0xf59a78
@@ -314,7 +404,14 @@ private class RunnerPose(
         val length = hypot(dx.toDouble(),dy.toDouble()).roundToInt()
         val contour = if (girl) limb(hip,y,p.kx,p.ky,p.ax,p.ay,19f,14f,9f)
             else limb(hip,y,p.kx,p.ky,p.ax,p.ay,21f,15f,10f)
-        form(contour,leg,3,if (tight) mix(leg,INK,40) else ROSE)
+        if (beach && front) beachBody(contour,p,hip)
+        else form(contour,leg,3,if (tight) mix(leg,INK,40) else ROSE)
+        if (beach && !girl && !front) {
+            c.save()
+            c.clipPath(contour)
+            local(0,bob) { boardShorts(p,hip,false) }
+            c.restore()
+        }
         local(p.kx,p.ky,lower) {
             if (front) {
                 brush(mix(leg,PAPER,42),3)
@@ -381,7 +478,16 @@ private class RunnerPose(
             offset(hx.toFloat(),hy.toFloat())
         }
         if (!long) contour.op(fist,Path.Op.UNION)
-        form(contour,arm,3,dark)
+        if (set == RunningSet.BEACH && front && !girl) {
+            // Suppress the interior round cap where bare shoulder meets chest.
+            c.save()
+            c.clipOutPath(Path().apply {
+                addOval(sx-7f,sy-22f,sx+24f,sy+7f,Path.Direction.CW)
+            })
+            form(contour,arm,3,dark)
+            c.restore()
+            form(contour,arm,0,dark)
+        } else form(contour,arm,3,dark)
         if (long) form(fist,skin,3,ROSE)
         val shoulderAngle = atan2((ey-sy).toFloat(),(ex-sx).toFloat()) * 180f / PI.toFloat()
         local(sx,sy,shoulderAngle-150f) {
