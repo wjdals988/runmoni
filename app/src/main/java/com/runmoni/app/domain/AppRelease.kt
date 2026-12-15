@@ -42,6 +42,11 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.22.0-dev", "2026-12-15", "미니미 달리기와 60fps 드론뷰 · 개발 프리뷰", listOf(
+        "미니미의 얼굴과 착장을 새로 그리고, 48개 자세로 어깨와 골반이 자연스럽게 움직이도록 했어요.",
+        "코스 드론뷰를 초당 60프레임으로 저장해요. 드론뷰와 완주 카드에 앱과 같은 흑백 색상을 적용했어요.",
+        "사진과 영상 탭에서 공유 방식을 고르고, 기록과 경로를 선명하게 유지한 채 배경만 투명하게 조절할 수 있어요.",
+    )),
     AppVersionEntry("0.21.0-dev", "2026-12-14", "흑백 테마와 공유 투명도 · 개발 프리뷰", listOf(
         "앱과 위젯을 흑백 중심으로 바꾸고 흑연색 배경에 흰 R을 담은 아이콘을 적용했어요.",
         "사진 공유에서 기록과 코스 윤곽의 투명도를 각각 조절할 수 있어요.",
