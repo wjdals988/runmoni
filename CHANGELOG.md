@@ -1,5 +1,7 @@
 # 0.23.1-dev 업데이트 알림 지연 수정
 
+한국 시간 2026-12-15 17:40에 기존 배포 키로 서명한 개발 프리뷰(code 51)를 공개했다. APK 출처는 `c5c8434cef7d23e8ea86ca4e14a920f7c7d45765`이며 크기는 182,117,567바이트다. SHA-256은 `27ecc6ec06b92f88cba31d76ff72b32dbee9af3c368a8d2338e801925cbc746f`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.23.1-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49495651621)
+
 - 앱을 켜거나 다시 화면에 띄우면 새 버전을 확인해요. 업데이트가 있으면 상단 버전 옆에 빨간 점이 표시돼요.
 - 30초 안에 반복되는 확인 요청은 건너뛰고, 연결이 끊겨도 이미 확인한 새 버전 안내는 유지해요.
 
