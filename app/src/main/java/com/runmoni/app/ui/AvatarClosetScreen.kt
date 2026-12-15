@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,7 +92,6 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
             .testTag("closet_safe_content")) {
             val sidePreview = maxWidth >= 480.dp && maxHeight < 420.dp
             val compactList = largeText && maxWidth < 360.dp
-            val inlineColorShortcut = compactList && maxHeight <= 540.dp
             // An unusually short portrait window must scroll its controls rather
             // than reserve all of the available height for fixed decoration.
             val scrollingHeader = !sidePreview && (maxHeight < 360.dp || (largeText && maxHeight < 420.dp))
@@ -99,9 +99,19 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
             val previewWidth = if (compactList) 64.dp else 88.dp
             val usePrimaryGate = !scrollingHeader && maxHeight >= 240.dp
             val secondaryReady = !usePrimaryGate || primaryDrawn.value
+            val browse: @Composable (Modifier) -> Unit = { modifier ->
+                ClosetBrowser(profile, actions, slot, category, accessorySlots, accessory,
+                    onCategory = { keyboard?.hide(); focus.clearFocus(); category = it },
+                    onAccessory = { keyboard?.hide(); focus.clearFocus(); accessory = it },
+                    secondaryReady = secondaryReady, query = query, onQuery = { query = it },
+                    compactList = compactList, sharedScroll = scrollingHeader, modifier = modifier)
+            }
             Column(Modifier.fillMaxSize()) {
                 PageTopBar("옷장", onDismiss, closeTag = "closet_close", compact = compactList,
                     trailingInset = pageGutter(), actions = {
+                    IconButton(onClick = openParts, modifier = Modifier.size(48.dp).testTag("closet_open_parts")) {
+                        Icon(Icons.Outlined.GridView, "부위 전체", tint = RunmoniColors.Primary)
+                    }
                     IconButton(onClick = { playing = !playing }, enabled = motionAllowed, modifier = Modifier.size(48.dp)
                         .semantics { stateDescription = when {
                             !motionAllowed -> "시스템 설정으로 멈춤"
@@ -132,10 +142,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                         }
                         Column(Modifier.weight(1f).fillMaxHeight()) {
                             ClosetFittedItem(profile.avatar, slot)
-                            ClosetPartBar(category, { category = it }, openParts)
-                            ClosetPicker(profile, actions, slot, categoryKey, accessorySlots, accessory, { accessory = it },
-                                Modifier.weight(1f).fillMaxWidth(), horizontalPadding = 0.dp,
-                                secondaryReady = secondaryReady, query = query, onQuery = { query = it })
+                            browse(Modifier.weight(1f).fillMaxWidth())
                         }
                     }
                 } else if (scrollingHeader) {
@@ -146,26 +153,14 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                             .align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState())
                             .testTag("closet_item_list")) {
                             ClosetPreview(profile, actions, playing, previewHeight, previewWidth, slot)
-                            ClosetPartBar(category, { category = it }, openParts, Modifier.padding(horizontal = pageGutter()))
-                            ClosetItems(profile, actions, slot, categoryKey, accessorySlots, accessory, { accessory = it },
-                                Modifier.background(RunmoniColors.Paper).padding(horizontal = pageGutter()),
-                                secondaryReady = true, query = query, onQuery = { query = it },
-                                compactList = compactList, inlineColorShortcut = inlineColorShortcut)
+                            browse(Modifier.fillMaxWidth())
                         }
                     }
                 } else {
                     ClosetPreview(profile, actions, playing, previewHeight, previewWidth, slot,
                         onFrameRendered = if (usePrimaryGate) onPrimaryFrame else null)
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        Column(Modifier.widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth()) {
-                            ClosetPartBar(category, { category = it }, openParts, Modifier.padding(horizontal = pageGutter()))
-                        }
-                    }
-                    ClosetPicker(profile, actions, slot, categoryKey, accessorySlots, accessory, { accessory = it },
-                        Modifier.weight(1f).widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth()
-                            .align(Alignment.CenterHorizontally),
-                        secondaryReady = secondaryReady, query = query, onQuery = { query = it },
-                        compactList = compactList, inlineColorShortcut = inlineColorShortcut)
+                    browse(Modifier.weight(1f).widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth()
+                        .align(Alignment.CenterHorizontally))
                 }
             }
         }
@@ -220,36 +215,66 @@ private fun ClosetAvatarStage(avatar: AvatarStyle, playing: Boolean, modifier: M
 }
 
 @Composable
-private fun ClosetPicker(
-    profile: Profile, actions: AppActions, slot: AvatarSlot, categoryKey: String,
-    accessorySlots: List<AvatarSlot>, accessory: Int, onAccessory: (Int) -> Unit,
-    modifier: Modifier = Modifier, horizontalPadding: Dp = pageGutter(),
-    secondaryReady: Boolean = true,
-    query: String, onQuery: (String) -> Unit,
-    compactList: Boolean = false,
-    inlineColorShortcut: Boolean = false,
+private fun ClosetBrowser(
+    profile: Profile, actions: AppActions, slot: AvatarSlot, category: Int,
+    accessorySlots: List<AvatarSlot>, accessory: Int, onCategory: (Int) -> Unit, onAccessory: (Int) -> Unit,
+    secondaryReady: Boolean, query: String, onQuery: (String) -> Unit,
+    compactList: Boolean, sharedScroll: Boolean, modifier: Modifier,
 ) {
-    key(slot.key) {
-        Column(modifier.background(RunmoniColors.Paper).verticalScroll(rememberScrollState()).testTag("closet_item_list")) {
-            ClosetItems(profile, actions, slot, categoryKey, accessorySlots, accessory, onAccessory,
-                Modifier.padding(horizontal = horizontalPadding), secondaryReady, query, onQuery,
-                compactList, inlineColorShortcut)
+    BoxWithConstraints(modifier.background(RunmoniColors.Paper)) {
+        val railWidth = (maxWidth * .22f).coerceIn(72.dp, 96.dp)
+        val gutter = if (maxWidth < 360.dp) 8.dp else 12.dp
+        Row(Modifier.fillMaxWidth()) {
+            val rail = Modifier.width(railWidth).background(RunmoniColors.Cream)
+            Column((if (sharedScroll) rail else rail.fillMaxHeight().verticalScroll(rememberScrollState()))
+                .padding(horizontal = 4.dp, vertical = 8.dp).testTag("closet_categories")) {
+                Column(Modifier.selectableGroup()) {
+                    AvatarCatalogue.tabs.forEachIndexed { index, (key, label) ->
+                        ClosetCategory(key, label, category == index, !sharedScroll) { onCategory(index) }
+                    }
+                }
+                if (AvatarCatalogue.tabs[category].first == "accessories") {
+                    HorizontalDivider(color = RunmoniColors.Line)
+                    Column(Modifier.selectableGroup()) {
+                        accessorySlots.forEachIndexed { index, part ->
+                            ClosetCategory(part.key, part.label, accessory == index, !sharedScroll) { onAccessory(index) }
+                        }
+                    }
+                }
+            }
+            key(slot.key) {
+                val pane = Modifier.weight(1f)
+                val list = if (sharedScroll) pane else pane.fillMaxHeight()
+                    .verticalScroll(rememberScrollState()).testTag("closet_item_list")
+                ClosetItems(profile, actions, slot, list.padding(horizontal = gutter),
+                    secondaryReady, query, onQuery, compactList)
+            }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ClosetCategory(key: String, label: String, selected: Boolean, reveal: Boolean, choose: () -> Unit) {
+    val anchor = remember { BringIntoViewRequester() }
+    if (selected && reveal && key != "accessories") LaunchedEffect(Unit) { anchor.bringIntoView() }
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).bringIntoViewRequester(anchor)
+        .clip(RunmoniShapes.Action)
+        .background(if (selected) RunmoniColors.Primary else Color.Transparent)
+        .selectable(selected, role = Role.Tab, onClick = choose).testTag("closet_slot_$key")
+        .padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) RunmoniColors.OnPrimary else RunmoniColors.Muted)
     }
 }
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun ClosetItems(
-    profile: Profile, actions: AppActions, slot: AvatarSlot, categoryKey: String,
-    accessorySlots: List<AvatarSlot>, accessory: Int, onAccessory: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    secondaryReady: Boolean = true,
-    query: String, onQuery: (String) -> Unit,
-    compactList: Boolean = false,
-    inlineColorShortcut: Boolean = false,
+    profile: Profile, actions: AppActions, slot: AvatarSlot, modifier: Modifier,
+    secondaryReady: Boolean, query: String, onQuery: (String) -> Unit, compactList: Boolean,
 ) {
-    val largeText = LocalDensity.current.fontScale >= 1.3f
     val ready = slot.variants.indices.filter { AvatarArtwork.itemReady(slot.key, it, profile.avatar.gender) }
     val current = profile.avatar.variantFor(slot.key)
     val covered = slot.key in AvatarCatalogue.coveredSlots(profile.avatar.costume)
@@ -272,12 +297,7 @@ private fun ClosetItems(
     val wornItem = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth()) {
-        // Secondary accessory categories share the item scroll region so they
-        // cannot consume the remaining landscape/large-text list height.
-        if (categoryKey == "accessories") {
-            ClosetTabs(accessorySlots.map { it.key to it.label }, accessory, onAccessory, "closet_slot", edgePadding = 0.dp)
-        }
-        val gap = if (compactList) 8.dp else 16.dp
+        val gap = 8.dp
         Spacer(Modifier.height(gap))
         if (!compactList || query.isNotBlank()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -288,11 +308,6 @@ private fun ClosetItems(
                     style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted,
                     modifier = Modifier.testTag("closet_item_count"))
             }
-            if (!compactList) {
-                Spacer(Modifier.height(4.dp))
-                Text("모든 아이템 무료", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
-            }
-            Spacer(Modifier.height(gap))
         }
         if (!AvatarArtwork.styleReady(profile.avatar)) {
             Text("미리보기가 없는 이전 선택은 보관 중이에요", style = MaterialTheme.typography.bodySmall,
@@ -309,7 +324,7 @@ private fun ClosetItems(
             scope.launch { colorPanel.bringIntoView() }
         }
         val search = Modifier.bringIntoViewRequester(itemSearch)
-        if (inlineColorShortcut && fabricRegion != null) {
+        if (fabricRegion != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                 ClosetSearch(query, onQuery, search.weight(1f), showLeadingIcon = false)
@@ -318,35 +333,33 @@ private fun ClosetItems(
                 }
             }
         } else {
-            if (fabricRegion != null) TextButton(onClick = openColors,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("closet_open_colors")) {
-                Text("${fabricRegion.label} 색상 바꾸기")
-            }
-            ClosetSearch(query, onQuery, search)
+            ClosetSearch(query, onQuery, search, showLeadingIcon = !compactList)
         }
         Spacer(Modifier.height(gap))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // One fitting scene, then small actual garment details. At narrow
-            // large type the full scene stays visible while names get the width.
-            val showThumbnail = !largeText || maxWidth >= 360.dp
-            Column(Modifier.fillMaxWidth().selectableGroup().testTag("closet_compare_list")) {
-                shown.forEachIndexed { index, variant ->
-                    val isWorn = current == variant && !covered
-                    ClosetItemOption(profile, actions, slot, variant, isWorn,
-                        secondaryReady, showThumbnail, Modifier.fillMaxWidth().then(
-                            if (isWorn) Modifier.bringIntoViewRequester(wornItem) else Modifier))
-                    if (index < shown.lastIndex) HorizontalDivider(color = RunmoniColors.Line,
-                        modifier = Modifier.padding(start = if (showThumbnail) 104.dp else 28.dp, end = 12.dp))
-                }
-                if (shown.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag("closet_search_empty"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("일치하는 아이템이 없어요", style = MaterialTheme.typography.titleMedium)
-                        Text("다른 이름으로 찾거나 검색어를 지워보세요.", style = MaterialTheme.typography.bodyMedium,
-                            color = RunmoniColors.Muted)
-                        TextButton(onClick = { keyboard?.hide(); focus.clearFocus(); onQuery("") }, modifier = Modifier.heightIn(min = 48.dp)
-                            .testTag("closet_search_reset")) { Text("검색어 지우기") }
+        Column(Modifier.fillMaxWidth().selectableGroup().testTag("closet_compare_list"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            shown.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { variant ->
+                        key(variant) {
+                            val worn = current == variant && !covered
+                            ClosetItemOption(profile, actions, slot, variant, worn, secondaryReady,
+                                Modifier.weight(1f).fillMaxHeight().then(
+                                    if (worn) Modifier.bringIntoViewRequester(wornItem) else Modifier))
+                        }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (shown.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp).testTag("closet_search_empty"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("일치하는 아이템이 없어요", style = MaterialTheme.typography.titleMedium)
+                    Text("다른 이름으로 찾거나 검색어를 지워보세요.", style = MaterialTheme.typography.bodyMedium,
+                        color = RunmoniColors.Muted)
+                    TextButton(onClick = { keyboard?.hide(); focus.clearFocus(); onQuery("") }, modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("closet_search_reset")) { Text("검색어 지우기") }
                 }
             }
         }
@@ -394,32 +407,28 @@ private fun ClosetSearch(query: String, onQuery: (String) -> Unit, modifier: Mod
 @Composable
 private fun ClosetItemOption(
     profile: Profile, actions: AppActions, slot: AvatarSlot, variant: Int, selected: Boolean,
-    secondaryReady: Boolean, showThumbnail: Boolean, modifier: Modifier = Modifier,
+    secondaryReady: Boolean, modifier: Modifier,
 ) {
-    val choice = modifier.heightIn(min = 48.dp).clip(RunmoniShapes.Action)
-        .background(if (selected) RunmoniColors.PrimarySoft else Color.Transparent)
+    val shape = RunmoniShapes.Action
+    val equipped = profile.avatar.withSelectedItem(slot.key, variant)
+    val thumbnail = if (slot.key == "hair") equipped.copy(headwear = 0,
+        costume = if ("headwear" in AvatarCatalogue.coveredSlots(equipped.costume)) 0 else equipped.costume) else equipped
+    Box(modifier.clip(shape)
+        .background(if (selected) RunmoniColors.PrimarySoft else RunmoniColors.Cream)
+        .border(if (selected) 2.dp else 1.dp, if (selected) RunmoniColors.Primary else RunmoniColors.Line, shape)
         .selectable(selected, role = Role.RadioButton, onClick = { actions.equipItem(slot.key, variant) })
-        .testTag("closet_${slot.key}_$variant")
-    Row(choice.heightIn(min = if (showThumbnail) 88.dp else 64.dp).padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.width(4.dp).height(32.dp)
-            .background(if (selected) RunmoniColors.Primary else Color.Transparent, RunmoniShapes.Status))
-        if (showThumbnail) {
-            val equipped = profile.avatar.withSelectedItem(slot.key, variant)
-            val thumbnail = if (slot.key == "hair") equipped.copy(headwear = 0,
-                costume = if ("headwear" in AvatarCatalogue.coveredSlots(equipped.costume)) 0 else equipped.costume) else equipped
-            ClosetItemThumbnail(thumbnail, slot.key,
-                secondaryReady, "closet_preview_${slot.key}_$variant", Modifier.size(64.dp)
-                    .clip(RunmoniShapes.Action)
-                    .background(if (selected) RunmoniTrack.Stage else RunmoniColors.Cream)
-                    .border(1.dp, if (selected) RunmoniColors.Outline else RunmoniColors.Line, RunmoniShapes.Action))
+        .testTag("closet_${slot.key}_$variant")) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ClosetItemThumbnail(thumbnail, slot.key, secondaryReady, "closet_preview_${slot.key}_$variant",
+                Modifier.size(if (LocalDensity.current.fontScale >= 1.3f) 56.dp else 76.dp))
+            Text(avatarItemDisplayName(slot, variant, profile.avatar.gender),
+                style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
         }
-        Text(avatarItemDisplayName(slot, variant, profile.avatar.gender), style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.weight(1f))
-        if (selected) Icon(Icons.Outlined.Check, null, tint = RunmoniColors.Primary,
-            modifier = Modifier.size(20.dp))
-        else Spacer(Modifier.size(20.dp))
+        if (selected) Icon(Icons.Outlined.Check, null, tint = RunmoniColors.OnPrimary,
+            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(19.dp)
+                .background(RunmoniColors.Primary, androidx.compose.foundation.shape.CircleShape).padding(2.dp))
     }
 }
 
@@ -469,7 +478,7 @@ internal fun ClosetItemThumbnail(avatar: AvatarStyle, slot: String, ready: Boole
                 val height = (crop.height * scale).roundToInt().coerceAtLeast(1)
                 drawImage(image, srcOffset = IntOffset(crop.x, crop.y), srcSize = IntSize(crop.width, crop.height),
                     dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
-                    dstSize = IntSize(width, height), filterQuality = FilterQuality.None)
+                    dstSize = IntSize(width, height), filterQuality = FilterQuality.Low)
             }
             else if (prepared.failed) IconButton(onClick = { attempt++ }, modifier = Modifier.size(48.dp)
                 .testTag("minimi_retry")) {
@@ -513,41 +522,6 @@ private fun GenderSelector(profile: Profile, actions: AppActions, modifier: Modi
                 Spacer(Modifier.height(4.dp))
                 HorizontalDivider(modifier = Modifier.width(16.dp), thickness = 2.dp,
                     color = if (selected) RunmoniColors.Primary else Color.Transparent)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ClosetTabs(
-    items: List<Pair<String, String>>, selected: Int, onSelect: (Int) -> Unit, prefix: String,
-    edgePadding: Dp = pageGutter(),
-    modifier: Modifier = Modifier,
-) {
-    ScrollableTabRow(selectedTabIndex = selected, edgePadding = edgePadding, modifier = modifier,
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = RunmoniColors.Primary, divider = { HorizontalDivider(color = RunmoniColors.Line) }) {
-        items.forEachIndexed { index, (key, label) ->
-            Tab(selected = selected == index, onClick = { onSelect(index) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("${prefix}_$key"),
-                text = { Text(label, style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Normal, maxLines = 1) })
-        }
-    }
-}
-
-@Composable
-private fun ClosetPartBar(selected: Int, onSelect: (Int) -> Unit, openParts: () -> Unit, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val showLabel = maxWidth >= 280.dp && LocalDensity.current.fontScale < 1.8f
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ClosetTabs(AvatarCatalogue.tabs, selected, onSelect, "closet_slot", edgePadding = 0.dp,
-                modifier = Modifier.weight(1f))
-            val target = Modifier.heightIn(min = 48.dp).testTag("closet_open_parts")
-            if (showLabel) TextButton(onClick = openParts, modifier = target,
-                contentPadding = PaddingValues(horizontal = 8.dp)) { Text("부위 전체", maxLines = 1) }
-            else IconButton(onClick = openParts, modifier = target.width(48.dp)) {
-                Icon(Icons.Outlined.GridView, "부위 전체", tint = RunmoniColors.Primary)
             }
         }
     }

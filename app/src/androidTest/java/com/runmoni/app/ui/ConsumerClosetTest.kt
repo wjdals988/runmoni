@@ -1,6 +1,9 @@
 package com.runmoni.app.ui
 
 import androidx.compose.foundation.layout.size
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import kotlinx.coroutines.test.StandardTestDispatcher
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -12,7 +15,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /** Actual Android dialog, run once at native size and once at native320dp/font2. */
-class ConsumerClosetTest : RunmoniDesignTestBase() {
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class ConsumerClosetTestRail : RunmoniDesignTestBase(
+    OfflineMapComposeRule(createAndroidComposeRule<ComponentActivity>(effectContext = StandardTestDispatcher())),
+) {
+    @Test fun categoriesStayBesideTwoColumnsAndOddRowsKeepTheirWidth() {
+        val state = mutableStateOf(AppState(profile = Profile(avatar = AvatarStyle(gender = AvatarGender.FEMALE))))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent { ViewportBox(Viewport(411, 1f)) {
+            RunmoniTheme { ClosetDialog(state.value.profile, actions) {} }
+        } }
+        compose.onNodeWithTag("closet_animation").performClick()
+        fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val category = bounds("closet_slot_top")
+        val first = bounds("closet_top_0")
+        val second = bounds("closet_top_1")
+        assertTrue(category.right <= first.left && first.right < second.left)
+        assertEquals(first.top, second.top, 1f)
+        assertEquals(first.width, second.width, 1f)
+        assertTrue(bounds("closet_top_2").top > first.bottom)
+        compose.onNodeWithTag("closet_top_1").performClick().assertIsSelected()
+        compose.waitUntil(30_000) {
+            compose.onAllNodes(hasTestTag("minimi_loading"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()
+        }
+        capture("closet-rail-tops")
+        compose.onNodeWithTag("closet_slot_hair").performClick().assertIsSelected()
+        compose.onNodeWithTag("closet_hair_6").boundedScrollIntoView(compose).assertIsDisplayed()
+        assertEquals(first.width, bounds("closet_hair_6").width, 1f)
+        assertEquals(first.left, bounds("closet_hair_6").left, 1f)
+        assertEquals(category, bounds("closet_slot_top"))
+        compose.onNodeWithTag("closet_slot_accessories").boundedScrollIntoView(compose).performClick()
+        compose.onNodeWithTag("closet_slot_hydration").boundedScrollIntoView(compose).performClick().assertIsSelected()
+        compose.onNodeWithTag("closet_hydration_1").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(1, state.value.profile.avatar.top) }
+    }
+
     @Test fun normalWidthOpensTheWornGarmentPaletteAndReturnsToTheSameItemList() {
         val state = mutableStateOf(AppState(profile = Profile(avatar = AvatarStyle(top = 1))))
         val choices = mutableListOf<Pair<RunningKitRegion, Int>>()
@@ -29,11 +66,13 @@ class ConsumerClosetTest : RunmoniDesignTestBase() {
         } }
         compose.onNodeWithTag("closet_animation").performClick()
         compose.onNodeWithTag("closet_open_colors").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        compose.mainClock.advanceTimeBy(800)
         compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("kit_color_top_1") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("kit_color_top_1").assertIsDisplayed().performClick().assertIsSelected()
         compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
         capture("closet-color-shortcut-411-fixture")
         compose.onNodeWithTag("closet_back_to_items").assertIsDisplayed().performClick()
+        compose.mainClock.advanceTimeBy(800)
         compose.onNodeWithTag("closet_top_1").assertIsDisplayed().assertIsSelected()
         compose.runOnIdle {
             assertEquals(listOf(RunningKitRegion.TOP to 1), choices)
@@ -42,6 +81,9 @@ class ConsumerClosetTest : RunmoniDesignTestBase() {
         }
     }
 
+}
+
+class ConsumerClosetTest : RunmoniDesignTestBase() {
     @Test fun hairThumbnailsShowDistinctCutsWhileTheFittingKeepsItsHat() {
         val state = mutableStateOf(AppState(profile = Profile(avatar = AvatarStyle(headwear = 1))))
         val actions = RunmoniUiTest.FakeActions(state)

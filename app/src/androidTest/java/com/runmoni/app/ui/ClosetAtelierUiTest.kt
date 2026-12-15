@@ -3,6 +3,9 @@ package com.runmoni.app.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import kotlinx.coroutines.test.StandardTestDispatcher
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
@@ -14,7 +17,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /** Real Compose inputs with local fake actions. Not a durable wallet or online profile test. */
-class ClosetAtelierUiTest : RunmoniDesignTestBase() {
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class ClosetAtelierUiTestRail : RunmoniDesignTestBase(
+    OfflineMapComposeRule(createAndroidComposeRule<ComponentActivity>(effectContext = StandardTestDispatcher())),
+) {
     @Test fun narrowClosetShowsTwoWholeRowsAndOffersAllPartsWithoutChangingTheOutfit() {
         val state = mutableStateOf(AppState())
         val original = state.value.profile
@@ -39,13 +45,16 @@ class ClosetAtelierUiTest : RunmoniDesignTestBase() {
             .assertHeightIsAtLeast(48.dp).assertContentDescriptionContains("상의 색상 바꾸기")
         compose.onNodeWithTag("closet_open_parts").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithTag("closet_part_top").assertIsSelected()
-        compose.onNodeWithTag("closet_part_hydration").performScrollTo().performClick()
+        compose.onNodeWithTag("closet_part_hydration").boundedScrollIntoView(compose).performClick()
         compose.onNodeWithTag("closet_all_parts").assertDoesNotExist()
         compose.onNodeWithTag("closet_slot_hydration").assertIsSelected()
         compose.onNodeWithTag("closet_hydration_0").assertIsSelected()
         compose.runOnIdle { assertEquals(original, state.value.profile) }
     }
 
+}
+
+class ClosetAtelierUiTest : RunmoniDesignTestBase() {
     @Test fun aNewShellAndSeparateVestCanBeWornTogether() {
         val original = Profile(mileage = 876, avatar = AvatarStyle(gender = AvatarGender.FEMALE, shoes = 1, wrist = 1))
         val state = mutableStateOf(AppState(profile = original))
