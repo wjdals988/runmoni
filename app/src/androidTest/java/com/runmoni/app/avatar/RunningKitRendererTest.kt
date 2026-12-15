@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.runmoni.app.domain.AvatarGender
 import com.runmoni.app.domain.AvatarStyle
+import com.runmoni.app.domain.withItem
 import com.runmoni.app.domain.RunningKitColors
 import com.runmoni.app.ui.avatarBitmap
 import org.junit.Assert.*
@@ -85,6 +86,33 @@ class RunningKitRendererTest {
         assertTrue(renderer.cachedColorBytes() <= ApprovedAvatarRenderer.COLOR_CACHE_BYTES)
     }
 
+    @Test fun wardrobeOptionsAreDistinctOnNewBodies() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val sheet = Bitmap.createBitmap(256 * 4,384 * 2,Bitmap.Config.ARGB_8888)
+        val examples = listOf(AvatarStyle(), AvatarStyle(hair=3,top=11,bottom=10,headwear=8,shoes=9,eyewear=7),
+            AvatarStyle(hair=5,top=12,bottom=11,shoes=10,hydration=7,headwear=9,wrist=5),
+            AvatarStyle(hair=6,top=10,bottom=9,shoes=8,headwear=7,waist=7))
+        val duplicates = mutableListOf<String>()
+        for (gender in AvatarGender.entries) {
+            val base = AvatarStyle(gender=gender)
+            for (slot in com.runmoni.app.domain.AvatarCatalogue.slots) {
+                val seen = mutableSetOf<Int>()
+                for (id in slot.variants.indices.filter { AvatarArtwork.itemReady(slot.key,it,gender) }) {
+                    val image = renderer.renderForDisplay(0,false,base.withItem(slot.key,id))
+                    if (!seen.add(pixels(image).contentHashCode())) duplicates.add("$gender/${slot.key}/$id")
+                }
+            }
+            examples.forEachIndexed { i, example ->
+                val image = renderer.renderForDisplay(0,false,example.copy(gender=gender))
+                sheet.setPixels(pixels(image),0,256,i*256,gender.spriteRow*384,256,384)
+            }
+        }
+        val dir = java.io.File(context.cacheDir,"design-review").apply { mkdirs() }
+        java.io.File(dir,"new-wardrobe.png").outputStream().use { assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,it)) }
+        sheet.recycle()
+        assertTrue("Duplicate thumbnails $duplicates",duplicates.isEmpty())
+    }
+
     @Test fun casualSdCoversBothIdentitiesAndKeepsRawCellsAndEquipmentIntact() {
         val renderer = ApprovedAvatarRenderer(context)
         val sheet = Bitmap.createBitmap(256 * 4, 384 * 4, Bitmap.Config.ARGB_8888)
@@ -95,17 +123,18 @@ class RunningKitRendererTest {
             val before = pixels(raw)
             val face = renderer.renderForDisplay(frame, true, style)
             val displayed = pixels(face)
-            assertTrue("Head escaped frame $gender/$frame", (90..170).all { y ->
-                displayed[y * 256] == 0 && displayed[y * 256 + 255] == 0
-            })
-            // Verify the face at its expected position, independently of outfit colors elsewhere.
-            val anchor = AvatarEquipmentLayers.anchors(frame, gender).eye
-            val x = anchor.x - if (gender == AvatarGender.MALE) 18 else 0
-            val y = anchor.y + if (gender == AvatarGender.MALE) 28 else 33
-            val colors = mutableSetOf<Int>()
-            for (dy in -24..26) for (dx in -28..25) colors.add(face.getPixel(x + dx, y + dy))
-            if (0xff522844.toInt() !in colors) missing.add("iris $gender/$frame")
-            if (0xfff36676.toInt() !in colors) missing.add("blush $gender/$frame")
+            if ((90..170).any { y -> displayed[y*256] != 0 || displayed[y*256+255] != 0 })
+                missing.add("clipped head $gender/$frame")
+            // Each new portrait has a dark iris with a bright catchlight and warm hatch marks on the cheek.
+            val x = if (gender == AvatarGender.MALE) 150 else 166
+            val y = 145 + intArrayOf(0,5,10,4)[frame % 4]
+            val iris = (-13..13).flatMap { dy -> (-13..9).map { dx -> displayed[(y + dy) * 256 + x + dx] } }
+            if (iris.none { android.graphics.Color.red(it) < 100 } || iris.none { android.graphics.Color.blue(it) > 215 })
+                missing.add("iris $gender/$frame")
+            if ((13..24).none { dy -> (-27..-5).any { dx ->
+                val color = displayed[(y+dy)*256+x+dx]
+                android.graphics.Color.red(color) > 210 && android.graphics.Color.green(color) < 150
+            } }) missing.add("blush $gender/$frame")
             if (gender == AvatarGender.FEMALE) {
                 assertTrue("Top padding $gender/$frame", displayed.take(256 * ApprovedAvatarRenderer.FEMALE_DISPLAY_PADDING).all { it == 0 })
             }

@@ -87,7 +87,7 @@ class AvatarCostumeLayersTest {
         assertEquals(13, AvatarCatalogue.slots.size)
         assertEquals(9, AvatarCatalogue.tabs.size)
         for (gender in AvatarGender.entries) {
-            assertEquals(if (gender == AvatarGender.MALE) 102 else 100,
+            assertEquals(if (gender == AvatarGender.MALE) 108 else 106,
                 AvatarCatalogue.slots.sumOf { slot -> slot.variants.indices.count { AvatarArtwork.itemReady(slot.key, it, gender) } })
             for (costume in listOf(1, 4, 5)) assertTrue(AvatarArtwork.itemReady("costume", costume, gender))
             for (pending in listOf(2, 3)) assertFalse(AvatarArtwork.itemReady("costume", pending, gender))

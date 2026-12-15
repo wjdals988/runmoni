@@ -276,7 +276,7 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
             compose.waitUntil(90_000) { compose.onAllNodesWithTag("run_share_message").fetchSemanticsNodes().isNotEmpty() }
             val saved = ownedImages().filterKeys { it !in before }.values.single()
             val output = app.contentResolver.openInputStream(saved.uri)!!.use { BitmapFactory.decodeStream(it)!! }
-            val source = avatarBitmap(app, avatar, 2, running = true)
+            val source = avatarBitmap(app, avatar, 0, running = true)
             val expected = RunShareCardRenderer.render(requireNotNull(RunShareContent.from(record)),
                 RunShareDraft(showDate = false), null, source)
             fun pixels(bitmap: Bitmap) = IntArray(bitmap.width * bitmap.height).also {

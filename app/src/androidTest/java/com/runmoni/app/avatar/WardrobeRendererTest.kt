@@ -19,7 +19,7 @@ class WardrobeRendererTest {
             val original=pixels(renderer.render(frame,true,base))
             val fabric=RunningKitArtwork.frameMask(context,gender.spriteRow,frame)
             for(slot in AvatarCatalogue.slots) for(variant in 1 until slot.variants.size) {
-                if(!AvatarArtwork.itemReady(slot.key,variant,gender) || StudioCollection.item(slot.key, variant) != null) continue
+                if(!AvatarArtwork.legacyReady(slot.key,variant,gender) || StudioCollection.item(slot.key, variant) != null) continue
                 val style=base.withItem(slot.key,variant)
                 val actual=pixels(renderer.render(frame,true,style))
                 assertTrue("Unchanged selectable ${gender.wireValue}/$frame/${slot.key}:$variant", original.indices.count { original[it]!=actual[it] }>20)

@@ -50,7 +50,7 @@ class ConsumerClosetTest : RunmoniDesignTestBase() {
         } }
         compose.onNodeWithTag("closet_animation").performClick()
         compose.onNodeWithTag("closet_slot_hair").performScrollTo().performClick()
-        val thumbnails = listOf(0, 4, 5, 6).map { variant ->
+        val thumbnails = (0..6).map { variant ->
             val tag = "closet_preview_hair_$variant"
             val ownChild = hasAnyAncestor(hasTestTag(tag))
             val thumbnail = compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
@@ -64,7 +64,7 @@ class ConsumerClosetTest : RunmoniDesignTestBase() {
                 bitmap.getPixels(this, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
             }.contentHashCode()
         }
-        assertEquals(4, thumbnails.toSet().size)
+        assertEquals(7, thumbnails.toSet().size)
         capture("closet-hair-411-fixture")
         compose.onNodeWithTag("closet_hair_6").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle {

@@ -430,25 +430,17 @@ private data class ClosetCrop(val x: Int, val y: Int, val width: Int, val height
  * A set uses the complete frame. No standalone product artwork is invented.
  */
 private fun closetCrop(slot: String, avatar: AvatarStyle): ClosetCrop {
-    val female = avatar.gender == AvatarGender.FEMALE
-    // These separately fitted layers occupy a smaller part of their original pose.
-    if (StudioCollection.item(slot, avatar.variantFor(slot)) != null) {
-        when (slot) {
-            "eyewear" -> return ClosetCrop(101, if (female) 99 else 115, 126, 60)
-            "hydration" -> return ClosetCrop(86, if (female) 154 else 172, 108, 88)
-            "waist" -> return ClosetCrop(95, if (female) 203 else 222, 90, 53)
-        }
-    }
+    val studio = StudioCollection.item(slot, avatar.variantFor(slot)) != null
     return when (slot) {
-        "hair" -> ClosetCrop(12, 14, 232, 174)
-        "headwear", "face" -> ClosetCrop(0, 0, 256, 208)
-        "ear", "eyewear" -> ClosetCrop(60, 64, 184, 132)
-        "top", "hydration" -> ClosetCrop(40, if (female) 156 else 168, 200, 112)
-        "bottom" -> ClosetCrop(64, if (female) 224 else 236, 160, 112)
-        "wrist" -> ClosetCrop(32, 184, 208, 104)
-        "waist" -> ClosetCrop(64, if (female) 212 else 228, 160, 84)
+        "hair", "headwear" -> ClosetCrop(0, 0, 256, 208)
+        "face" -> ClosetCrop(74, 78, 164, 128)
+        "ear", "eyewear" -> ClosetCrop(62, 80, 178, 120)
+        "top", "hydration" -> if (studio) ClosetCrop(84, 180, 106, 95) else ClosetCrop(54, 172, 162, 110)
+        "bottom" -> ClosetCrop(52, 247, 156, 90)
+        "wrist" -> ClosetCrop(26, 198, 88, 88)
+        "waist" -> ClosetCrop(77, 222, 102, 71)
         "socks" -> ClosetCrop(12, 268, 232, 116)
-        "shoes" -> ClosetCrop(140, 304, 116, 80)
+        "shoes" -> ClosetCrop(140, 296, 116, 88)
         else -> ClosetCrop(0, 0, 256, 384)
     }
 }
@@ -497,8 +489,8 @@ internal fun avatarItemDisplayName(slot: AvatarSlot, variant: Int, gender: Avata
     val female = gender == AvatarGender.FEMALE
     return when (slot.key) {
         "hair" -> if (female) "기본 포니테일" else "기본 쇼트 헤어"
-        "top" -> if (female) "기본 러닝 반팔" else "기본 러닝 싱글렛"
-        "bottom" -> if (female) "기본 러닝 타이츠" else "기본 러닝 쇼츠"
+        "top" -> "기본 러닝 싱글렛"
+        "bottom" -> "기본 러닝 쇼츠"
         "shoes" -> "기본 러닝화"
         else -> slot.variants[variant]
     }

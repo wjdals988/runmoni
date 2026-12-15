@@ -24,7 +24,7 @@ class HairShapeArtworkTest {
         val renderer = ApprovedAvatarRenderer(context)
         val slot = AvatarCatalogue.slots.single { it.key == "hair" }
         for (gender in AvatarGender.entries) {
-            assertEquals(variants, slot.variants.indices.filter { AvatarArtwork.itemReady("hair", it, gender) })
+            assertEquals(variants, slot.variants.indices.filter { AvatarArtwork.legacyReady("hair", it, gender) })
             val style = AvatarStyle(gender = gender)
             for (frame in 0 until ApprovedAvatarRenderer.FRAMES) {
                 val eye = AvatarEquipmentLayers.anchors(frame, gender).eye
