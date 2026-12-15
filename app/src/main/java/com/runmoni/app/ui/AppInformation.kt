@@ -63,16 +63,18 @@ class AppUpdateController(private val repository: AppUpdateSource, private val s
     }
     var state by mutableStateOf(AppUpdateUiState(cached.release, cached.checkedAtMillis))
         private set
-    private var lastAttempt = 0L
+    // A persisted result can paint the badge immediately, but may predate
+    // a new release. Only throttle repeats within this controller's lifetime.
+    private var lastAttempt: Long? = null
 
     fun check(force: Boolean = false) {
         val now = nowMillis()
         if (state.checking) return
-        if (now - lastAttempt in 0..29_999) {
+        val previous = lastAttempt
+        if (previous != null && now - previous in 0 until AppUpdateRepository.CHECK_INTERVAL_MS) {
             if (force) state = state.copy(error = "방금 확인했어요. 30초 뒤에 다시 확인할 수 있어요.")
             return
         }
-        if (!force && state.release != null && now - state.checkedAtMillis in 0 until 6 * 60 * 60 * 1000L) return
         lastAttempt = now
         state = state.copy(checking = true, error = null)
         scope.launch {
@@ -94,8 +96,14 @@ class AppUpdateController(private val repository: AppUpdateSource, private val s
 @Composable
 fun rememberAppUpdates(): AppUpdateController {
     val context = LocalContext.current
+    val repository = remember(context) { AppUpdateRepository(context.applicationContext) }
+    return rememberAppUpdates(repository)
+}
+
+@Composable
+internal fun rememberAppUpdates(repository: AppUpdateSource): AppUpdateController {
     val scope = rememberCoroutineScope()
-    val controller = remember(context, scope) { AppUpdateController(AppUpdateRepository(context.applicationContext), scope) }
+    val controller = remember(repository, scope) { AppUpdateController(repository, scope) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { controller.check() }
     return controller
 }

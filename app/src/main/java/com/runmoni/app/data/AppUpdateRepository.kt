@@ -38,7 +38,10 @@ class AppUpdateRepository(context: Context) : AppUpdateSource {
     override suspend fun check(includeDevelopment: Boolean): Cached = checkMutex.withLock { withContext(Dispatchers.IO) {
         // This file is updated only after the release APK is published and verified.
         // One small request avoids the API's ordering and prerelease/latest ambiguity.
-        val feed = JSONObject(readJson("https://raw.githubusercontent.com/wjdals988/runmoni/main/updates/android.json", 32 * 1024))
+        // GitHub Raw can cache a previous feed for five minutes. Share one
+        // cache key per check interval, without sending any device identifier.
+        val window = System.currentTimeMillis() / CHECK_INTERVAL_MS
+        val feed = JSONObject(readJson("$FEED_URL?check=$window", 32 * 1024))
         if (feed.getInt("schemaVersion") != 1) throw IOException("Unsupported update feed")
         val stable = feed.optJSONObject("stable")?.let(::parseManifest)
         val preview = feed.optJSONObject("preview")?.let(::parseManifest)
@@ -88,6 +91,9 @@ class AppUpdateRepository(context: Context) : AppUpdateSource {
     }
 
     companion object {
+        const val CHECK_INTERVAL_MS = 30_000L
+        private const val FEED_URL = "https://raw.githubusercontent.com/wjdals988/runmoni/main/updates/android.json"
+
         // Also serializes checks across Activity recreation while an old call finishes.
         private val checkMutex = Mutex()
     }
