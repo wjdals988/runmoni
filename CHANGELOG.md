@@ -1,3 +1,8 @@
+# 0.23.1-dev 업데이트 알림 지연 수정
+
+- 앱을 켜거나 다시 화면에 띄우면 새 버전을 확인해요. 업데이트가 있으면 상단 버전 옆에 빨간 점이 표시돼요.
+- 30초 안에 반복되는 확인 요청은 건너뛰고, 연결이 끊겨도 이미 확인한 새 버전 안내는 유지해요.
+
 # 0.23.0-dev 미니미 옷장과 달리기 개선
 
 한국 시간 2026-12-15 16:43에 기존 배포 키로 서명한 개발 프리뷰(code 50)를 공개했다. APK 출처는 `a6c5cf884f4c50ab4fa81211ef8a245dc9f399f5`이며 크기는 182,117,567바이트다. SHA-256은 `e53f235b8a4c23a561139474f3a2744372efca39f29689a9680a1989b0a8e972`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.23.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49486647693) · [검수 화면](docs/app-review/runner-tailoring/README.md)
