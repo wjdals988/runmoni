@@ -42,6 +42,11 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.23.0-dev", "2026-12-15", "미니미 옷장과 달리기 개선 · 개발 프리뷰", listOf(
+        "옷장 왼쪽에서 부위를 고르고 오른쪽 두 열에서 아이템을 비교할 수 있어요.",
+        "달릴 때 팔꿈치와 무릎이 더 자연스럽게 이어지도록 다듬고 여성 미니미의 머리 위치와 옷의 실루엣을 조정했어요.",
+        "러닝복과 신발, 모자, 워치, 수분 조끼에 패널과 반사띠 등 디테일을 더했어요.",
+    )),
     AppVersionEntry("0.22.0-dev", "2026-12-15", "미니미 달리기와 60fps 드론뷰 · 개발 프리뷰", listOf(
         "미니미의 얼굴과 착장을 새로 그리고, 48개 자세로 어깨와 골반이 자연스럽게 움직이도록 했어요.",
         "코스 드론뷰를 초당 60프레임으로 저장해요. 드론뷰와 완주 카드에 앱과 같은 흑백 색상을 적용했어요.",

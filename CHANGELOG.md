@@ -1,3 +1,9 @@
+# 0.23.0-dev 미니미 옷장과 달리기 개선
+
+- 옷장 왼쪽에서 부위를 고르고 오른쪽 두 열에서 아이템을 비교할 수 있어요.
+- 달릴 때 팔꿈치와 무릎이 더 자연스럽게 이어지도록 다듬고 여성 미니미의 머리 위치와 옷의 실루엣을 조정했어요.
+- 러닝복과 신발, 모자, 워치, 수분 조끼에 패널과 반사띠 등 디테일을 더했어요.
+
 # 0.22.0-dev 미니미 달리기와 60fps 드론뷰
 
 한국 시간 2026-12-15 15:14에 기존 배포 키로 서명한 개발 프리뷰(code 49)를 공개했다. APK 출처는 `acf2b0500fbeeb362bd19523d7714c86cb94ccc6`이며 크기는 182,117,567바이트다. SHA-256은 `38951fff4dd7d29f68f6cc84de0006378c6bf22255813e9fbfd965aba18a3d4c`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.22.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49474328140) · [검수 화면](docs/app-review/runner-sd/README.md)
