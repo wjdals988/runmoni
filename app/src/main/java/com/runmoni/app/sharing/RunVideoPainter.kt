@@ -6,7 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import com.runmoni.app.avatar.ApprovedAvatarRenderer
+import com.runmoni.app.avatar.Stride
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.RunVideoMode
 import kotlin.math.min
@@ -150,8 +150,13 @@ internal class RunVideoPainter(
         val zoom = mix(maxOf(1.49f, overview * 1.7f), overview, wide)
         val halfWidth = (VideoWidth / (2 * zoom)).coerceAtMost(mapWidth / 2)
         val halfHeight = (boardHeight / (2 * zoom)).coerceAtMost(mapHeight / 2)
-        val cameraX = mix(current.x, routeTrace.centerX, wide).coerceIn(halfWidth, mapWidth - halfWidth)
-        val cameraY = mix(current.y, routeTrace.centerY - 21f, wide).coerceIn(halfHeight, mapHeight - halfHeight)
+        // Ease the camera through corners without smoothing or bridging the GPS track.
+        val before = routeTrace.position(progress - .009f)
+        val after = routeTrace.position(progress + .009f)
+        val focusX = (before.x + 2*current.x + after.x) * .25f
+        val focusY = (before.y + 2*current.y + after.y) * .25f
+        val cameraX = mix(focusX, routeTrace.centerX, wide).coerceIn(halfWidth, mapWidth - halfWidth)
+        val cameraY = mix(focusY, routeTrace.centerY - 21f, wide).coerceIn(halfHeight, mapHeight - halfHeight)
         val board = canvas.save()
         canvas.clipRect(0f, 204f, VideoWidth, 1053f)
         canvas.translate(VideoWidth / 2, 628.5f)
@@ -232,14 +237,14 @@ internal class RunVideoPainter(
     }
 
     private fun avatar(canvas: Canvas, x: Float, y: Float, width: Float, time: Long, mirror: Boolean = false) {
-        val bitmap = frames.getOrNull(ApprovedAvatarRenderer.frameAt(time) % frames.size.coerceAtLeast(1)) ?: return
+        val bitmap = frames.getOrNull(Stride.index(time, frames.size)) ?: return
         if (bitmap.isRecycled) return
-        target.set(x.roundToInt().toFloat(), y.roundToInt().toFloat(), 0f, 0f)
+        target.set(x, y, 0f, 0f)
         target.right = target.left + width
         target.bottom = target.top + width * bitmap.height / bitmap.width
         val state = canvas.save()
         if (mirror) canvas.scale(-1f, 1f, target.centerX(), target.centerY())
-        canvas.drawBitmap(bitmap, null, target, pixel)
+        canvas.drawBitmap(bitmap, null, target, filtered)
         canvas.restoreToCount(state)
     }
 

@@ -105,8 +105,11 @@ internal class RunVideoEncoder(context: Context) {
                 val file = File.createTempFile(".run-video-", ".mp4", parent).also { staging = it }
                 val durationUs = durationMs * 1_000
                 onProgress(0f)
-                // The eight-pose sprite has an 11 fps cadence. Filmed scenes keep a higher frame rate.
-                val frameRate = if (clip == null) 15 else 24
+                val frameRate = when (mode) {
+                    RunVideoMode.COURSE -> 60
+                    RunVideoMode.CARD -> 30
+                    RunVideoMode.FOOTAGE -> 24
+                }
                 AvcVideoWriter(file, frameRate, metadata?.displayAspect).use { writer ->
                     VideoRenderSurface(writer.surface, writer.size.width, writer.size.height).use { renderer ->
                         var frameIndex = 0
@@ -226,7 +229,7 @@ private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?) 
             }
             val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, if (frameRate == 60) 8_000_000 else 4_000_000)
                 setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)

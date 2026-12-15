@@ -10,13 +10,13 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import com.runmoni.app.R
-import com.runmoni.app.avatar.ApprovedAvatarRenderer
+import com.runmoni.app.avatar.Stride
 import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
-import com.runmoni.app.ui.avatarBitmap
+import com.runmoni.app.ui.strideBitmap
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -50,9 +50,9 @@ internal class RunVideoFiles(context: Context) {
                 directory.listFiles()?.filter { (it.name.matches(generatedName) || it.name.matches(encoderTempName)) &&
                     it.lastModified() in 1L until cutoff }
                     ?.forEach { it.delete() }
-                val frames = List(ApprovedAvatarRenderer.FRAMES) { index ->
+                val frames = List(Stride.COUNT) { index ->
                     currentCoroutineContext().ensureActive()
-                    avatarBitmap(app, avatar, index, running = true)
+                    strideBitmap(app, avatar, index)
                 }
                 val mark = app.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(96, 96)
                 val map = if (mode == RunVideoMode.COURSE) RunVideoMapLoader(app).load(requireNotNull(route)) else null

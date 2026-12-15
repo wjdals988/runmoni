@@ -27,7 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.runmoni.app.avatar.ApprovedAvatarRenderer
 import com.runmoni.app.domain.AvatarStyle
-import kotlinx.coroutines.delay
+import com.runmoni.app.avatar.Stride
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -61,7 +61,8 @@ internal fun MiniMi(
             withContext(Dispatchers.Default) {
                 MiniMiFrames(indices.associateWith { index ->
                     ensureActive()
-                    (frameLoader?.invoke(index, running) ?: avatarBitmap(context, avatar, index, running)).asImageBitmap()
+                    (frameLoader?.invoke(index, running) ?: if (loopEnabled && index != 0)
+                        strideBitmap(context, avatar, index) else avatarBitmap(context, avatar, index, running)).asImageBitmap()
                 })
             }
         } catch (cancelled: CancellationException) {
@@ -73,7 +74,7 @@ internal fun MiniMi(
         val still by produceState(MiniMiFrames()) { value = loadFrames(listOf(0)) }
         val additionalIndices = remember(loopEnabled, fixedFrame) {
             when {
-                loopEnabled -> (1 until ApprovedAvatarRenderer.FRAMES).toList()
+                loopEnabled -> (1 until Stride.COUNT).toList()
                 fixedFrame != 0 -> listOf(fixedFrame)
                 else -> emptyList()
             }
@@ -84,30 +85,31 @@ internal fun MiniMi(
         } else MiniMiFrames()
         val failed = still.failed || additional.failed
         var frame by remember { mutableIntStateOf(0) }
-        val playing = loopEnabled && !failed && additional.frames.size == ApprovedAvatarRenderer.FRAMES - 1
+        val playing = loopEnabled && !failed && additional.frames.size == Stride.COUNT - 1
         LaunchedEffect(playing, lifecycle) {
             frame = 0
             if (playing) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                val started = android.os.SystemClock.uptimeMillis()
-                while (isActive) {
-                    frame = ApprovedAvatarRenderer.frameAt(android.os.SystemClock.uptimeMillis() - started)
-                    delay(ApprovedAvatarRenderer.MILLIS.toLong())
+                val started = withFrameNanos { it }
+                while (isActive) withFrameNanos { now ->
+                    frame = Stride.index((now - started) / 1_000_000L)
                 }
             }
         }
-        val requestedFrame = if (playing) frame else fixedFrame
-        val renderedFrame = requestedFrame.takeIf(additional.frames::containsKey) ?: 0
-        val image = if (failed) null else additional.frames[renderedFrame] ?: still.frames[0]
+        val fallback = still.frames[0]
         val accessible = if (description == null) Modifier.clearAndSetSemantics { } else Modifier.semantics { contentDescription = description }
         BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
             val showStatusText = maxWidth >= 100.dp && maxHeight >= 112.dp
-            if (image != null) {
+            if (!failed && fallback != null) {
                 Canvas(Modifier.fillMaxSize().then(accessible)) {
+                    // Read the clock only during drawing, without recomposing the layout.
+                    val requested = if (playing) frame else fixedFrame
+                    val renderedFrame = requested.takeIf(additional.frames::containsKey) ?: 0
+                    val image = additional.frames[renderedFrame] ?: fallback
                     val scale = minOf(size.width / ApprovedAvatarRenderer.WIDTH, size.height / ApprovedAvatarRenderer.HEIGHT)
                     val width = (ApprovedAvatarRenderer.WIDTH * scale).roundToInt().coerceAtLeast(1)
                     val height = (ApprovedAvatarRenderer.HEIGHT * scale).roundToInt().coerceAtLeast(1)
                     drawImage(image, dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
-                        dstSize = IntSize(width, height), filterQuality = FilterQuality.None)
+                        dstSize = IntSize(width, height), filterQuality = FilterQuality.Low)
                     onFrameRendered?.invoke(renderedFrame)
                 }
             } else if (failed) {
@@ -139,6 +141,9 @@ private data class MiniMiFrames(
 /** Same approved base in Compose and map markers. Saved equipment is never rewritten. */
 internal fun avatarBitmap(context: Context, avatar: AvatarStyle, frame: Int = 0, running: Boolean = false): Bitmap =
     AvatarArtRuntime.renderer(context).renderForDisplay(frame, running, avatar)
+
+internal fun strideBitmap(context: Context, avatar: AvatarStyle, index: Int) =
+    AvatarArtRuntime.renderer(context).renderStride(index, avatar)
 
 /** One application asset repository/cache shared by Compose and map markers. */
 private object AvatarArtRuntime {
