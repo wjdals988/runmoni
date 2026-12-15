@@ -11,12 +11,14 @@ import com.runmoni.app.domain.RunningKitColors
 import com.runmoni.app.domain.RunningKitRegion
 import com.runmoni.app.domain.StudioCollection
 import com.runmoni.app.domain.variantFor
+import com.runmoni.app.domain.runningSet
 import com.runmoni.app.domain.withItem
 import java.security.MessageDigest
 
 /** Artwork readiness is separate from inventory validity/ownership and never migrates a profile. */
 object AvatarArtwork {
     fun itemReady(slot: String, variant: Int, gender: AvatarGender = AvatarGender.MALE): Boolean {
+        if (slot == "costume" && variant >= 9) return AvatarCatalogue.valid(slot, variant)
         if ((slot == "hair" || slot == "face") && variant in 1..3) return true
         return legacyReady(slot, variant, gender)
     }
@@ -199,7 +201,7 @@ class ApprovedAvatarRenderer(context: Context) {
 
     @Synchronized
     internal fun renderStride(selected: Int, style: AvatarStyle): Bitmap {
-        val key = "runner-sd|$selected|$style"
+        val key = "runner-sd|$selected|${style.gender}|${style.runningSet}|${style.eyewear}"
         colored.get(key)?.let { return it }
         return runner.draw(style, selected).also { colored.put(key, it) }
     }

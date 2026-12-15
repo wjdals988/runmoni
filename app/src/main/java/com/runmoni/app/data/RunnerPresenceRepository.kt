@@ -215,7 +215,9 @@ class RunnerPresenceRepository(
                 val selected = avatar.variantFor(slot.key)
                 require(AvatarCatalogue.valid(slot.key, selected))
                 // Older readers reject an entire marker if a variant is unknown.
-                put(slot.key, StudioCollection.item(slot.key, selected)?.sharedVariant ?: selected)
+                val shared = if (slot.key == "costume" && selected >= 9) avatar.runningSet.sharedCostume
+                    else StudioCollection.item(slot.key, selected)?.sharedVariant ?: selected
+                put(slot.key, shared)
             }
             put("gender", avatar.gender.wireValue)
             val colors = avatar.runningKitColors.normalized()

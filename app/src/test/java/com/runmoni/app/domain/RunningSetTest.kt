@@ -1,0 +1,40 @@
+package com.runmoni.app.domain
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+class RunningSetTest {
+    @Test fun existingLooksResolveWithoutWritingToTheProfile() {
+        assertEquals(RunningSet.RACE, AvatarStyle().runningSet)
+        assertEquals(RunningSet.NIGHT, AvatarStyle(shoes = 9).runningSet)
+        assertEquals(RunningSet.TRAIL, AvatarStyle(hydration = 1).runningSet)
+        assertEquals(RunningGoggles.NONE, AvatarStyle(eyewear = 999).goggles)
+    }
+
+    @Test fun everySetHasUniqueFreeCatalogEntryAndSprites() {
+        val assets = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
+            .map { File(it, "app/src/main/assets/avatars/sets") }.first { it.isDirectory }
+        val slot = AvatarCatalogue.slots.single { it.key == "costume" }
+        assertEquals((6..23).toList(), RunningSet.entries.map { it.costume }.sorted())
+        for (kit in RunningSet.entries) {
+            assertEquals(kit.label, slot.variants[kit.costume])
+            assertEquals(0, AvatarCatalogue.price(kit.costume))
+            val parts = if (kit.layered) listOf("top") else listOf("m", "f")
+            for (part in parts + listOf("shorts", "shoe")) {
+                val file = File(assets, "${kit.asset}-$part.png")
+                assertTrue(file.name, file.length() > 0)
+            }
+        }
+    }
+
+    @Test fun setsAndEyewearAreIndependentAndPreserveOlderEquipment() {
+        val initial = AvatarStyle(hair = 4, hydration = 1, top = 11, runningKitColors = RunningKitColors(1, 2, 3))
+        for (kit in RunningSet.entries) for (lens in RunningGoggles.entries) {
+            val dressed = initial.withSelectedItem("eyewear", lens.id).withSelectedItem("costume", kit.costume)
+            assertEquals(kit, dressed.runningSet)
+            assertEquals(lens, dressed.goggles)
+            assertEquals(initial.copy(costume = kit.costume), dressed.withSelectedItem("eyewear", 0))
+        }
+    }
+}

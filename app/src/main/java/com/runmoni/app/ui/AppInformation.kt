@@ -228,7 +228,7 @@ private fun AppVersionHistoryDialog(updates: AppUpdateUiState, onDismiss: () -> 
 internal fun MileageExplanationDialog(onDismiss: () -> Unit, serverWallet: Boolean = false) {
     FormDialog("러닝 마일리지", onDismiss, dismissLabel = null, closeTag = "close_mileage_help") {
         Text("달리면 쌓이는 포인트", style = MaterialTheme.typography.titleMedium)
-        Text("${if (serverWallet) "서버가 검증한 러닝" else "이 기기에 완료한 러닝"} 10m당 1P를 받아요. 지금은 모든 아이템이 무료라 포인트를 쓰지 않고 선택할 수 있어요.", style = MaterialTheme.typography.bodyLarge)
+        Text("${if (serverWallet) "서버가 검증한 러닝" else "이 기기에 완료한 러닝"} 10m당 1P를 받아요. 지금은 러닝 세트와 고글이 무료라 포인트를 쓰지 않고 선택할 수 있어요.", style = MaterialTheme.typography.bodyLarge)
         if (serverWallet) SmallNote("지급 포인트는 GPS 검증 결과와 서버의 일일 한도에 따라 달라질 수 있어요.")
         Surface(color = RunmoniColors.MintWash, shape = RunmoniShapes.Surface) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

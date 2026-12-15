@@ -163,7 +163,7 @@ internal fun UnifiedProfileDialog(state: AppState, actions: AppActions, onDismis
         HorizontalDivider(color = RunmoniColors.Line)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             Icon(Icons.Outlined.Palette, null, Modifier.size(20.dp), tint = RunmoniColors.Muted)
-            Text("미니미와 옷은 ‘나 → 꾸미기’에서 바꿀 수 있어요.", style = MaterialTheme.typography.bodyMedium,
+            Text("러닝 세트와 고글은 ‘나 → 꾸미기’에서 바꿀 수 있어요.", style = MaterialTheme.typography.bodyMedium,
                 color = RunmoniColors.Muted, modifier = Modifier.weight(1f))
         }
     }

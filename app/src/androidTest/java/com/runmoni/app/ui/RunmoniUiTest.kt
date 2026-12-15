@@ -326,16 +326,16 @@ class RunmoniUiTest {
         compose.setContent { RunmoniApp(state.value, actions) }
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performClick()
-        compose.onNodeWithTag("closet_top_1").performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag("closet_top_2").performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag("closet_top_3").performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag("closet_top_1").performScrollTo().performClick()
+        compose.onNodeWithTag("closet_costume_8").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("closet_costume_7").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("closet_costume_6").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("closet_costume_8").performScrollTo().performClick()
         compose.runOnIdle {
             assertEquals(1500, state.value.profile.mileage)
-            assertTrue("top:1" in state.value.profile.ownedItems)
+            assertTrue("costume:8" in state.value.profile.ownedItems)
         }
-        compose.onNodeWithTag("closet_top_1").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(1, state.value.profile.avatar.top) }
+        compose.onNodeWithTag("closet_costume_8").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(8, state.value.profile.avatar.costume) }
     }
 
     @Test fun guestConnectRequiresAdultAttestationWithoutInvite() {

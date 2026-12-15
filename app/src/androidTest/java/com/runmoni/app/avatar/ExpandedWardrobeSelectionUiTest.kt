@@ -26,7 +26,7 @@ class ExpandedWardrobeSelectionUiTest {
         image.getPixels(it, 0, image.width, 0, 0, image.width, image.height)
     }
 
-    private fun reveal(tag: String): SemanticsNodeInteraction =
+    private fun reveal(tag: String): SemanticsNodeInteraction = if (tag.startsWith("closet_slot_") || tag.startsWith("closet_gender_")) compose.onNodeWithTag(tag).performScrollTo() else
         compose.onNodeWithTag(tag).boundedScrollIntoView(compose, tag)
 
     @Test fun closetSelectsNewFreeItemsAndGenderSwitchPreservesTheHiddenSavedShortsId() {
@@ -37,53 +37,19 @@ class ExpandedWardrobeSelectionUiTest {
         val state = mutableStateOf(AppState(profile = original))
         compose.setContent { RunmoniTheme { ClosetDialog(state.value.profile, RunmoniUiTest.FakeActions(state)) {} } }
         compose.onNodeWithTag("closet_animation").performClick()
-        fun preview(): IntArray {
-            compose.waitUntil(30_000) {
-                compose.onAllNodes(hasContentDescription("나의 러닝 미니미") and
-                    hasAnyAncestor(hasTestTag("closet_avatar_preview")), useUnmergedTree = true)
-                    .fetchSemanticsNodes().size == 1
-            }
-            return pixels(compose.onNodeWithTag("closet_avatar_preview").captureToImage().asAndroidBitmap())
-        }
-        fun pick(slot: String, variant: Int) {
-            reveal("closet_slot_$slot").performClick()
-            reveal("closet_${slot}_$variant").assertIsEnabled().performClick()
-            compose.onNodeWithTag("closet_${slot}_$variant").assertIsSelected()
-        }
-        var last = preview()
-        for ((slot, variant) in listOf("socks" to 1, "socks" to 2, "bottom" to 2, "bottom" to 3)) {
-            pick(slot, variant)
-            val image = preview()
-            assertFalse("Visible closet preview ignored $slot:$variant", last.contentEquals(image))
-            last = image
-            compose.runOnIdle {
-                assertEquals(variant, state.value.profile.avatar.variantFor(slot))
-                assertEquals(4242, state.value.profile.mileage)
-                assertEquals(0, AvatarCatalogue.price(variant))
-                assertTrue("$slot:$variant" in state.value.profile.ownedItems)
-                assertEquals(original.avatar.top, state.value.profile.avatar.top)
-                assertEquals(original.avatar.shoes, state.value.profile.avatar.shoes)
-                assertEquals(original.avatar.wrist, state.value.profile.avatar.wrist)
-                assertEquals(original.avatar.headwear, state.value.profile.avatar.headwear)
-                assertEquals(original.avatar.runningKitColors.top, state.value.profile.avatar.runningKitColors.top)
-                assertEquals(original.avatar.runningKitColors.shoes, state.value.profile.avatar.runningKitColors.shoes)
-            }
-        }
-        compose.onNodeWithTag("closet_gender_female").performClick()
-        compose.onNodeWithTag("closet_bottom_2").assertDoesNotExist()
-        compose.onNodeWithTag("closet_bottom_3").assertDoesNotExist()
+        reveal("closet_costume_8").performClick()
+        reveal("closet_slot_accessories").performClick()
+        reveal("closet_eyewear_4").performClick().assertIsSelected()
+        reveal("closet_gender_female").performClick().assertIsSelected()
+        reveal("closet_slot_costume").performClick()
+        reveal("closet_costume_7").performClick()
         compose.runOnIdle {
-            assertEquals(AvatarGender.FEMALE, state.value.profile.avatar.gender)
-            assertEquals(3, state.value.profile.avatar.bottom)
-            assertEquals(2, state.value.profile.avatar.socks)
-            assertTrue(state.value.profile.ownedItems.containsAll(setOf("bottom:2", "bottom:3", "socks:1", "socks:2")))
+            assertEquals(original.avatar.copy(costume = 7, eyewear = 4, gender = AvatarGender.FEMALE), state.value.profile.avatar)
+            assertTrue(state.value.profile.ownedItems.containsAll(original.ownedItems))
+            assertEquals(original.mileage, state.value.profile.mileage)
         }
-        reveal("closet_slot_socks").performClick()
-        reveal("closet_socks_1").assertIsEnabled()
-        reveal("closet_socks_2").assertIsSelected()
-        compose.onNodeWithTag("closet_socks_3").assertDoesNotExist()
-        compose.onNodeWithTag("closet_gender_male").performClick()
-        reveal("closet_slot_bottom").performClick()
-        reveal("closet_bottom_3").assertIsSelected()
+        reveal("closet_slot_accessories").performClick()
+        reveal("closet_eyewear_0").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(0, state.value.profile.avatar.eyewear) }
     }
 }

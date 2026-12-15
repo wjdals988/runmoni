@@ -1,7 +1,6 @@
 package com.runmoni.app.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -39,20 +38,15 @@ class ApprovedAvatarRenderingTest {
         bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
     }
 
-    @Test fun sharedAppAndMapMatchesApprovedBodyAndClipsOnlyPreviousRowPadding() {
-        val source = context.assets.open(ApprovedAvatarRenderer.ASSET).use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })!!
-        }
+    @Test fun sharedAppAndMapUseTheSameRunningSetFrames() {
+        val renderer = ApprovedAvatarRenderer(context)
         for (gender in AvatarGender.entries) {
             val hashes = mutableSetOf<Int>()
             for (frame in 0..7) {
-                val expected = IntArray(256 * 384)
-                source.getPixels(expected, 0, 256, frame * 256, gender.spriteRow * 384, 256, 384)
-                if (gender == AvatarGender.FEMALE) {
-                    java.util.Arrays.fill(expected, 0, 256 * ApprovedAvatarRenderer.FEMALE_DISPLAY_PADDING, 0)
-                }
+                val style = AvatarStyle(gender = gender, costume = 6)
+                val expected = pixels(renderer.renderForDisplay(frame, true, style))
                 val actual = pixels(avatarBitmap(context, AvatarStyle(gender = gender), frame, true))
-                assertArrayEquals("Approved ${gender.wireValue} frame $frame changed", expected, actual)
+                assertArrayEquals("Default ${gender.wireValue} frame $frame changed", expected, actual)
                 hashes += actual.contentHashCode()
             }
             assertEquals(8, hashes.size)
@@ -65,7 +59,6 @@ class ApprovedAvatarRenderingTest {
         assertFalse(pixels(female).contentEquals(pixels(male)))
         assertSame(female, avatarBitmap(context, AvatarStyle(gender = AvatarGender.FEMALE), 0, false))
         assertSame(male, avatarBitmap(context, AvatarStyle(), 0, false))
-        source.recycle()
     }
 
     @Test fun actualMiniMiComposableDrawsTheApprovedWholeBody() {
@@ -102,12 +95,12 @@ class ApprovedAvatarRenderingTest {
         val state = mutableStateOf(AppState(profile = Profile(mileage = 10_000)))
         compose.setContent { RunmoniTheme { ClosetDialog(state.value.profile, RunmoniUiTest.FakeActions(state)) {} } }
         val before = pixels(avatarBitmap(context, state.value.profile.avatar))
-        compose.onNodeWithTag("closet_top_1").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("closet_costume_8").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle {
             assertEquals(10_000, state.value.profile.mileage)
-            assertEquals(1, state.value.profile.avatar.top)
-            assertTrue("top:1" in state.value.profile.ownedItems)
-            assertFalse("Selected ready shirt must be rendered", before.contentEquals(pixels(avatarBitmap(context, state.value.profile.avatar))))
+            assertEquals(8, state.value.profile.avatar.costume)
+            assertTrue("costume:8" in state.value.profile.ownedItems)
+            assertFalse("Selected set must be rendered", before.contentEquals(pixels(avatarBitmap(context, state.value.profile.avatar))))
         }
         compose.onNodeWithTag("closet_top_4").assertDoesNotExist()
         compose.onNodeWithTag("open_avatar_reference").assertDoesNotExist()

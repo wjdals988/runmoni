@@ -45,6 +45,7 @@ internal fun MiniMi(
     frameOverride: Int? = null,
     // Optional draw observer: fixed previews can prioritize their first real frame.
     onFrameRendered: ((Int) -> Unit)? = null,
+    portrait: Boolean = false,
     // Controlled I/O for loading/retry verification; production uses the approved asset.
     frameLoader: (suspend (Int, Boolean) -> Bitmap)? = null,
 ) {
@@ -105,10 +106,13 @@ internal fun MiniMi(
                     val requested = if (playing) frame else fixedFrame
                     val renderedFrame = requested.takeIf(additional.frames::containsKey) ?: 0
                     val image = additional.frames[renderedFrame] ?: fallback
-                    val scale = minOf(size.width / ApprovedAvatarRenderer.WIDTH, size.height / ApprovedAvatarRenderer.HEIGHT)
-                    val width = (ApprovedAvatarRenderer.WIDTH * scale).roundToInt().coerceAtLeast(1)
-                    val height = (ApprovedAvatarRenderer.HEIGHT * scale).roundToInt().coerceAtLeast(1)
-                    drawImage(image, dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
+                    val source = if (portrait) IntSize(174, 124) else IntSize(image.width, image.height)
+                    val offset = if (portrait) IntOffset(65, 72) else IntOffset.Zero
+                    val scale = minOf(size.width / source.width, size.height / source.height)
+                    val width = (source.width * scale).roundToInt().coerceAtLeast(1)
+                    val height = (source.height * scale).roundToInt().coerceAtLeast(1)
+                    drawImage(image, srcOffset = offset, srcSize = source,
+                        dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
                         dstSize = IntSize(width, height), filterQuality = FilterQuality.Low)
                     onFrameRendered?.invoke(renderedFrame)
                 }
