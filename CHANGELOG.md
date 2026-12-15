@@ -1,3 +1,9 @@
+# 0.22.0-dev 미니미 달리기와 60fps 드론뷰
+
+- 미니미의 얼굴과 착장을 새로 그리고, 48개 자세로 어깨와 골반이 자연스럽게 움직이도록 했어요.
+- 코스 드론뷰를 초당 60프레임으로 저장해요. 드론뷰와 완주 카드에 앱과 같은 흑백 색상을 적용했어요.
+- 사진과 영상 탭에서 공유 방식을 고르고, 기록과 경로를 선명하게 유지한 채 배경만 투명하게 조절할 수 있어요.
+
 # 0.21.0-dev 흑백 테마와 공유 투명도
 
 한국 시간 2026-12-14 21:51에 기존 배포 키로 서명한 개발 프리뷰(code 48)를 공개했다. APK 출처는 `65c40a06861ac78caa06bc3d64c223aa6533c65e`이며 크기는 177,210,315바이트다. SHA-256은 `077d89b5f5aa20e3eab1bf16f70358bbc7ce17329353097cc08b550b2a6d88ac`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.21.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49285815187) · [검수 화면](docs/app-review/monochrome-share/README.md)
