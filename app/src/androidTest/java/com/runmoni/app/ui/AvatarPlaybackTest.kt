@@ -93,13 +93,13 @@ class AvatarPlaybackTest {
                     val phase=if(activeStart == null) "preparing" else "playback"
                     val origin=activeStart ?: started
                     val budget=if(activeStart == null) 30_000L else 6_000L
-                    if(now-origin in 0L..budget && drawn.add(index)) android.util.Log.i("RunmoniAvatarClock",
+                    if(now-origin in 0L..budget && drawn.add(index / com.runmoni.app.avatar.Stride.STEPS)) android.util.Log.i("RunmoniAvatarClock",
                         "run=$started phase=$phase frame=$index phaseElapsedMillis=${now-origin} elapsedMillis=${now-started}")
                 } }) }
         }
         try {
             // A single prepared frame can only draw0. With no override, a positive
-            // frame proves the complete eight-frame clip and real playback are ready.
+            // frame proves the complete interpolated clip and real playback are ready.
             // Preparation is separately bounded; it is not a six-second startup SLA.
             val remainingPreparation=30_000L-(SystemClock.uptimeMillis()-started)
             assertTrue("Avatar preparation exceeded its separate30s budget", remainingPreparation > 0L)

@@ -72,7 +72,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     private val girl = s.gender == AvatarGender.FEMALE
     private val kit = s.runningKitColors
     private val set = s.costume
-    private val bob = intArrayOf(0, 5, 10, 4)[frame % 4]
+    private val bob = bounce[frame]
     private val suit = intArrayOf(0,0xc62c43,0,0,0xb97448,GOLD,0x4960ad,PINE,0x34324f)[set]
     private val top = fabric(kit.top, intArrayOf(if (girl) MINT else RED,MINT,BLUE,GOLD,0,0,PURPLE,RED,BLUE,0xe6903f,MINT,NIGHT,PINE)[s.top])
     private val bottom = fabric(kit.bottom, intArrayOf(NIGHT,0x302944,PINE,RED,0,0,0x8364a4,0x294c6a,0x34635b,0x354885,0x29263d,0x546043)[s.bottom])
@@ -145,10 +145,24 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             Step(142,313,92,303,74,110,241,138,230),
             Step(166,291,142,333,26,82,235,90,252)
         )
+        val bounce = IntArray(Stride.COUNT) { frame ->
+            Stride.sample(frame) { intArrayOf(0,5,10,4)[it%4] }
+        }
+        val poses = Array(Stride.COUNT) { frame ->
+            fun at(property: (Step) -> Int) = Stride.sample(frame) { property(cycle[it]) }
+            val tilt = at(Step::tilt)
+            // During toe-off the rotating sole extends below both key poses.
+            val angle = Math.toRadians(tilt.toDouble())
+            val low = maxOf(25*cos(angle)-13*sin(angle), 27*cos(angle)+19*sin(angle),
+                21*cos(angle)+39*sin(angle), 14*cos(angle)+48*sin(angle))
+            val ankleY = minOf(at(Step::ay), 382-ceil(low).toInt())
+            Step(at(Step::kx),at(Step::ky),at(Step::ax),ankleY,tilt,
+                at(Step::ex),at(Step::ey),at(Step::hx),at(Step::hy))
+        }
     }
     fun paint(sheet: Bitmap, src: Rect, head: RunnerArtwork.Head) {
-        val near = cycle[frame]
-        val far = cycle[(frame+4)%8]
+        val near = poses[frame]
+        val far = poses[(frame+Stride.COUNT/2)%Stride.COUNT]
         leg(far,false)
         arm(far,false)
         leg(near,true)

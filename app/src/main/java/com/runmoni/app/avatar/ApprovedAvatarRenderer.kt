@@ -194,9 +194,11 @@ class ApprovedAvatarRenderer(context: Context) {
         colors: RunningKitColors = RunningKitColors()): Bitmap =
         renderForDisplay(frame, running, AvatarStyle(gender = gender, runningKitColors = colors))
 
+    fun renderForDisplay(frame: Int, running: Boolean, style: AvatarStyle): Bitmap =
+        renderStride(if (running) Math.floorMod(frame, FRAMES) * Stride.STEPS else 0, style)
+
     @Synchronized
-    fun renderForDisplay(frame: Int, running: Boolean, style: AvatarStyle): Bitmap {
-        val selected = if (running) Math.floorMod(frame, FRAMES) else 0
+    internal fun renderStride(selected: Int, style: AvatarStyle): Bitmap {
         val key = "runner-sd|$selected|$style"
         colored.get(key)?.let { return it }
         return runner.draw(style, selected).also { colored.put(key, it) }

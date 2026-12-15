@@ -45,6 +45,23 @@ class RunVideoEncoderTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val directory get() = File(context.cacheDir, "design-review/videos").apply { mkdirs() }
 
+    @Test fun courseProducesSixHundredEvenlyTimedFrames() = runBlocking {
+        val output = File(directory,"course60.mp4")
+        val frames = List(com.runmoni.app.avatar.Stride.COUNT) {
+            com.runmoni.app.ui.strideBitmap(context,AvatarStyle(),it)
+        }
+        RunVideoEncoder(context).encode(output,RunVideoMode.COURSE,painter(frames),null,0,10_000,true) {}
+        assertVideo(output,10_000)
+        withTracks(output) { extractor ->
+            extractor.selectTrack(0)
+            repeat(600) { frame ->
+                assertTrue("Timestamp at $frame", abs(extractor.sampleTime - frame*1_000_000L/60) < 100)
+                extractor.advance()
+            }
+            assertEquals(-1L,extractor.sampleTime)
+        }
+    }
+
     @Test fun finishCourseAndTrimmedRotatedFootageProduceActualSilentMp4s() = runBlocking {
         val sourceFile = source()
         try {
