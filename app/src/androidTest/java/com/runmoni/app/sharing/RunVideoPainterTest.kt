@@ -32,7 +32,7 @@ class RunVideoPainterTest {
                 RunVideoPainter(content, null, emptyList(), transparency = percent)
                     .draw(Canvas(frame), RunVideoMode.FOOTAGE, 0, 1000)
                 assertTrue((80..138).any { y -> (60..320).any { x -> android.graphics.Color.alpha(frame.getPixel(x, y)) == 255 } })
-                return android.graphics.Color.alpha(frame.getPixel(60, 60))
+                return android.graphics.Color.alpha(frame.getPixel(290, 60))
             }
             assertEquals(200, alphaAt(0))
             assertTrue(alphaAt(50) in 99..101)
