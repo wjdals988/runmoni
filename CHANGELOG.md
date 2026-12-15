@@ -1,5 +1,7 @@
 # 0.23.0-dev 미니미 옷장과 달리기 개선
 
+한국 시간 2026-12-15 16:43에 기존 배포 키로 서명한 개발 프리뷰(code 50)를 공개했다. APK 출처는 `a6c5cf884f4c50ab4fa81211ef8a245dc9f399f5`이며 크기는 182,117,567바이트다. SHA-256은 `e53f235b8a4c23a561139474f3a2744372efca39f29689a9680a1989b0a8e972`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.23.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49486647693) · [검수 화면](docs/app-review/runner-tailoring/README.md)
+
 - 옷장 왼쪽에서 부위를 고르고 오른쪽 두 열에서 아이템을 비교할 수 있어요.
 - 달릴 때 팔꿈치와 무릎이 더 자연스럽게 이어지도록 다듬고 여성 미니미의 머리 위치와 옷의 실루엣을 조정했어요.
 - 러닝복과 신발, 모자, 워치, 수분 조끼에 패널과 반사띠 등 디테일을 더했어요.
