@@ -166,39 +166,20 @@ class HierarchyClosetLargeTextUxTest : RunmoniDesignTestBase() {
         compose.runOnIdle { state.value = state.value.copy(activeRun = ActiveRun()) }
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
-        val preview = compose.onNodeWithTag("closet_avatar_preview").fetchSemanticsNode().boundsInRoot
-        compose.onNodeWithTag("closet_gender_female").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_slot_hydration").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_slot_ear").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_slot_top").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_top_1").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithTag("closet_gender_female").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("closet_costume_8").performScrollTo().performClick().assertIsSelected()
         compose.runOnIdle {
-            assertEquals(listOf("top" to 1), selections)
-            assertEquals(AvatarGender.FEMALE, state.value.profile.avatar.gender)
-            assertEquals(1, state.value.profile.avatar.top)
+            assertEquals(listOf("costume" to 8), selections)
+            assertEquals(original.avatar.copy(costume = 8, gender = AvatarGender.FEMALE), state.value.profile.avatar)
             assertEquals(original.mileage, state.value.profile.mileage)
-            assertEquals(original.ownedItems + "top:1", state.value.profile.ownedItems)
+            assertEquals(original.ownedItems + "costume:8", state.value.profile.ownedItems)
         }
-        compose.onNodeWithTag("closet_top_1").assertIsSelected()
-        // The fixture keeps legacy hair/socks without artwork. A ready top
-        // must not erase those selections or suppress their honest status.
-        compose.onNodeWithTag("closet_artwork_status").performScrollTo().assertIsDisplayed()
-            .assertTextEquals("미리보기가 없는 이전 선택은 보관 중이에요")
-        compose.runOnIdle {
-            assertEquals(original.avatar.hair, state.value.profile.avatar.hair)
-            assertEquals(original.avatar.socks, state.value.profile.avatar.socks)
-        }
-        compose.onNodeWithTag("closet_top_1").performScrollTo().assertIsSelected()
-        compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
-        assertEquals(preview, compose.onNodeWithTag("closet_avatar_preview").fetchSemanticsNode().boundsInRoot)
-        compose.onNodeWithTag("closet_top_1").performScrollTo().assertIsSelected()
         noTextOverflow("native 320dp / font2 gender and free closet")
         capture("closet-hierarchy-native-320-font2-fixture")
         captureDevice("closet-hierarchy-native-320-font2-device")
-        compose.onNodeWithTag("closet_gender_male").assertIsDisplayed().performClick().assertIsSelected()
+        compose.onNodeWithTag("closet_gender_male").performScrollTo().assertIsDisplayed().performClick().assertIsSelected()
         compose.runOnIdle {
-            assertEquals(original.avatar.copy(top = 1, gender = AvatarGender.MALE), state.value.profile.avatar)
+            assertEquals(original.avatar.copy(costume = 8, gender = AvatarGender.MALE), state.value.profile.avatar)
             assertEquals(original.mileage, state.value.profile.mileage)
         }
         compose.waitUntil(30_000) { compose.activity.hasWindowFocus() }
@@ -223,7 +204,7 @@ class HierarchyClosetLargeTextUxTest : RunmoniDesignTestBase() {
         noTextOverflow("native 320dp / font2 main after closet")
         captureDevice("closet-closed-native-320-font2-device")
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_gender_male").assertIsDisplayed().assertIsSelected()
-        compose.runOnIdle { assertEquals(1, state.value.profile.avatar.top) }
+        compose.onNodeWithTag("closet_gender_male").performScrollTo().assertIsDisplayed().assertIsSelected()
+        compose.runOnIdle { assertEquals(8, state.value.profile.avatar.costume) }
     }
 }

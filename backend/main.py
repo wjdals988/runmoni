@@ -56,9 +56,9 @@ CATALOGUE = [{"id": f"{slot}:{variant}", "name": f"{label} {variant + 1}", "cost
     {"id": "bottom:6", "name": "에어 메시 하의", "cost": 0, "slot": "bottom", "value": 6},
     {"id": "bottom:7", "name": "컴프레션 패널 하의", "cost": 0, "slot": "bottom", "value": 7},
     {"id": "bottom:8", "name": "리플렉트 트레일 하의", "cost": 0, "slot": "bottom", "value": 8},
-    {"id": "costume:6", "name": "트랙 클럽 세트", "cost": 0, "slot": "costume", "value": 6},
-    {"id": "costume:7", "name": "포레스트 트레일 세트", "cost": 0, "slot": "costume", "value": 7},
-    {"id": "costume:8", "name": "나이트 페이서 세트", "cost": 0, "slot": "costume", "value": 8},
+    {"id": "costume:6", "name": "레트로 레이싱", "cost": 0, "slot": "costume", "value": 6},
+    {"id": "costume:7", "name": "아웃도어 트레일", "cost": 0, "slot": "costume", "value": 7},
+    {"id": "costume:8", "name": "네온 나이트", "cost": 0, "slot": "costume", "value": 8},
     {"id": "socks:5", "name": "트윈 스트라이프 크루", "cost": 0, "slot": "socks", "value": 5},
     {"id": "socks:6", "name": "컴프레션 니삭스", "cost": 0, "slot": "socks", "value": 6},
     {"id": "socks:7", "name": "테크 도트 크루", "cost": 0, "slot": "socks", "value": 7},
@@ -98,6 +98,21 @@ CATALOGUE = [{"id": f"{slot}:{variant}", "name": f"{label} {variant + 1}", "cost
         ("hydration", 7, "듀얼 플라스크 조끼"),
         ("waist", 7, "레이스 젤 벨트"),
         ("eyewear", 7, "나이트 로우프로파일 실드"),
+        ("costume", 9, "블루 볼트"),
+        ("costume", 10, "딸기 세일러"),
+        ("costume", 11, "모노 테크"),
+        ("costume", 12, "선샤인 아노락"),
+        ("costume", 13, "오션 웨이브"),
+        ("costume", 14, "버건디 클럽"),
+        ("costume", 15, "스노우 패딩"),
+        ("costume", 16, "체커 스프린트"),
+        ("costume", 17, "문라이트"),
+        ("costume", 18, "포켓 캠프"),
+        ("costume", 19, "봄 · 벚꽃 윈드"),
+        ("costume", 20, "여름 · 쿨 메시"),
+        ("costume", 21, "가을 · 메이플"),
+        ("costume", 22, "겨울 · 폴라"),
+        ("costume", 23, "바닷가 러닝"),
     )
 ]
 
@@ -130,7 +145,7 @@ def migrated_owned(items):
 def costume_covers(costume):
     if costume in {1, 4, 5}:
         return {"headwear", "top", "bottom", "socks", "shoes"}
-    if costume in {6, 7, 8}:
+    if costume in range(6, 24):
         return {"top", "bottom", "socks", "shoes"}
     return {"top", "bottom"} if costume in {2, 3} else set()
 LOG = logging.getLogger("runmoni")

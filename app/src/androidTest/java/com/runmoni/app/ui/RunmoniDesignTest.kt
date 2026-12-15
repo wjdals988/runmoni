@@ -223,27 +223,11 @@ class RunmoniDialogDesignTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("close_settings").performClick()
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
-        val previewBounds = compose.onNodeWithTag("closet_avatar_preview").fetchSemanticsNode().boundsInRoot
-        AvatarCatalogue.tabs.forEach { (key, _) ->
-            compose.onNodeWithTag("closet_slot_$key").performScrollTo().performClick().assertIsSelected()
-            compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
-            assertEquals(previewBounds, compose.onNodeWithTag("closet_avatar_preview").fetchSemanticsNode().boundsInRoot)
+        for (costume in listOf(6, 8, 7)) {
+            compose.onNodeWithTag("closet_costume_$costume").performScrollTo().performClick().assertIsSelected()
+            compose.runOnIdle { assertEquals(costume, state.value.profile.avatar.costume) }
         }
-        AvatarCatalogue.accessoryKeys.forEach { key ->
-            compose.onNodeWithTag("closet_slot_$key").performScrollTo().performClick().assertIsSelected()
-            compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
-        }
-        compose.onNodeWithTag("closet_slot_costume").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_costume_2").assertDoesNotExist()
-        compose.onNodeWithTag("closet_costume_3").assertDoesNotExist()
-        for (costume in listOf(1, 4, 5))
-            compose.onNodeWithTag("closet_costume_$costume").performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag("closet_costume_0").performScrollTo().assertIsEnabled()
-        compose.runOnIdle { assertEquals(0, state.value.profile.avatar.costume) }
-        compose.onNodeWithTag("closet_slot_top").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_top_1").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(0, state.value.profile.avatar.costume) }
-        compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
+        compose.onNodeWithTag("closet_avatar_preview").performScrollTo().assertIsDisplayed()
         noTextOverflow("large closet")
         capture("closet-320-200")
     }

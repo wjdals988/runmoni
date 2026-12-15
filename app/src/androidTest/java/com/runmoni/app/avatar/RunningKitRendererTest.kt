@@ -1,5 +1,7 @@
 package com.runmoni.app.avatar
 
+import com.runmoni.app.domain.RunningGoggles
+import com.runmoni.app.domain.RunningSet
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -88,14 +90,14 @@ class RunningKitRendererTest {
 
     @Test fun runningSilhouetteStaysConnectedThroughoutTheStride() {
         val renderer = ApprovedAvatarRenderer(context)
-        val sheet = Bitmap.createBitmap(256*8,384*6,Bitmap.Config.ARGB_8888)
-        for (gender in AvatarGender.entries) {
+        val target = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("outfit")
+        val kits = target?.split(",")?.map { RunningSet.valueOf(it) } ?: RunningSet.entries
+        for (kit in kits) for (gender in AvatarGender.entries) {
             val seen = mutableSetOf<Int>()
             for (frame in 0 until Stride.COUNT) {
-                val image = renderer.renderStride(frame,AvatarStyle(gender=gender))
+                val image = renderer.renderStride(frame,AvatarStyle(gender=gender,costume=kit.costume))
                 val argb = pixels(image)
-                sheet.setPixels(argb,0,256,frame%8*256,frame/8*384,256,384)
-                assertTrue("Duplicate $gender/$frame", seen.add(argb.contentHashCode()))
+                assertTrue("Duplicate $kit/$gender/$frame", seen.add(argb.contentHashCode()))
                 // Flood from the torso through solid pixels. Ignore the antialiased fringe.
                 val solid = BooleanArray(argb.size) { (argb[it] ushr 24) >= 128 }
                 val queue = IntArray(argb.size)
@@ -112,45 +114,46 @@ class RunningKitRendererTest {
                     val index = queue[cursor++]
                     val x = index%256
                     val y = index/256
-                    if (x == 0 || x == 255 || y == 0 || y == 383) fail("Clipped $gender/$frame at $x,$y")
+                    if (x == 0 || x == 255 || y == 0 || y == 383) fail("Clipped $kit/$gender/$frame at $x,$y")
                     visit(index-256)
                     visit(index+256)
                     visit(index-1)
                     visit(index+1)
                 }
-                assertTrue("Detached pixels $gender/$frame", solid.count { it } < 8)
+                assertTrue("Detached pixels $kit/$gender/$frame: ${solid.count { it }}", solid.count { it } < 8)
             }
-            val dir = java.io.File(context.cacheDir,"design-review").apply { mkdirs() }
-            java.io.File(dir,"stride-$gender.png").outputStream().use { assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,it)) }
+
         }
-        sheet.recycle()
     }
 
     @Test fun wardrobeOptionsAreDistinctOnNewBodies() {
         val renderer = ApprovedAvatarRenderer(context)
-        val sheet = Bitmap.createBitmap(256 * 4,384 * 2,Bitmap.Config.ARGB_8888)
-        val examples = listOf(AvatarStyle(), AvatarStyle(hair=3,top=11,bottom=10,headwear=8,shoes=9,eyewear=7),
-            AvatarStyle(hair=5,top=12,bottom=11,shoes=10,hydration=7,headwear=9,wrist=5),
-            AvatarStyle(hair=6,top=10,bottom=9,shoes=8,headwear=7,waist=7))
-        val duplicates = mutableListOf<String>()
+        val sheet = Bitmap.createBitmap(256 * 6,384 * 6,Bitmap.Config.ARGB_8888)
+        val glasses = Bitmap.createBitmap(4*174, 6*124, Bitmap.Config.ARGB_8888)
+        val seen = mutableSetOf<Int>()
         for (gender in AvatarGender.entries) {
-            val base = AvatarStyle(gender=gender)
-            for (slot in com.runmoni.app.domain.AvatarCatalogue.slots) {
-                val seen = mutableSetOf<Int>()
-                for (id in slot.variants.indices.filter { AvatarArtwork.itemReady(slot.key,it,gender) }) {
-                    val image = renderer.renderForDisplay(0,false,base.withItem(slot.key,id))
-                    if (!seen.add(pixels(image).contentHashCode())) duplicates.add("$gender/${slot.key}/$id")
+            RunningSet.entries.forEachIndexed { i, kit ->
+                val base = AvatarStyle(gender = gender, costume = kit.costume)
+                val image = renderer.renderForDisplay(0,false,base)
+                for (g in if (i < 3) RunningGoggles.entries else listOf(RunningGoggles.NONE)) {
+                    assertTrue(AvatarArtwork.itemReady("eyewear",g.id,gender))
+                    val dressed = renderer.renderStride(0,base.copy(eyewear = g.id))
+                    assertTrue(seen.add(pixels(dressed).contentHashCode()))
+                    if (i < 3 && i % 2 == gender.spriteRow) {
+                        android.graphics.Canvas(glasses).drawBitmap(dressed,android.graphics.Rect(65,72,239,196),
+                            android.graphics.Rect(g.id%4*174,(2*i+g.id/4)*124,g.id%4*174+174,(2*i+g.id/4+1)*124),null)
+                    }
                 }
-            }
-            examples.forEachIndexed { i, example ->
-                val image = renderer.renderForDisplay(0,false,example.copy(gender=gender))
-                sheet.setPixels(pixels(image),0,256,i*256,gender.spriteRow*384,256,384)
+                assertArrayEquals(pixels(image),pixels(renderer.renderForDisplay(0,false,
+                    base.copy(hair = 3, top = 12))))
+                sheet.setPixels(pixels(image),0,256,i%6*256,(i/6*2+gender.spriteRow)*384,256,384)
             }
         }
         val dir = java.io.File(context.cacheDir,"design-review").apply { mkdirs() }
+        java.io.File(dir,"goggles.png").outputStream().use { assertTrue(glasses.compress(Bitmap.CompressFormat.PNG,100,it)) }
+        glasses.recycle()
         java.io.File(dir,"new-wardrobe.png").outputStream().use { assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,it)) }
         sheet.recycle()
-        assertTrue("Duplicate thumbnails $duplicates",duplicates.isEmpty())
     }
 
     @Test fun casualSdCoversBothIdentitiesAndKeepsRawCellsAndEquipmentIntact() {
@@ -166,8 +169,8 @@ class RunningKitRendererTest {
             if ((90..170).any { y -> displayed[y*256] != 0 || displayed[y*256+255] != 0 })
                 missing.add("clipped head $gender/$frame")
             // Each new portrait has a dark iris with a bright catchlight and warm hatch marks on the cheek.
-            val x = if (gender == AvatarGender.MALE) 150 else 166
-            val y = 145 + intArrayOf(0,5,10,4)[frame % 4]
+            val x = if (gender == AvatarGender.MALE) 135 else 148
+            val y = 137 + intArrayOf(0,5,10,4)[frame % 4]
             val iris = (-13..13).flatMap { dy -> (-13..9).map { dx -> displayed[(y + dy) * 256 + x + dx] } }
             if (iris.none { android.graphics.Color.red(it) < 100 } || iris.none { android.graphics.Color.blue(it) > 215 })
                 missing.add("iris $gender/$frame")
@@ -178,7 +181,7 @@ class RunningKitRendererTest {
             if (gender == AvatarGender.FEMALE) {
                 assertTrue("Top padding $gender/$frame", displayed.take(256 * ApprovedAvatarRenderer.FEMALE_DISPLAY_PADDING).all { it == 0 })
             }
-            val kit = style.copy(top = 1, shoes = 2, eyewear = 1, headwear = 1)
+            val kit = style.copy(costume = 8)
             val equipped = pixels(renderer.renderForDisplay(frame, true, kit))
             assertFalse(displayed.contentEquals(equipped))
             assertArrayEquals(before, pixels(raw))

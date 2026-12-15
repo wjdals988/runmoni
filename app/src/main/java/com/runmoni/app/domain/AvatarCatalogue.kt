@@ -12,7 +12,7 @@ object AvatarCatalogue {
         AvatarSlot("face", "얼굴", listOf("편안한 표정", "활짝 웃음", "집중하는 표정", "윙크", "선스틱 라인", "트랙 페이스 마크", "스포츠 페이스 패치")),
         AvatarSlot("top", "상의", listOf("코랄 싱글렛", "민트 러닝 반팔", "블루 긴팔", "옐로 바람막이", "스포츠 브라탑", "크롭 기능성 티", "메시 러닝 저지", "패널 레이싱 티", "하프집 테크 롱슬리브", "레이스 쉘 재킷")),
         AvatarSlot("bottom", "하의", listOf("네이비 쇼츠", "러닝 타이츠", "그린 쇼츠", "코랄 쇼츠", "하이웨이스트 바이커쇼츠", "스플릿 레이싱 쇼츠", "에어 메시 하의", "컴프레션 패널 하의", "리플렉트 트레일 하의")),
-        AvatarSlot("costume", "세트", listOf("일반 러닝복", "산타 러너", "스포츠 원피스 수영복", "스포츠 비키니", "곰인형 코스튬", "골든 마스코트", "트랙 클럽 세트", "포레스트 트레일 세트", "나이트 페이서 세트")),
+        AvatarSlot("costume", "세트", listOf("일반 러닝복", "산타 러너", "스포츠 원피스 수영복", "스포츠 비키니", "곰인형 코스튬", "골든 마스코트", RunningSet.RACE.label, RunningSet.TRAIL.label, RunningSet.NIGHT.label) + RunningSet.entries.filter { it.layered }.map { it.label }),
         AvatarSlot("socks", "양말", listOf("발목 양말", "크루 양말", "니삭스", "양말 없음", "리브 크루삭스", "트윈 스트라이프 크루", "컴프레션 니삭스", "테크 도트 크루")),
         AvatarSlot("shoes", "신발", listOf("민트 러닝화", "코랄 러닝화", "블루 러닝화", "골드 러닝화", "패널 러닝화", "웨이브 패널 러닝화", "케이지 트레일 러닝화", "레이스 플라이 러닝화")),
         AvatarSlot("ear", "이어폰", listOf("귀 장비 없음", "오픈형 이어폰", "스포츠 이어버드", "스포츠 헤드셋", "골전도 플렉스", "스포츠 클립 이어폰", "테크 메시 헤드셋")),
@@ -42,7 +42,7 @@ object AvatarCatalogue {
     fun coveredSlots(costume: Int): Set<String> = when (costume) {
         1, 4, 5 -> setOf("headwear", "top", "bottom", "socks", "shoes")
         2, 3 -> setOf("top", "bottom")
-        6, 7, 8 -> setOf("top", "bottom", "socks", "shoes")
+        in 6..23 -> setOf("top", "bottom", "socks", "shoes")
         else -> emptySet()
     }
 }

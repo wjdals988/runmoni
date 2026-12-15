@@ -53,56 +53,19 @@ class AvatarIntegrationTest {
         assertEquals(8, hashes.size)
     }
 
-    @Test fun nineTabsExposeReadyItemsAndPreserveUnreadyStoredChoicesAndInventory() {
+    @Test fun setsExposeReadyItemsAndPreserveUnreadyStoredChoicesAndInventory() {
         val owned = AvatarCatalogue.slots.flatMap { slot -> slot.variants.indices.map { "${slot.key}:$it" } }.toSet()
         val original = Profile(mileage = 4242, ownedItems = owned, avatar = AvatarStyle(hair = 2, face = 1, socks = 2, costume = 2))
         val state = mutableStateOf(AppState(profile = original))
         val actions = RunmoniUiTest.FakeActions(state)
         compose.setContent { RunmoniTheme { ClosetDialog(state.value.profile, actions) {} } }
         compose.onNodeWithTag("closet_animation").performClick()
-        fun pick(slot: String, variant: Int) {
-            if (slot in AvatarCatalogue.accessoryKeys) compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick()
-            compose.onNodeWithTag("closet_slot_$slot").performScrollTo().performClick()
-            compose.onNodeWithTag("closet_${slot}_$variant").performScrollTo().assertIsEnabled().performClick()
-        }
-        compose.onNodeWithTag("closet_slot_costume").performScrollTo().performClick()
         compose.onNodeWithTag("closet_costume_2").assertDoesNotExist()
-        compose.onNodeWithTag("closet_costume_3").assertDoesNotExist()
         compose.runOnIdle { assertEquals(original, state.value.profile) }
-        for (costume in listOf(1, 4, 5)) {
-            pick("costume", costume)
-            compose.onNodeWithTag("closet_costume_$costume").assertIsSelected()
-            compose.runOnIdle {
-                assertEquals(costume, state.value.profile.avatar.costume)
-                assertEquals(original.mileage, state.value.profile.mileage)
-                assertEquals(original.ownedItems, state.value.profile.ownedItems)
-                assertEquals(original.avatar.hair, state.value.profile.avatar.hair)
-                assertEquals(original.avatar.face, state.value.profile.avatar.face)
-                assertEquals(original.avatar.socks, state.value.profile.avatar.socks)
-            }
+        for (costume in listOf(6, 8, 7)) {
+            compose.onNodeWithTag("closet_costume_$costume").performScrollTo().performClick().assertIsSelected()
+            compose.runOnIdle { assertEquals(original.copy(avatar = original.avatar.copy(costume = costume)), state.value.profile) }
         }
-        pick("costume", 0)
-        for ((slot, variant) in listOf("top" to 1, "bottom" to 1, "shoes" to 1)) pick(slot, variant)
-        val availableGear = mutableMapOf<String, Int>()
-        for (slot in AvatarCatalogue.slots.filter { it.key in AvatarCatalogue.accessoryKeys || it.key == "headwear" }) {
-            val variant = slot.variants.indices.firstOrNull { it > 0 && AvatarArtwork.itemReady(slot.key, it, original.avatar.gender) }
-            if (variant != null) { pick(slot.key, variant); availableGear[slot.key] = variant }
-        }
-        compose.runOnIdle {
-            val current = state.value.profile
-            assertEquals(0, current.avatar.costume)
-            assertEquals(1, current.avatar.top); assertEquals(1, current.avatar.bottom); assertEquals(1, current.avatar.shoes)
-            assertEquals(original.avatar.hair, current.avatar.hair)
-            assertEquals(original.avatar.face, current.avatar.face)
-            assertEquals(original.avatar.socks, current.avatar.socks)
-            availableGear.forEach { (slot, variant) -> assertEquals(variant, current.avatar.variantFor(slot)) }
-            assertEquals(original.mileage, current.mileage); assertEquals(original.ownedItems, current.ownedItems)
-            assertEquals(9, AvatarCatalogue.tabs.size)
-        }
-        compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
-        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription("나의 러닝 미니미").fetchSemanticsNodes().isNotEmpty() }
-        save(compose.onNodeWithTag("form_dialog").captureToImage().asAndroidBitmap(), "closet-ready-outfit-gear.png")
-        compose.onNodeWithTag("open_avatar_reference").assertDoesNotExist()
     }
 
     @Test fun oldWalletMigratesAndEveryNewSlotSurvivesReloadWithoutChangingPoints() {

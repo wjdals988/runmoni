@@ -4,6 +4,7 @@ import com.runmoni.app.domain.AvatarCatalogue
 import com.runmoni.app.domain.AvatarGender
 import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunningKitColors
+import com.runmoni.app.domain.RunningSet
 import com.runmoni.app.domain.StudioCollection
 import com.runmoni.app.domain.variantFor
 import com.runmoni.app.domain.withItem
@@ -23,12 +24,12 @@ class RunnerPresenceAvatarTest {
     }
 
     @Test fun everyCatalogueIdIncluding39AppendedItemsDecodesWithoutChangingItsSlot() {
-        assertEquals(115, AvatarCatalogue.slots.sumOf { it.variants.size })
+        assertEquals(130, AvatarCatalogue.slots.sumOf { it.variants.size })
         assertEquals(AvatarCatalogue.slots.map { it.key }, appended.keys.toList())
         assertEquals(39, appended.values.sumOf { it.count() })
         appended.forEach { (slot, ids) ->
             assertEquals(3, ids.count())
-            assertEquals(ids.last + 1 + StudioCollection.inSlot(slot).size,
+            assertEquals(ids.last + 1 + StudioCollection.inSlot(slot).size + (if (slot == "costume") 15 else 0),
                 AvatarCatalogue.slots.first { it.key == slot }.variants.size)
         }
         for (slot in AvatarCatalogue.slots) for (id in slot.variants.indices) {
@@ -37,6 +38,17 @@ class RunnerPresenceAvatarTest {
             for (other in AvatarCatalogue.slots)
                 assertEquals("${slot.key}:$id changed ${other.key}", if (other.key == slot.key) id else 0,
                     decoded!!.variantFor(other.key))
+        }
+    }
+
+    @Test fun newSetsKeepPublicMarkersReadableByEarlierApps() {
+        for (kit in RunningSet.entries) {
+            val profile = AvatarStyle(costume = kit.costume, eyewear = 7)
+            val wire = RunnerPresenceRepository.publicAvatar(profile)
+            assertEquals(kit.sharedCostume, wire["costume"])
+            assertTrue(kit.sharedCostume in 6..8)
+            assertEquals(3, wire["eyewear"])
+            assertEquals(kit.costume, profile.costume)
         }
     }
 

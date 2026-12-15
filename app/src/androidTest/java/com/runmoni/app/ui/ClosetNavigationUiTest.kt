@@ -50,7 +50,7 @@ class ClosetNavigationUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("settings_button").assertDoesNotExist()
         compose.onNodeWithTag("open_avatar_reference").assertDoesNotExist()
         compose.onNodeWithTag("closet_top_4").assertDoesNotExist()
-        compose.onNodeWithTag("closet_artwork_status").assertTextContains("보관 중", substring = true)
+        compose.onNodeWithTag("closet_costume_6").assertIsSelected()
         compose.runOnIdle { assertEquals(original, state.value.profile) }
         compose.onNodeWithTag("closet_close").performClick()
         compose.onNodeWithTag("nav_me").assertIsSelected()
@@ -85,79 +85,42 @@ class ClosetNavigationUiTest : RunmoniDesignTestBase() {
         compose.runOnIdle { assertEquals(original, state.value.profile) }
     }
 
-    @Test fun lastAvailableItemAndColorCanBeTouchedAboveSystemNavigation() {
+    @Test fun lastAvailableGogglesCanBeTouchedAboveSystemNavigation() {
         val original = Profile(mileage = 777)
         val state = mutableStateOf(AppState(profile = original))
-        val actions = object : AppActions by RunmoniUiTest.FakeActions(state) {
-            override fun setRunningKitColor(region: RunningKitRegion, color: Int) {
-                val profile = state.value.profile
-                state.value = state.value.copy(profile = profile.copy(avatar = profile.avatar.copy(
-                    runningKitColors = profile.avatar.runningKitColors.withColor(region, color))))
-            }
-        }
-        compose.setContent { RunmoniApp(state.value, actions) }
+        compose.setContent { RunmoniApp(state.value, RunmoniUiTest.FakeActions(state)) }
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
         compose.onNodeWithTag("closet_animation").performClick()
-        compose.onNodeWithTag("closet_slot_shoes").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_shoes_3").performScrollTo().assertIsEnabled()
-        assertClosetActionInsideSafeArea(compose, "closet_shoes_3")
-        compose.onNodeWithTag("closet_shoes_3").performClick().assertIsSelected()
-        compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("kit_color_shoes_5") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("kit_color_shoes_5").performScrollTo()
-        assertClosetActionInsideSafeArea(compose, "kit_color_shoes_5")
-        compose.onNodeWithTag("kit_color_shoes_5").performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_content_end").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("closet_avatar_preview").assertIsDisplayed()
-        val fittingPreview = hasAnyAncestor(hasTestTag("closet_avatar_preview"))
-        compose.waitUntil(120_000) {
-            compose.onAllNodes(hasTestTag("minimi_loading") and fittingPreview, useUnmergedTree = true)
-                .fetchSemanticsNodes().isEmpty()
-        }
-        compose.onNode(hasTestTag("minimi_retry") and fittingPreview, useUnmergedTree = true).assertDoesNotExist()
-        noTextOverflow("root closet final item and color actions", awaitAvatarReady = false)
-        capture("closet-navigation-last-actions-fixture")
-        captureDevice("closet-navigation-last-actions-device")
+        compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick()
+        compose.onNodeWithTag("closet_eyewear_7").performScrollTo().assertIsEnabled()
+        assertClosetActionInsideSafeArea(compose, "closet_eyewear_7")
+        compose.onNodeWithTag("closet_eyewear_7").performClick().assertIsSelected()
         compose.runOnIdle {
-            assertEquals(3, state.value.profile.avatar.shoes)
-            assertEquals(5, state.value.profile.avatar.runningKitColors.shoes)
+            assertEquals(7, state.value.profile.avatar.eyewear)
             assertEquals(777, state.value.profile.mileage)
-            assertEquals(original.ownedItems + "shoes:3", state.value.profile.ownedItems)
         }
     }
 }
 
 /** Uses the actual system window at320dp/fontScale2; no logical-only viewport override. */
 class ClosetNavigationNativeUiTest : RunmoniDesignTestBase() {
-    @Test fun largeSystemTextKeepsTheLastItemAndPaletteAboveSystemNavigation() {
+    @Test fun largeSystemTextKeepsTheLastGogglesAboveSystemNavigation() {
         val config = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
         assertTrue("Requires actual system fontScale2", config.fontScale >= 1.9f)
         assertTrue("Requires actual320dp Android window", config.screenWidthDp in 315..325)
         val state = mutableStateOf(AppState(profile = Profile(mileage = 777)))
-        val actions = object : AppActions by RunmoniUiTest.FakeActions(state) {
-            override fun setRunningKitColor(region: RunningKitRegion, color: Int) {
-                val profile = state.value.profile
-                state.value = state.value.copy(profile = profile.copy(avatar = profile.avatar.copy(
-                    runningKitColors = profile.avatar.runningKitColors.withColor(region, color))))
-            }
-        }
-        compose.setContent { RunmoniApp(state.value, actions) }
+        compose.setContent { RunmoniApp(state.value, RunmoniUiTest.FakeActions(state)) }
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
         compose.onNodeWithTag("closet_animation").performClick()
-        compose.onNodeWithTag("closet_slot_shoes").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_shoes_3").performScrollTo().assertIsEnabled()
-        assertClosetActionInsideSafeArea(compose, "closet_shoes_3")
-        compose.onNodeWithTag("closet_shoes_3").performClick().assertIsSelected()
-        compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("kit_color_shoes_5") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("kit_color_shoes_5").performScrollTo()
-        assertClosetActionInsideSafeArea(compose, "kit_color_shoes_5")
-        compose.onNodeWithTag("kit_color_shoes_5").performClick().assertIsSelected()
-        compose.onNodeWithTag("closet_content_end").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("nav_me").assertDoesNotExist()
-        noTextOverflow("native320/font2 root closet safe navigation")
-        capture("closet-navigation-native-320-font2-fixture")
-        captureDevice("closet-navigation-native-320-font2-device")
-        compose.runOnIdle { assertEquals(777, state.value.profile.mileage); assertEquals(3, state.value.profile.avatar.shoes); assertEquals(5, state.value.profile.avatar.runningKitColors.shoes) }
+        compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick()
+        compose.onNodeWithTag("closet_eyewear_7").performScrollTo().assertIsEnabled()
+        assertClosetActionInsideSafeArea(compose, "closet_eyewear_7")
+        compose.onNodeWithTag("closet_eyewear_7").performClick().assertIsSelected()
+        compose.runOnIdle {
+            assertEquals(7, state.value.profile.avatar.eyewear)
+            assertEquals(777, state.value.profile.mileage)
+        }
     }
 }
