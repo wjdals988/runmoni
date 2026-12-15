@@ -42,6 +42,10 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.23.1-dev", "2026-12-15", "업데이트 알림 지연 수정 · 개발 프리뷰", listOf(
+        "앱을 켜거나 다시 화면에 띄우면 새 버전을 확인해요. 업데이트가 있으면 상단 버전 옆에 빨간 점이 표시돼요.",
+        "30초 안에 반복되는 확인 요청은 건너뛰고, 연결이 끊겨도 이미 확인한 새 버전 안내는 유지해요.",
+    )),
     AppVersionEntry("0.23.0-dev", "2026-12-15", "미니미 옷장과 달리기 개선 · 개발 프리뷰", listOf(
         "옷장 왼쪽에서 부위를 고르고 오른쪽 두 열에서 아이템을 비교할 수 있어요.",
         "달릴 때 팔꿈치와 무릎이 더 자연스럽게 이어지도록 다듬고 여성 미니미의 머리 위치와 옷의 실루엣을 조정했어요.",
