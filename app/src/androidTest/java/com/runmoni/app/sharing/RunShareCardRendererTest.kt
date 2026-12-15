@@ -193,10 +193,21 @@ class RunShareCardRendererTest {
             assertArrayEquals(pixels(baseline), pixels(hidden))
             assertFalse(pixels(hidden).contains(0xff285e76.toInt()))
             assertTrue("The explicitly included outline is present in the raster", pixels(visible).contains(0xff285e76.toInt()))
+            val backed = RunShareCardRenderer.render(content, draft.copy(recordTransparency = 0), null, null)
+            try {
+                assertFalse(backed.sameAs(baseline))
+                val original = pixels(baseline)
+                val withPlate = pixels(backed)
+                assertTrue(original.count { it == Color.WHITE } > 100)
+                assertTrue(original.indices.all { original[it] != Color.WHITE || withPlate[it] == Color.WHITE })
+            } finally {
+                backed.recycle()
+            }
             val faded = RunShareCardRenderer.render(content, draft.copy(showRoute = true,
                 routeTransparency = 50), null, null, route = route)
             try {
                 assertFalse(faded.sameAs(visible))
+                assertEquals(pixels(visible).count { it == 0xff285e76.toInt() }, pixels(faded).count { it == 0xff285e76.toInt() })
                 assertFalse(faded.sameAs(hidden))
                 assertPngRoundTrip(faded, "share-card-route-faded.png")
             } finally {

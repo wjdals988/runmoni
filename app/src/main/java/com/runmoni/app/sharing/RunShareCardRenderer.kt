@@ -79,26 +79,29 @@ object RunShareCardRenderer {
             val rect = RunShareRecordPlacement.rect(result.width, result.height, layout.width, layout.height, config)
             canvas.save()
             canvas.translate(rect.left, rect.top)
-            canvas.drawOverlay(config.recordTransparency) {
-                for (line in layout.lines) drawLine(canvas, line, config.textTone)
-                layout.caption?.let { caption ->
-                    canvas.save(); canvas.translate(0f, layout.captionY)
-                    // The cache is shared by cancelled/concurrent preview renders.
-                    synchronized(caption) {
-                        val paint = caption.paint
-                        paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f; paint.color = outline(config.textTone)
-                        paint.clearShadowLayer(); caption.draw(canvas)
-                        paint.style = Paint.Style.FILL; paint.strokeWidth = 0f; paint.color = ink(config.textTone)
-                        paint.setShadowLayer(2f, 0f, 1f, outline(config.textTone)); caption.draw(canvas)
-                    }
-                    canvas.restore()
+            if (config.recordTransparency < 100) {
+                val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = backgroundColor(outline(config.textTone), config.recordTransparency)
                 }
+                canvas.drawRoundRect(-12f, -8f, layout.width + 12f, (layout.routeY ?: layout.height) - 4f,
+                    16f, 16f, plate)
+            }
+            for (line in layout.lines) drawLine(canvas, line, config.textTone)
+            layout.caption?.let { caption ->
+                canvas.save(); canvas.translate(0f, layout.captionY)
+                // The cache is shared by cancelled/concurrent preview renders.
+                synchronized(caption) {
+                    val paint = caption.paint
+                    paint.style = Paint.Style.STROKE; paint.strokeWidth = 4f; paint.color = outline(config.textTone)
+                    paint.clearShadowLayer(); caption.draw(canvas)
+                    paint.style = Paint.Style.FILL; paint.strokeWidth = 0f; paint.color = ink(config.textTone)
+                    paint.setShadowLayer(2f, 0f, 1f, outline(config.textTone)); caption.draw(canvas)
+                }
+                canvas.restore()
             }
             if (layout.routeY != null && route != null) {
                 val left = if (config.style == RunShareStyle.STAMP) (layout.width - 224f) / 2 else 0f
-                canvas.drawOverlay(config.routeTransparency, left, layout.routeY, left + 224f, layout.routeY + 160f) {
-                    drawRoute(canvas, route, left, layout.routeY)
-                }
+                drawRoute(canvas, route, left, layout.routeY, config.routeTransparency)
             }
             canvas.restore()
             return result
@@ -149,8 +152,8 @@ object RunShareCardRenderer {
         }
     }
 
-    private fun drawRoute(canvas: Canvas, route: RunShareRoute, left: Float, top: Float) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xfffdfefa.toInt() }
+    private fun drawRoute(canvas: Canvas, route: RunShareRoute, left: Float, top: Float, transparency: Int) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = backgroundColor(0xfffdfefa.toInt(), transparency) }
         canvas.drawRoundRect(left, top, left + 224f, top + 160f, 16f, 16f, paint)
         paint.color = 0xff285e76.toInt()
         paint.style = Paint.Style.STROKE
@@ -165,6 +168,7 @@ object RunShareCardRenderer {
                 if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
         }
+        canvas.drawPath(path, Paint(paint).apply { color = 0xffffffff.toInt(); strokeWidth = 12f })
         canvas.drawPath(path, paint)
     }
 

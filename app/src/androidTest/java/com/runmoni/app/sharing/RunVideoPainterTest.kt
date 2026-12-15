@@ -24,18 +24,20 @@ class RunVideoPainterTest {
         RunRecord("video-painter-fixture", start, start + 1_635_000, 5_000.0, 1_635_000),
     ))
 
-    @Test fun footageTransparencyBlendsTheWholePanelOnce() {
+    @Test fun footageTransparencyKeepsTheNumbersOpaque() {
         val frame = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
         try {
             fun alphaAt(percent: Int): Int {
                 frame.eraseColor(0)
                 RunVideoPainter(content, null, emptyList(), transparency = percent)
                     .draw(Canvas(frame), RunVideoMode.FOOTAGE, 0, 1000)
+                assertTrue((80..138).any { y -> (60..320).any { x -> android.graphics.Color.alpha(frame.getPixel(x, y)) == 255 } })
                 return android.graphics.Color.alpha(frame.getPixel(60, 60))
             }
             assertEquals(200, alphaAt(0))
             assertTrue(alphaAt(50) in 99..101)
             assertEquals(0, alphaAt(100))
+            capture(frame, "video-record-cutout")
         } finally {
             frame.recycle()
         }
@@ -104,6 +106,10 @@ class RunVideoPainterTest {
                 .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
             assertFalse(first.sameAs(second))
             assertEquals(first.getPixel(100, 600), second.getPixel(100, 600))
+            RunVideoPainter(content, videoTestMap(route), frames, mark, transparency = 100)
+                .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
+            assertTrue((150 until 510).any { y -> (0 until first.width).any { x -> first.getPixel(x, y) == 0xffbe4e2d.toInt() } })
+            capture(first, "video-course-cutout")
 
             val backdrop = 0xff467894.toInt()
             first.eraseColor(backdrop)

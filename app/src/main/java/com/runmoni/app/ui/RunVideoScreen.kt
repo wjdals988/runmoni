@@ -88,24 +88,35 @@ private data class VideoOutput(val input: VideoInput, val file: File, val shared
     fun discard() { if (!shared.get()) file.delete() }
 }
 
+internal class VideoDraft {
+    val mode = mutableStateOf(RunVideoMode.CARD)
+    val source = mutableStateOf<Uri?>(null)
+    val clipAspect = mutableFloatStateOf(1f)
+    val trim = mutableStateOf<VideoTrim?>(null)
+    val routeTransparency = mutableIntStateOf(0)
+    val recordTransparency = mutableIntStateOf(100)
+    val overlayRight = mutableStateOf(true)
+}
+
 /** A local video draft tied to the exact canonical record and current avatar. */
 @Composable
 internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvailable: Boolean,
-    authorize: () -> Boolean, onBack: () -> Unit) {
+    authorize: () -> Boolean, draft: VideoDraft = remember(record.id) { VideoDraft() },
+    onOpenPhoto: (() -> Unit)? = null, onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val files = remember(context) { RunVideoFiles(context.applicationContext) }
-    var mode by remember { mutableStateOf(RunVideoMode.CARD) }
+    var mode by draft.mode
     var routeStatus by remember(record.points) { mutableStateOf<List<List<TrackPoint>>?>(null) }
     var routeAccepted by remember(record.id, record.points) { mutableStateOf(false) }
-    var source by remember { mutableStateOf<Uri?>(null) }
-    var clipAspect by remember { mutableFloatStateOf(1f) }
-    var trim by remember { mutableStateOf<VideoTrim?>(null) }
+    var source by draft.source
+    var clipAspect by draft.clipAspect
+    var trim by draft.trim
     var sourceAccepted by remember { mutableStateOf(false) }
-    var routeTransparency by remember(record.id) { mutableIntStateOf(0) }
-    var recordTransparency by remember(record.id) { mutableIntStateOf(0) }
-    var overlayRight by remember { mutableStateOf(true) }
+    var routeTransparency by draft.routeTransparency
+    var recordTransparency by draft.recordTransparency
+    var overlayRight by draft.overlayRight
     var loading by remember { mutableStateOf(false) }
     var sourceJob by remember { mutableStateOf<Job?>(null) }
     var operation by remember { mutableStateOf<VideoOperation?>(null) }
@@ -282,6 +293,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     RunVideoEditorUi(mode, routeStatus != null, course != null, routeAccepted, trim, loading, sourceAccepted,
         overlayRight, valid, input != null, latestOutput?.file, operation, progress,
         if (valid) error else "이 기록을 확인할 수 없어요. 뒤로 가서 기록을 다시 선택해 주세요.", message,
+        onOpenPhoto = onOpenPhoto,
         draftPreview = {
             source?.let { uri -> trim?.let { timing ->
                 FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, avatar, recordTransparency)
@@ -312,7 +324,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
     onMode: (RunVideoMode) -> Unit, onRouteAccept: (Boolean) -> Unit, onPickVideo: () -> Unit, onTrim: (VideoTrim) -> Unit,
     onSourceAccept: (Boolean) -> Unit, onOverlay: (Boolean) -> Unit, onRender: () -> Unit, onCancel: () -> Unit,
     onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit,
-    transparency: Int = 0, onTransparency: (Int) -> Unit = {}, draftPreview: @Composable () -> Unit = {}) {
+    onOpenPhoto: (() -> Unit)? = null, transparency: Int = 0, onTransparency: (Int) -> Unit = {}, draftPreview: @Composable () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     LaunchedEffect(output) { if (output != null) scroll.scrollTo(0) }
@@ -326,7 +338,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                     onRender, onCancel, onSave, onShare, gutter)
             }
             Column(Modifier.fillMaxSize()) {
-                PageTopBar("영상 만들기", onBack, compact = true, closeTag = "close_run_video", trailingInset = gutter)
+                ShareFormatBar(true, enabled && !sourceLoading, onBack, onOpenPhoto)
                 HorizontalDivider(color = RunmoniColors.Line)
                 Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).testTag("run_video_scroll"),
                     horizontalAlignment = Alignment.CenterHorizontally) {
@@ -346,7 +358,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                             when (mode) {
                                 RunVideoMode.CARD -> Unit
                                 RunVideoMode.COURSE -> {
-                                    TransparencyControl("코스", transparency, enabled, "video_route_transparency", onTransparency)
+                                    TransparencyControl("지도", transparency, enabled, "video_route_transparency", onTransparency)
                                     Text("코스 주변 지도를 불러와요. 공유 영상에 출발·도착 위치와 주변 지명이 보여요.",
                                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                                     VideoConsent("지도에 내 러닝 코스를 표시할게요", routeAccepted, enabled && routeAvailable,
