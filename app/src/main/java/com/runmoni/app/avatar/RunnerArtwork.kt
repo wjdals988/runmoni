@@ -137,9 +137,9 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     private companion object {
         val cycle = arrayOf(
             Step(163,298,192,343,-34,74,220,57,248),
-            Step(156,313,162,355,-10,79,231,81,252),
-            Step(137,318,115,355,0,97,240,122,246),
-            Step(111,321,72,347,28,122,241,157,227),
+            Step(156,313,162,353,-10,79,231,81,252),
+            Step(137,318,115,353,0,97,240,122,246),
+            Step(111,321,72,340,28,122,241,157,227),
             Step(91,323,49,316,75,153,239,183,215),
             Step(108,323,58,296,92,148,238,176,212),
             Step(142,313,92,303,74,110,241,138,230),
@@ -165,6 +165,26 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         }
     }
 
+    // Taper along the bone normal. Merge the contours before shading so a bent
+    // joint has a single outer stroke and no interior caps.
+    private fun taper(x: Int, y: Int, u: Int, v: Int, start: Float, end: Float): Path {
+        val dx = (u-x).toFloat()
+        val dy = (v-y).toFloat()
+        val length = hypot(dx, dy)
+        val nx = -dy/length
+        val ny = dx/length
+        val bulge = (start+end)*.5f + 2f
+        return Path().apply {
+            moveTo(x+nx*start,y+ny*start)
+            quadTo(x+dx*.45f+nx*bulge,y+dy*.45f+ny*bulge,u+nx*end,v+ny*end)
+            lineTo(u-nx*end,v-ny*end)
+            quadTo(x+dx*.45f-nx*bulge,y+dy*.45f-ny*bulge,x-nx*start,y-ny*start)
+            close()
+            addCircle(x.toFloat(),y.toFloat(),start,Path.Direction.CCW)
+            addCircle(u.toFloat(),v.toFloat(),end,Path.Direction.CCW)
+        }
+    }
+
     private fun leg(p: Step, front: Boolean) {
         val hip = 114
         val y = 281 + bob
@@ -176,44 +196,47 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         val dy = p.ay-p.ky
         val lower = Math.toDegrees(atan2(-dx.toDouble(),dy.toDouble())).toFloat()
         val length = hypot(dx.toDouble(),dy.toDouble()).roundToInt()
-        line(INK,46,hip,y,p.kx,p.ky)
-        line(INK,34,p.kx,p.ky,p.ax,p.ay)
+        val contour = taper(hip,y,p.kx,p.ky,21f,16f)
+        contour.op(taper(p.kx,p.ky,p.ax,p.ay,16f,10f),Path.Op.UNION)
+        form(contour,leg,3,if (tight) mix(leg,INK,40) else ROSE)
         local(p.kx,p.ky,lower) {
-            form(path(-16,0, 15,0, 14,18, 11,length, -10,length, -15,21),
-                leg,0,if (tight) mix(leg,INK,40) else ROSE)
+            if (front) {
+                brush(mix(leg,PAPER,42),3)
+                c.drawPath(Path().apply {
+                    moveTo(3f,-10f)
+                    quadTo(10f,-8f,9f,5f)
+                },pen)
+            }
             val sock = when(s.socks) { 2,6 -> length-8; 1,4,5,7 -> 26; else -> 10 }
             val edge = length-sock
-            if (!tight || s.socks != 0) {
+            if (s.socks > 0) {
                 line(if (s.socks==6) NIGHT else PAPER,22,0,edge+7,0,length)
-                if (s.socks > 0) {
-                    line(accent(s.socks),4,-10,edge,10,edge)
-                    if (s.socks==5) line(RED,3,-10,edge+6,10,edge+6)
-                    if (s.socks==4 || s.socks==7) for (i in -1..1) line(0xabb7c6,2,i*6,edge+5,i*6,edge+12)
-                }
+                line(accent(s.socks),4,-10,edge,10,edge)
+                if (s.socks==5) line(RED,3,-10,edge+6,10,edge+6)
+                if (s.socks==4 || s.socks==7) for (i in -1..1) line(0xabb7c6,2,i*6,edge+5,i*6,edge+12)
             }
-        }
-        line(if (tight) mix(leg,INK,36) else ROSE,39,hip,y,p.kx,p.ky)
-        line(leg,33,hip,y-3,p.kx,p.ky-3)
-        local(p.kx,p.ky,lower) {
-            // Continue the outer knee into the shin without a dark seam across the joint.
-            if (s.socks !in listOf(2,6) && length > 36) {
-                form(path(-10,-3,13,-3,12,17,8,22,-7,15),leg,0,mix(leg,if (tight) INK else ROSE,22))
-            }
-        }
-        if (front) {
-            line(mix(leg,PAPER,62),4,p.kx-5,p.ky-13,p.kx,p.ky-12)
-            dot(p.kx+4,p.ky-9,1,PAPER)
         }
         val angle = Math.toDegrees(atan2((p.ky-y).toDouble(),(p.kx-hip).toDouble())).toFloat()
         local(hip,y,angle) {
-            val end = when(s.bottom) { 7,11 -> 42; 5,9 -> 23; else -> 32 }
+            val end = if (!front && !tight && s.bottom == 0) 25 else when(s.bottom) { 7,11 -> 42; 5,9 -> 23; else -> 32 }
             form(Path().apply {
-                moveTo(-10f,-26f); quadTo(8f,-29f,end.toFloat(),-21f)
-                lineTo(end.toFloat(),20f);quadTo(-17f,34f,-23f,10f);quadTo(-28f,-13f,-10f,-26f)
+                moveTo(-10f,-26f)
+                quadTo(8f,-29f,end.toFloat(),-21f)
+                quadTo(end-7f,0f,end.toFloat(),20f)
+                cubicTo(-10f,31f,-24f,25f,-25f,5f)
+                quadTo(-26f,-16f,-10f,-26f)
             },color,3)
-            line(mix(color,PAPER,55),3,end-2,-19,end-2,18)
+            brush(mix(color,PAPER,if (front) 78 else 26),4)
+            c.drawPath(Path().apply {
+                moveTo(end-3f,-20f)
+                quadTo(end-10f,0f,end-3f,19f)
+            },pen)
             if (front) {
-                line(PAPER,3,-16,1,-5,7,6,8,end-2,4)
+                brush(PAPER,3)
+                c.drawPath(Path().apply {
+                    moveTo(-16f,-5f)
+                    quadTo(-12f,13f,end-7f,6f)
+                },pen)
                 if (s.bottom==11) panel(4,-13,21,15,mix(color,INK,36))
                 if (s.bottom==6) for (i in 0..3) dot(5*i,-7,1,PAPER)
                 if (s.bottom==8 || s.bottom==10) line(MINT,3,0,-8,end-4,-10)
@@ -265,12 +288,23 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         val skin = if (front) PEACH else 0xffab7c
         val arm = if (long) fabric else skin
         val dark = if (long) mix(arm,INK,32) else ROSE
-        line(INK,38,sx,sy,ex,ey,hx,hy)
-        dot(hx,hy,20,INK)
-        line(dark,31,sx,sy,ex,ey,hx,hy)
-        line(arm,26,sx,sy-3,ex,ey-3,hx,hy-3)
-        line(mix(arm,PAPER,24),8,sx,sy-8,ex,ey-8)
-        line(mix(arm,dark,55),3,ex-3,ey+8,ex+3,ey+8)
+        val contour = taper(sx,sy,ex,ey,16f,12.5f)
+        contour.op(taper(ex,ey,hx,hy,12.5f,9f),Path.Op.UNION)
+        val fist = Path().apply {
+            moveTo(-16f,4f)
+            quadTo(-18f,-9f,-10f,-10f)
+            quadTo(-6f,-20f,2f,-16f)
+            quadTo(14f,-16f,15f,-8f)
+            quadTo(20f,4f,13f,10f)
+            quadTo(9f,17f,1f,14f)
+            quadTo(-9f,18f,-16f,4f)
+            close()
+            if (hx <= ex) transform(Matrix().apply { setRotate(150f) })
+            offset(hx.toFloat(),hy.toFloat())
+        }
+        if (!long) contour.op(fist,Path.Op.UNION)
+        form(contour,arm,3,dark)
+        if (long) form(fist,skin,3,ROSE)
         if (sleeved) {
             val mx = (sx*2+ex*3)/5
             val my = (sy*2+ey*3)/5
@@ -278,16 +312,14 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             line(fabric,32,sx,sy-1,mx,my-1)
             line(mix(fabric,PAPER,38),4,sx-4,sy-12,mx-2,my-12)
             if (s.top == 7 || s.top == 11) line(PAPER,4,sx,sy-7,mx,my-7)
-        } else {
-            line(if (front) PAPER else INK,4,sx-8,sy-13,sx-2,sy-15)
+        } else if (front) {
+            brush(mix(arm,PAPER,58),4)
+            c.drawPath(Path().apply {
+                moveTo(sx+2f,sy-10f)
+                quadTo(sx-6f,sy-12f,(ex+sx)*.5f,(ey+sy)*.5f-7f)
+            },pen)
         }
         local(hx,hy,if (hx>ex) 0f else 150f) {
-            form(Path().apply {
-                moveTo(-16f,4f);quadTo(-18f,-9f,-10f,-10f)
-                quadTo(-6f,-20f,2f,-16f);quadTo(14f,-16f,15f,-8f)
-                quadTo(20f,4f,13f,10f);quadTo(9f,17f,1f,14f)
-                quadTo(-9f,18f,-16f,4f)
-            },skin,0,ROSE)
             if (hx>ex) {
                 line(0xd86563,2,14,-5,8,-6,2,-2,3,2,9,1,14,3)
                 line(0xd86563,2,5,2,5,6,11,7)
@@ -315,7 +347,12 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         form(Path().apply {
             moveTo(99f,261f);quadTo(111f,239f,98f,212f)
             quadTo(105f,191f,128f,193f);quadTo(148f,224f,158f,195f)
-            cubicTo(186f,209f,170f,248f,154f,268f)
+            if (girl) {
+                cubicTo(174f,204f,187f,225f,173f,240f)
+                quadTo(161f,252f,154f,268f)
+            } else {
+                cubicTo(184f,209f,172f,246f,154f,268f)
+            }
             quadTo(120f,269f,99f,261f)
         },top)
         line(PAPER,3,128,196,137,206,146,210,153,207,158,200)
@@ -323,9 +360,24 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             mix(top,INK,15),0,mix(top,INK,38))
         line(mix(top,INK,29),3,105,247,120,258,139,262)
         line(mix(top,PAPER,30),3,108,254,115,258)
-        line(mix(top,INK,16),2,151,250,159,246,163,239)
-        line(mix(top,PAPER,42),3,163,218,162,229)
-        if (s.top==0 || s.top==10) line(PAPER,3,114,198,123,205,123,218,113,232)
+        brush(mix(top,INK,19),3)
+        c.drawPath(Path().apply {
+            moveTo(136f,242f)
+            if (girl) quadTo(156f,251f,172f,234f)
+            else quadTo(154f,249f,165f,239f)
+        },pen)
+        brush(mix(top,PAPER,42),4)
+        c.drawPath(Path().apply {
+            moveTo(157f,216f)
+            quadTo(163f,216f,if (girl) 168f else 163f,223f)
+        },pen)
+        if (s.top==0 || s.top==10) {
+            brush(PAPER,4)
+            c.drawPath(Path().apply {
+                moveTo(119f,194f)
+                cubicTo(144f,210f,129f,239f,105f,232f)
+            },pen)
+        }
         if (s.top==6 || s.top==12) for (i in 0..3) for (j in 0..2) dot(133+i*6,228+j*5,1,PAPER)
         if (s.top in listOf(3,8,9,11) || set in 6..8) {
             line(NIGHT,4,149,211,if(s.top==8) 144 else 138,if(s.top==8) 236 else 264)
