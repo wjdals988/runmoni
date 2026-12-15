@@ -77,7 +77,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     // The near hip leads the shoulder during flight. Pitch peaks at loading,
     // while the head follows the shoulders with less travel and a small lag.
     private val drive = cos(phase - .18).toFloat()
-    private val pitch = (1.65 * sin(2*phase - .72) - 1.35*drive).toFloat()
+    private val pitch = torsoPitch(phase)
     private val hipShift = (3.5f*drive).roundToInt()
     private val suit = intArrayOf(0,0xc62c43,0,0,0xb97448,GOLD,0x4960ad,PINE,0x34324f)[set]
     private val top = fabric(kit.top, intArrayOf(if (girl) MINT else RED,MINT,BLUE,GOLD,0,0,PURPLE,RED,BLUE,0xe6903f,MINT,NIGHT,PINE)[s.top])
@@ -141,6 +141,13 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     private data class Step(val kx:Int,val ky:Int,val ax:Int,val ay:Int,val tilt:Int,
         val ex:Int,val ey:Int,val hx:Int,val hy:Int)
     private companion object {
+        fun torsoPitch(t: Double) = (1.65 * sin(2*t - .72) - 1.35*cos(t - .18).toFloat()).toFloat()
+        val restPitch = torsoPitch(0.0)
+        // Original frame-zero alignment, independent of stride phase.
+        private const val portraitAngle = -.42
+        val headX = (1.5*sin(portraitAngle)).toFloat()
+        val headY = (4.1-4.1*cos(portraitAngle)).toFloat()
+        val headTilt = (.95*sin(portraitAngle)).toFloat()
         val cycle = arrayOf(
             Step(163,298,192,343,-34,68,223,70,253),
             Step(156,313,162,353,-10,73,237,94,259),
@@ -176,11 +183,16 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             local(0,bob) { torso() }
             arm(near,true)
         }
-        val follow = 2*phase - .42
-        local(-7, 0) {
+        // Apply the torso's motion relative to the approved still. The chin
+        // follows the same pivot and vertical displacement as the collar.
+        local(0, bob) {
+            c.rotate(pitch - restPitch, 114f, 270f)
+            // Stabilize the gaze around the chin without translating it.
+            c.rotate((restPitch - pitch) * .8f, 135f, 186f)
+            c.translate(-7f, 0f)
             // Keep hair, hats, eyewear and facial details on one transform.
-            c.translate((1.5*sin(follow)).toFloat(), (4.1-4.1*cos(follow)).toFloat())
-            c.rotate((.95*sin(follow)).toFloat(),132f,184f)
+            c.translate(headX, headY)
+            c.rotate(headTilt, 132f, 184f)
             c.scale(.94f,.94f,132f,112f)
             val offset = head.offset
             val left = 150f + offset + (src.left*2-head.x)*head.scale
