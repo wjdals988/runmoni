@@ -86,6 +86,42 @@ class RunningKitRendererTest {
         assertTrue(renderer.cachedColorBytes() <= ApprovedAvatarRenderer.COLOR_CACHE_BYTES)
     }
 
+    @Test fun runningSilhouetteStaysConnectedThroughoutTheStride() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val sheet = Bitmap.createBitmap(1024,1536,Bitmap.Config.ARGB_8888)
+        for (gender in AvatarGender.entries) for (frame in 0..7) {
+            val image = renderer.renderForDisplay(frame,true,AvatarStyle(gender=gender))
+            val argb = pixels(image)
+            sheet.setPixels(argb,0,256,frame%4*256,(gender.spriteRow*2+frame/4)*384,256,384)
+            // Flood from the torso through solid pixels. Ignore the antialiased fringe.
+            val solid = BooleanArray(argb.size) { (argb[it] ushr 24) >= 128 }
+            val queue = IntArray(argb.size)
+            var count = 0
+            fun visit(index: Int) {
+                if (solid[index]) {
+                    solid[index] = false
+                    queue[count++] = index
+                }
+            }
+            visit(240*256+130)
+            var cursor = 0
+            while (cursor < count) {
+                val index = queue[cursor++]
+                val x = index%256
+                val y = index/256
+                if (x == 0 || x == 255 || y == 0 || y == 383) fail("Clipped $gender/$frame at $x,$y")
+                visit(index-256)
+                visit(index+256)
+                visit(index-1)
+                visit(index+1)
+            }
+            assertTrue("Detached pixels $gender/$frame", solid.count { it } < 8)
+        }
+        val dir = java.io.File(context.cacheDir,"design-review").apply { mkdirs() }
+        java.io.File(dir,"stride.png").outputStream().use { assertTrue(sheet.compress(Bitmap.CompressFormat.PNG,100,it)) }
+        sheet.recycle()
+    }
+
     @Test fun wardrobeOptionsAreDistinctOnNewBodies() {
         val renderer = ApprovedAvatarRenderer(context)
         val sheet = Bitmap.createBitmap(256 * 4,384 * 2,Bitmap.Config.ARGB_8888)
