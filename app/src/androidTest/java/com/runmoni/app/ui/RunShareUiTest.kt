@@ -87,7 +87,7 @@ class RunShareUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag(parentTag).performScrollTo()
         compose.onNodeWithTag(tag).performScrollTo()
         fullyVisible(tag).performClick().assertIsSelected()
-        // The selected radio option gains a check icon. Keep that entire result visible too.
+        // Keep the selection visible after the preview changes height.
         compose.onNodeWithTag(parentTag).performScrollTo()
         compose.onNodeWithTag(tag).performScrollTo()
         return fullyVisible(tag).assertIsSelected()
@@ -213,10 +213,9 @@ class RunShareUiTest : RunmoniDesignTestBase() {
                             choose("run_share_style_choices", "run_share_style_2")
                             choose("run_share_tone_choices", "run_share_tone_1")
                             choose("run_share_placement_choices", "run_share_placement_0")
-                            fullyVisible("run_share_inclusion").performClick()
+                            compose.onNodeWithTag("run_share_inclusion").performScrollTo().assertIsDisplayed()
                             compose.onNodeWithTag("run_share_name").performScrollTo()
                                 .assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-                            compose.onNodeWithTag("close_run_share_inclusion").assertIsDisplayed().performClick()
                             compose.runOnIdle {
                                 assertEquals(RunShareStyle.STAMP, draft.value.style)
                                 assertEquals(RunShareTextTone.DARK, draft.value.textTone)
@@ -397,6 +396,11 @@ class RunShareUiTest : RunmoniDesignTestBase() {
                         onRemovePhoto = {}, onTransform = { _, _, _ -> }, onSave = {}, onShare = {}, onBack = {})
                 } }
             }
+            compose.onNodeWithTag("run_share_ratio_1").performScrollTo().performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("run_share_ratio_1").assertIsSelected()
+            compose.onNodeWithTag("run_share_style_1").performScrollTo().performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("run_share_style_1").assertIsSelected()
+            choose("run_share_style_choices", "run_share_style_0")
             // Ratio belongs to the canvas, so a person need not leave the tool they are editing.
             choose("run_share_ratio_choices", "run_share_ratio_2")
             compose.runOnIdle { assertEquals(original.copy(ratio = RunShareRatio.STORY), draft.value) }

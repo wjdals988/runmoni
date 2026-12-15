@@ -13,7 +13,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -228,16 +227,14 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
             }
             val inclusion = compose.onNodeWithTag("run_share_inclusion")
             val routeChoice = compose.onNodeWithTag("run_share_route")
-            val close = compose.onNodeWithTag("close_run_share_inclusion")
             val routePreview = compose.onNode(hasContentDescription("경로 윤곽 포함", substring = true))
             val nicknamePreview = compose.onNode(hasContentDescription(nickname, substring = true))
             val datePreview = compose.onNode(hasContentDescription(requireNotNull(RunShareContent.from(record)).date, substring = true))
             waitForExactPreview()
-            inclusion.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "경로 숨김"))
+            inclusion.assertExists()
             routePreview.assertDoesNotExist()
             datePreview.assertIsDisplayed()
-            inclusion.performClick()
+            routeChoice.performScrollTo()
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("run_share_route") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
             }
@@ -245,7 +242,7 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
             capture("share-route-options-390")
             routeChoice.performClick().assertIsOn()
             compose.onNodeWithTag("run_share_name").performScrollTo().performClick().assertIsOn()
-            close.performClick()
+            compose.onNodeWithTag("run_share_photo").performScrollTo()
             waitForExactPreview()
             routePreview.assertIsDisplayed()
             nicknamePreview.assertIsDisplayed()
@@ -253,7 +250,7 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
             val oldSave = compose.onNodeWithTag("save_run_share").fetchSemanticsNode().config[RecordActionSnapshot]
             val oldShare = compose.onNodeWithTag("send_run_share").fetchSemanticsNode().config[RecordActionSnapshot]
 
-            inclusion.performClick()
+            routeChoice.performScrollTo()
             val hideRoute = requireNotNull(routeChoice.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             compose.runOnIdle {
                 hideRoute.invoke()
@@ -263,7 +260,7 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
             routeChoice.assertIsOff()
             compose.onNodeWithTag("run_share_name").performScrollTo().performClick().assertIsOff()
             compose.onNodeWithTag("run_share_date").performScrollTo().performClick().assertIsOff()
-            close.performClick()
+            compose.onNodeWithTag("run_share_photo").performScrollTo()
             waitForExactPreview()
             assertEquals(before.keys, ownedImages().keys)
             assertEquals(beforeCache, ownedCacheFiles())
