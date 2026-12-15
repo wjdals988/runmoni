@@ -160,8 +160,8 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     }
     LaunchedEffect(avatar) {
         try {
-            // Borrow the shared approved frame. Never recycle or recolor this cache bitmap.
-            avatarImage = withContext(Dispatchers.Default) { avatarBitmap(context, avatar, 2, running = true) }
+            // The airborne stride keeps both shoes and the front of the outfit visible.
+            avatarImage = withContext(Dispatchers.Default) { avatarBitmap(context, avatar, 0, running = true) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { avatarError = true }
     }

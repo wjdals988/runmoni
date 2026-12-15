@@ -261,6 +261,8 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
                 assertEquals("5000", metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))
             } finally { metadata.release() }
             assertArrayEquals(file.readBytes(), resolver.openInputStream(saved)!!.use { it.readBytes() })
+            // Keep only the synthetic fixture alongside the instrumentation screenshots.
+            file.copyTo(File(app.cacheDir, "design-review/runner-card.mp4"), overwrite = true)
             action("close_run_video").performClick()
             compose.onNodeWithTag("run_video_page").assertDoesNotExist()
             compose.runOnIdle { click.invoke() }

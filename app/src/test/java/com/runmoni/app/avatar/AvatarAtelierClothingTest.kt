@@ -140,7 +140,7 @@ class AvatarAtelierClothingTest {
         assertTrue(migrated.containsAll(owned))
         assertFalse("New free items must not fabricate purchase ownership", migrated.contains("top:6"))
         for (gender in AvatarGender.entries) {
-            assertEquals(if (gender == AvatarGender.MALE) 102 else 100, AvatarCatalogue.slots.sumOf { slot ->
+            assertEquals(if (gender == AvatarGender.MALE) 108 else 106, AvatarCatalogue.slots.sumOf { slot ->
                 slot.variants.indices.count { AvatarArtwork.itemReady(slot.key, it, gender) } })
             for ((slot, id) in listOf("top" to 6, "socks" to 4, "shoes" to 4)) {
                 assertTrue(AvatarCatalogue.valid(slot, id))

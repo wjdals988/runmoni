@@ -17,6 +17,10 @@ import java.security.MessageDigest
 /** Artwork readiness is separate from inventory validity/ownership and never migrates a profile. */
 object AvatarArtwork {
     fun itemReady(slot: String, variant: Int, gender: AvatarGender = AvatarGender.MALE): Boolean {
+        if ((slot == "hair" || slot == "face") && variant in 1..3) return true
+        return legacyReady(slot, variant, gender)
+    }
+    internal fun legacyReady(slot: String, variant: Int, gender: AvatarGender): Boolean {
         if (!AvatarCatalogue.valid(slot, variant)) return false
         if (variant == 0 || ExpandedAtelierLayers.supports(slot, variant) || StudioCollection.item(slot, variant) != null) return true
         return when (slot) {
@@ -54,6 +58,7 @@ class ApprovedAvatarRenderer(context: Context) {
 
     private val assets = context.applicationContext.assets
     private val applicationContext = context.applicationContext
+    private val runner = RunnerArtwork(assets)
     private val source by lazy {
         val bytes = assets.open(ASSET).use { it.readBytes() }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
@@ -86,7 +91,7 @@ class ApprovedAvatarRenderer(context: Context) {
         // Unsupported saved IDs remain saved. They never select a substitute rig.
         val covered = AvatarCatalogue.coveredSlots(style.costume)
         fun ready(slot: String) = if (slot in covered) 0 else
-            style.variantFor(slot).takeIf { AvatarArtwork.itemReady(slot, it, style.gender) } ?: 0
+            style.variantFor(slot).takeIf { AvatarArtwork.legacyReady(slot, it, style.gender) } ?: 0
         val requested = AvatarStyle(gender = style.gender, hair = ready("hair"), face = ready("face"),
             top = ready("top"), bottom = ready("bottom"), shoes = ready("shoes"), headwear = ready("headwear"),
             ear = ready("ear"), eyewear = ready("eyewear"), wrist = ready("wrist"), waist = ready("waist"),
@@ -192,15 +197,8 @@ class ApprovedAvatarRenderer(context: Context) {
     @Synchronized
     fun renderForDisplay(frame: Int, running: Boolean, style: AvatarStyle): Bitmap {
         val selected = if (running) Math.floorMod(frame, FRAMES) else 0
-        val key = "casual-sd|$selected|$style"
+        val key = "runner-sd|$selected|$style"
         colored.get(key)?.let { return it }
-        val image = render(selected, true, style)
-        val base = requireNotNull(frames[style.gender.spriteRow][selected])
-        fun Bitmap.readCell() = IntArray(WIDTH * HEIGHT).also { getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
-        val eye = AvatarEquipmentLayers.anchors(selected, style.gender).eye
-        val pixels = CasualSd.draw(image.readCell(), if (base === image) null else base.readCell(),
-            eye.x, eye.y, style.gender == AvatarGender.FEMALE, style.eyewear == 0,
-            style.face == 0, style.hair == 0 && style.variantFor("headwear") == 0 && style.costume == 0)
-        return Bitmap.createBitmap(pixels, WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also { colored.put(key, it) }
+        return runner.draw(style, selected).also { colored.put(key, it) }
     }
 }
