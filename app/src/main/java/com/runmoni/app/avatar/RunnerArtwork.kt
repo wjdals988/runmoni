@@ -189,7 +189,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             c.rotate(pitch - restPitch, 114f, 270f)
             // Stabilize the gaze around the chin without translating it.
             c.rotate((restPitch - pitch) * .8f, 135f, 186f)
-            c.translate(-7f, 0f)
+            c.translate(-7f, if (girl) 7f else 0f)
             // Keep hair, hats, eyewear and facial details on one transform.
             c.translate(headX, headY)
             c.rotate(headTilt, 132f, 184f)
