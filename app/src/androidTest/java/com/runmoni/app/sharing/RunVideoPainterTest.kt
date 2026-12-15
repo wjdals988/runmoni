@@ -81,7 +81,8 @@ class RunVideoPainterTest {
         val outfit = AvatarStyle(top = 1)
         val frames = List(ApprovedAvatarRenderer.FRAMES) { renderer.renderForDisplay(it, running = true, style = outfit) }
         val mark = context.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(72, 72)
-        val painter = RunVideoPainter(content, videoTestMap(route), frames, mark)
+        val map = videoTestMap(route).copy(attribution = "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors")
+        val painter = RunVideoPainter(content, map, frames, mark)
         val first = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
         val second = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
         try {
@@ -93,20 +94,28 @@ class RunVideoPainterTest {
             assertFalse(first.sameAs(second))
             draw(first, RunVideoMode.CARD, 4_900, 5_000)
             assertTrue(first.sameAs(second))
+            val board = 0xff101010.toInt()
+            assertEquals(board, second.getPixel(10, 615))
             capture(second, "video-card-5s-end")
 
             draw(first, RunVideoMode.COURSE, 3_500, 10_000)
+            assertEquals(board, first.getPixel(350, 20))
+            fun hasCredit(bitmap: Bitmap) = (615..634).any { y ->
+                (20..210).any { x -> bitmap.getPixel(x, y) != board }
+            }
+            assertFalse(hasCredit(first))
             capture(first, "video-course-10s-tracking")
             draw(second, RunVideoMode.COURSE, 8_900, 10_000)
             assertFalse(first.sameAs(second))
             draw(first, RunVideoMode.COURSE, 9_900, 10_000)
             assertTrue(first.sameAs(second))
+            assertTrue(hasCredit(second))
             capture(second, "video-course-10s-end")
-            RunVideoPainter(content, videoTestMap(route), frames, mark, transparency = 50)
+            RunVideoPainter(content, map, frames, mark, transparency = 50)
                 .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
             assertFalse(first.sameAs(second))
             assertEquals(first.getPixel(100, 600), second.getPixel(100, 600))
-            RunVideoPainter(content, videoTestMap(route), frames, mark, transparency = 100)
+            RunVideoPainter(content, map, frames, mark, transparency = 100)
                 .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
             assertTrue((150 until 510).any { y -> (0 until first.width).any { x -> first.getPixel(x, y) == 0xffbe4e2d.toInt() } })
             capture(first, "video-course-cutout")

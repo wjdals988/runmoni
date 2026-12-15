@@ -2,6 +2,10 @@ package com.runmoni.app.sharing
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import androidx.compose.ui.graphics.toArgb
+import com.runmoni.app.ui.RunmoniTrack
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -27,6 +31,11 @@ internal class RunVideoPainter(
     private val pixel = Paint()
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
     private val target = RectF()
+    private val cardShade = Paint().apply {
+        shader = LinearGradient(0f,0f,0f,440f,
+            intArrayOf(VideoBoard, 0xe6101010.toInt(), 0x00101010),
+            floatArrayOf(0f,.30f,1f), Shader.TileMode.CLAMP)
+    }
     private val stripe = Path()
     private val courseHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xfffff5dc.toInt()
@@ -71,23 +80,24 @@ internal class RunVideoPainter(
         target.set(0f, 0f, VideoWidth, 960f)
         canvas.drawBitmap(RunVideoBackdrops.waterfront, null, target, pixel)
         drawWaterfrontForeground(canvas, travel)
+        canvas.drawRect(0f,0f,VideoWidth,440f,cardShade)
         brand(canvas, 52f, 59f)
         text(canvas, "러닝 하이라이트", 665f, 93f, 23f, SoftInk, alignRight = true)
-        rectangle(canvas, 54f, 125f, 666f, 126f, 0xff698185.toInt())
+        rectangle(canvas, 54f, 125f, 666f, 126f, 0xff525252.toInt())
         text(canvas, DistanceLabel, 52f, 177f, 27f, LightInk, Strong)
-        metricValue(canvas, content.distance, "km", 45f, 320f, 154f, 605f, LimeInk, Black)
+        metricValue(canvas, content.distance, "km", 45f, 320f, 154f, 605f, LightInk, Black)
         val runnerX = 80f + travel * 347f
         if (frames.isNotEmpty()) {
             oval(canvas, runnerX + 36, 831f, runnerX + 204, 851f, 0xff344747.toInt())
             avatar(canvas, runnerX, 520f, 220f, motionTime)
         }
-        rectangle(canvas, 0f, 955f, VideoWidth, 960f, LimeInk)
+        rectangle(canvas, 0f, 955f, VideoWidth, 960f, LightInk)
         text(canvas, "러닝 시간", 54f, 1036f, 25f, SoftInk)
         text(canvas, "평균 페이스", 385f, 1036f, 25f, SoftInk)
         metricValue(canvas, content.duration, "", 51f, 1124f, 74f, 311f, LightInk, Condensed)
         metricValue(canvas, content.pace, paceSuffix(), 383f, 1124f, 74f, 280f, LightInk, Condensed)
-        rectangle(canvas, 54f, 1168f, 666f, 1169f, 0xff486268.toInt())
-        text(canvas, if (content.interrupted) "중단 구간 포함" else "러닝 기록", 54f, 1220f, 25f, LimeInk, Strong)
+        rectangle(canvas, 54f, 1168f, 666f, 1169f, 0xff404040.toInt())
+        text(canvas, if (content.interrupted) "중단 구간 포함" else "러닝 기록", 54f, 1220f, 25f, LightInk, Strong)
     }
 
     private fun drawWaterfrontForeground(canvas: Canvas, travel: Float) {
@@ -135,7 +145,6 @@ internal class RunVideoPainter(
         val routeTrace = requireNotNull(trace) { "재생할 러닝 경로가 없어요." }
         val snapshot = requireNotNull(map)
         brand(canvas, 47f, 32f)
-        text(canvas, "openstreetmap.org/copyright", 674f, 62f, 20f, SoftInk, alignRight = true)
         text(canvas, "코스 드론뷰", 46f, 142f, 55f, LightInk, Black)
         metricValue(canvas, snapshot.attribution, "", 46f, 185f, 21f, 630f, SoftInk, Regular)
         val progress = smooth((fraction - .024f) / .745f)
@@ -176,7 +185,7 @@ internal class RunVideoPainter(
         // The camera crosses gaps alone; only the recorded trace carries a runner.
         if (!current.betweenSegments) {
             if (frames.isEmpty()) {
-                circle(canvas, current.x, current.y, 8f / zoom, 0xff173c3b.toInt())
+                circle(canvas, current.x, current.y, 8f / zoom, VideoBoard)
             } else {
                 val runnerWidth = 57f / zoom
                 oval(canvas, current.x - 13f / zoom, current.y - 3f / zoom, current.x + 13f / zoom,
@@ -187,21 +196,28 @@ internal class RunVideoPainter(
         }
         canvas.restoreToCount(board)
 
-        roundRectangle(canvas, 28f, 229f, 266f, 287f, 27f, 0xff173c3b.toInt())
+        roundRectangle(canvas, 28f, 229f, 266f, 287f, 27f, VideoBoard)
         val progressLabel = when {
             progress >= 1f -> "재생 완료"
             current.betweenSegments -> "다음 기록 구간"
             else -> "경로 재생 " + (progress * 100).toInt() + "%"
         }
-        text(canvas, progressLabel, 52f, 267f, 25f, LimeInk, Strong)
-        rectangle(canvas, 0f, 1050f, VideoWidth, 1055f, 0xff395456.toInt())
-        rectangle(canvas, 0f, 1050f, VideoWidth * progress, 1055f, LimeInk)
+        text(canvas, progressLabel, 52f, 267f, 25f, LightInk, Strong)
+        rectangle(canvas, 0f, 1050f, VideoWidth, 1055f, 0xff404040.toInt())
+        rectangle(canvas, 0f, 1050f, VideoWidth * progress, 1055f, LightInk)
         text(canvas, DistanceLabel, 48f, 1128f, 23f, SoftInk)
         text(canvas, "러닝 시간", 321f, 1128f, 23f, SoftInk)
         text(canvas, "평균 페이스", 516f, 1128f, 23f, SoftInk)
-        metricValue(canvas, content.distance, "km", 45f, 1207f, 76f, 260f, LimeInk, Black)
+        metricValue(canvas, content.distance, "km", 45f, 1207f, 76f, 260f, LightInk, Black)
         metricValue(canvas, content.duration, "", 320f, 1207f, 55f, 185f, LightInk, Condensed)
         metricValue(canvas, content.pace, paceSuffix(), 515f, 1207f, 55f, 157f, LightInk, Condensed)
+        // Standalone exports cannot rely on a clickable description. Keep the
+        // providers by the map and fade in the licence URL in the end credits.
+        val visibility = smooth((fraction-.68f)/.02f)
+        if (visibility > 0f) {
+            val credit = (SoftInk and 0xffffff) or ((visibility*255).roundToInt() shl 24)
+            text(canvas, "openstreetmap.org/copyright", 48f, 1256f, 22f, credit)
+        }
     }
 
     private fun drawFootage(canvas: Canvas, width: Float, height: Float, time: Long, overlayRight: Boolean) {
@@ -300,9 +316,9 @@ internal class RunVideoPainter(
         const val DistanceLabel = "러닝 거리"
         const val VideoWidth = 720f
         const val VideoHeight = 1280f
-        val VideoBoard = 0xff142f34.toInt()
-        val LightInk = 0xfff3f3dc.toInt()
-        val SoftInk = 0xffbdcfca.toInt()
+        val VideoBoard = RunmoniTrack.Board.toArgb()
+        val LightInk = RunmoniTrack.OnBoard.toArgb()
+        val SoftInk = RunmoniTrack.Detail.toArgb()
         val LimeInk = 0xffe1ff94.toInt()
         val Regular: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         val Strong: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

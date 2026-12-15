@@ -73,6 +73,12 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     private val kit = s.runningKitColors
     private val set = s.costume
     private val bob = bounce[frame]
+    private val phase = 2.0 * PI * frame / Stride.COUNT
+    // The near hip leads the shoulder during flight. Pitch peaks at loading,
+    // while the head follows the shoulders with less travel and a small lag.
+    private val drive = cos(phase - .18).toFloat()
+    private val pitch = (1.65 * sin(2*phase - .72) - 1.35*drive).toFloat()
+    private val hipShift = (3.5f*drive).roundToInt()
     private val suit = intArrayOf(0,0xc62c43,0,0,0xb97448,GOLD,0x4960ad,PINE,0x34324f)[set]
     private val top = fabric(kit.top, intArrayOf(if (girl) MINT else RED,MINT,BLUE,GOLD,0,0,PURPLE,RED,BLUE,0xe6903f,MINT,NIGHT,PINE)[s.top])
     private val bottom = fabric(kit.bottom, intArrayOf(NIGHT,0x302944,PINE,RED,0,0,0x8364a4,0x294c6a,0x34635b,0x354885,0x29263d,0x546043)[s.bottom])
@@ -136,17 +142,17 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         val ex:Int,val ey:Int,val hx:Int,val hy:Int)
     private companion object {
         val cycle = arrayOf(
-            Step(163,298,192,343,-34,74,220,57,248),
-            Step(156,313,162,353,-10,79,231,81,252),
-            Step(137,318,115,353,0,97,240,122,246),
-            Step(111,321,72,340,28,122,241,157,227),
-            Step(91,323,49,316,75,153,239,183,215),
-            Step(108,323,58,296,92,148,238,176,212),
-            Step(142,313,92,303,74,110,241,138,230),
-            Step(166,291,142,333,26,82,235,90,252)
+            Step(163,298,192,343,-34,68,223,70,253),
+            Step(156,313,162,353,-10,73,237,94,259),
+            Step(137,318,115,353,0,93,249,125,251),
+            Step(111,321,72,340,28,122,248,155,230),
+            Step(91,323,49,316,75,149,239,180,212),
+            Step(108,323,58,296,92,144,242,172,214),
+            Step(142,313,92,303,74,106,247,139,234),
+            Step(166,291,142,333,26,76,234,96,256)
         )
         val bounce = IntArray(Stride.COUNT) { frame ->
-            Stride.sample(frame) { intArrayOf(0,5,10,4)[it%4] }
+            Stride.sample(frame) { intArrayOf(0,6,11,4)[it%4] }
         }
         val poses = Array(Stride.COUNT) { frame ->
             fun at(property: (Step) -> Int) = Stride.sample(frame) { property(cycle[it]) }
@@ -164,11 +170,18 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         val near = poses[frame]
         val far = poses[(frame+Stride.COUNT/2)%Stride.COUNT]
         leg(far,false)
-        arm(far,false)
+        upperBody { arm(far,false) }
         leg(near,true)
-        local(0,bob) { torso() }
-        arm(near,true)
-        local(0,bob) {
+        upperBody {
+            local(0,bob) { torso() }
+            arm(near,true)
+        }
+        val follow = 2*phase - .42
+        local(-7, 0) {
+            // Keep hair, hats, eyewear and facial details on one transform.
+            c.translate((1.5*sin(follow)).toFloat(), (4.1-4.1*cos(follow)).toFloat())
+            c.rotate((.95*sin(follow)).toFloat(),132f,184f)
+            c.scale(.94f,.94f,132f,112f)
             val offset = head.offset
             val left = 150f + offset + (src.left*2-head.x)*head.scale
             val upper = 145f + (src.top*2-head.y)*head.scale
@@ -177,6 +190,13 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             local(offset,0) { face(150+((head.ear-head.x)*head.scale).roundToInt()) }
             hat()
         }
+    }
+
+    private inline fun upperBody(draw: () -> Unit) {
+        c.save()
+        c.rotate(pitch,114f,270f+bob)
+        draw()
+        c.restore()
     }
 
     // Taper along the bone normal. Merge the contours before shading so a bent
@@ -200,7 +220,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     }
 
     private fun leg(p: Step, front: Boolean) {
-        val hip = 114
+        val hip = 114 + if (front) hipShift else -hipShift
         val y = 281 + bob
         val tight = s.bottom == 1 || s.bottom == 10 || set in listOf(1,4,5,8)
         val shade = if (front) PEACH else 0xf59a78
@@ -290,8 +310,9 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     }
 
     private fun arm(p: Step, front: Boolean) {
-        val sx = if (front) 112 else 158
-        val sy = 212+bob
+        val swing = if (front) -drive else drive
+        val sx = (if (front) 112 else 158) + (4f*swing).roundToInt()
+        val sy = 212+bob-(2f*swing).roundToInt()
         val ex = p.ex + if(front) 0 else 23
         val ey = p.ey+bob
         val hx = p.hx + if(front) 0 else 22
@@ -304,6 +325,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
         val dark = if (long) mix(arm,INK,32) else ROSE
         val contour = taper(sx,sy,ex,ey,16f,12.5f)
         contour.op(taper(ex,ey,hx,hy,12.5f,9f),Path.Op.UNION)
+        val wristAngle = (Math.toDegrees(atan2((hy-ey).toDouble(),(hx-ex).toDouble())) + 38).toFloat()
         val fist = Path().apply {
             moveTo(-16f,4f)
             quadTo(-18f,-9f,-10f,-10f)
@@ -313,7 +335,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
             quadTo(9f,17f,1f,14f)
             quadTo(-9f,18f,-16f,4f)
             close()
-            if (hx <= ex) transform(Matrix().apply { setRotate(150f) })
+            transform(Matrix().apply { setRotate(wristAngle) })
             offset(hx.toFloat(),hy.toFloat())
         }
         if (!long) contour.op(fist,Path.Op.UNION)
@@ -333,17 +355,13 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
                 quadTo(sx-6f,sy-12f,(ex+sx)*.5f,(ey+sy)*.5f-7f)
             },pen)
         }
-        local(hx,hy,if (hx>ex) 0f else 150f) {
-            if (hx>ex) {
-                line(0xd86563,2,14,-5,8,-6,2,-2,3,2,9,1,14,3)
-                line(0xd86563,2,5,2,5,6,11,7)
-                line(0xd86563,2,-12,-5,-6,2,-1,0,-3,-6,-8,-10)
-                line(0xffdeab,3,-10,-5,-7,-2)
-                line(0xffebcc,3,0,-12,4,-12)
-                dot(9,-10,1,PAPER)
-            } else {
-                line(0xdb6760,2,8,9,11,4,9,0,5,0)
-            }
+        local(hx,hy,wristAngle) {
+            line(0xd86563,2,14,-5,8,-6,2,-2,3,2,9,1,14,3)
+            line(0xd86563,2,5,2,5,6,11,7)
+            line(0xd86563,2,-12,-5,-6,2,-1,0,-3,-6,-8,-10)
+            line(0xffdeab,3,-10,-5,-7,-2)
+            line(0xffebcc,3,0,-12,4,-12)
+            dot(9,-10,1,PAPER)
         }
         if (front && s.wrist>0) {
             val wx = (hx*2+ex)/3
@@ -357,7 +375,7 @@ private class RunnerPose(val c: Canvas, val s: AvatarStyle, val frame: Int) {
     }
 
     private fun torso() {
-        form(path(132,178,158,181,154,218,126,218),PEACH,3,ROSE)
+        form(path(127,174,154,176,154,216,124,212),PEACH,3,ROSE)
         form(Path().apply {
             moveTo(99f,261f);quadTo(111f,239f,98f,212f)
             quadTo(105f,191f,128f,193f);quadTo(148f,224f,158f,195f)
