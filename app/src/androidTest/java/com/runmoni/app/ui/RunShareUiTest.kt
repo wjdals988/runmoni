@@ -338,7 +338,7 @@ class RunShareUiTest : RunmoniDesignTestBase() {
         val saved = requireNotNull(with(RunShareDraftSaver) { saverScope.save(custom) })
         assertEquals(custom, RunShareDraftSaver.restore(saved))
         val previous = requireNotNull(RunShareDraftSaver.restore((saved as List<*>).take(18)))
-        assertEquals(custom.copy(recordTransparency = 0, routeTransparency = 0), previous)
+        assertEquals(custom.copy(recordTransparency = 100, routeTransparency = 100), previous)
         assertFalse(requireNotNull(RunShareDraftSaver.restore(saved.take(17))).showRoute)
         val draft = mutableStateOf(RunShareDraft())
         val tool = mutableStateOf(1)

@@ -426,10 +426,18 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                 val openVideo: () -> Unit = {
                     if (videoRecordId == null && canOpenVideo()) videoRecordId = selectedRecord.id
                 }
+                val videoDraft = remember(opening, account, selectedRecord.id) { VideoDraft() }
                 if (videoRecordId == selectedRecord.id) {
                     key(selectedRecord.id, account) {
                         RunVideoScreen(selectedRecord, videoAvatar,
                             recordAvailable = RunShareAccess.allowedVideo(state, selectedRecord, videoAvatar),
+                            draft = videoDraft,
+                            onOpenPhoto = {
+                                if (videoRecordId == selectedRecord.id && canOpenVideo() && latestActions.canShareRun(selectedRecord)) {
+                                    sharingRecordId = selectedRecord.id
+                                    videoRecordId = null
+                                }
+                            },
                             authorize = { videoRecordId == selectedRecord.id && canOpenVideo() },
                             onBack = { videoRecordId = null })
                     }

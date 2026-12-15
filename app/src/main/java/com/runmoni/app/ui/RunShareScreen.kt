@@ -27,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Visibility
@@ -82,8 +82,8 @@ internal val RunShareDraftSaver = listSaver<RunShareDraft, Any>(
                     textTone = RunShareTextTone.valueOf(values[14] as String),
                     recordX = values[15] as Float, recordY = values[16] as Float,
                     showRoute = values.getOrNull(17) as? Boolean ?: false,
-                    recordTransparency = values.getOrNull(18) as? Int ?: 0,
-                    routeTransparency = values.getOrNull(19) as? Int ?: 0) else old
+                    recordTransparency = values.getOrNull(18) as? Int ?: 100,
+                    routeTransparency = values.getOrNull(19) as? Int ?: 100) else old
             }
     }.getOrNull() },
 )
@@ -346,26 +346,12 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
           // IME and short windows can leave less room than the two export actions.
           // Keep Back fixed and let those actions join the single body scroll.
           val scrollFooter = maxHeight < 280.dp || LocalDensity.current.fontScale >= 1.3f && maxHeight < 420.dp
-          val showInclusionLabel = maxWidth >= 360.dp && LocalDensity.current.fontScale < 1.3f
           val routeIncluded = routeAvailable && draft.showRoute
           Column(Modifier.fillMaxSize()) {
-            PageTopBar("기록 공유", onBack, closeLabel = "러닝 기록으로 돌아가기",
-                closeTag = "close_run_share", compact = true) {
-                if (onOpenVideo != null) IconButton(onClick = onOpenVideo, enabled = editable,
-                    modifier = Modifier.size(48.dp).testTag("make_video_from_image")) {
-                    Icon(Icons.Outlined.Videocam, "영상 만들기")
-                }
-                val button = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("run_share_inclusion")
-                    .semantics { stateDescription = if (routeIncluded) "경로 윤곽 포함" else "경로 숨김" }
-                if (showInclusionLabel) TextButton(onClick = { showInclusion = true }, enabled = editable,
-                    shape = RunmoniShapes.Action, modifier = button,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Column {
-                        Text("포함 정보", style = MaterialTheme.typography.labelMedium)
-                        Text(if (routeIncluded) "경로 윤곽 포함" else "경로 숨김", style = MaterialTheme.typography.labelSmall,
-                            color = RunmoniColors.Muted)
-                    }
-                } else IconButton(onClick = { showInclusion = true }, enabled = editable, modifier = button) {
+            ShareFormatBar(false, editable, onBack, onOpenVideo) {
+                IconButton(onClick = { showInclusion = true }, enabled = editable,
+                    modifier = Modifier.size(48.dp).testTag("run_share_inclusion")
+                        .semantics { stateDescription = if (routeIncluded) "경로 윤곽 포함" else "경로 숨김" }) {
                     Icon(if (routeIncluded) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, "포함 정보")
                 }
             }
@@ -482,6 +468,10 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                 TransparencyControl("기록", draft.recordTransparency, editable, "share_record_transparency") {
                                     onDraft(draft.copy(recordTransparency = it))
                                 }
+                                if (routeAvailable) {
+                                    ToggleRow("코스 선 표시", "경로 모양으로 장소를 알아볼 수 있어요.", routeIncluded,
+                                        { onDraft(draft.copy(showRoute = it)) }, editable, "share_record_route")
+                                }
                                 if (routeIncluded) {
                                     TransparencyControl("코스", draft.routeTransparency, editable, "share_route_transparency") {
                                         onDraft(draft.copy(routeTransparency = it))
@@ -591,7 +581,7 @@ private fun rememberHighContrastText(): Boolean {
 
 @Composable
 private fun ShareToolTabs(tool: Int, enabled: Boolean, onTool: (Int) -> Unit) {
-    val labels = listOf("사진", "기록", "미니미")
+    val labels = listOf("배경", "기록", "미니미")
     val icons = listOf(Icons.Outlined.Image, Icons.Outlined.TextFields, Icons.Outlined.DirectionsRun)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
         .testTag("run_share_tools"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -615,7 +605,7 @@ private fun ShareToolTabs(tool: Int, enabled: Boolean, onTool: (Int) -> Unit) {
 internal fun TransparencyControl(subject: String, percent: Int, enabled: Boolean, tag: String,
     onChange: (Int) -> Unit,
 ) {
-    val label = "$subject 투명도"
+    val label = "$subject 배경 투명도"
     val interactions = remember { MutableInteractionSource() }
     Column(Modifier.fillMaxWidth()) {
         SharePropertyHeading(label, "$percent%")
@@ -796,6 +786,37 @@ private fun <T> ShareChoices(options: List<T>, selected: T, label: (T) -> String
                 if (selected == option) Icon(Icons.Outlined.Check, null, modifier = Modifier.size(18.dp))
                 Text(label(option), style = MaterialTheme.typography.bodyMedium)
             }
+        }
+    }
+}
+
+@Composable
+internal fun ShareFormatBar(video: Boolean, enabled: Boolean, onBack: () -> Unit, onSwitch: (() -> Unit)?,
+    trailing: @Composable () -> Unit = { Spacer(Modifier.size(48.dp)) },
+) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Row(Modifier.widthIn(max = RunmoniLayout.ContentWidth).fillMaxWidth().padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)
+                .testTag(if (video) "close_run_video" else "close_run_share")) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "뒤로 가기", tint = RunmoniColors.Ink)
+            }
+            Row(Modifier.weight(1f).padding(horizontal = 4.dp).clip(RunmoniShapes.Action)
+                .background(RunmoniColors.Line).selectableGroup()) {
+                for (isVideo in listOf(false, true)) {
+                    val active = video == isVideo
+                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RunmoniShapes.Action)
+                        .then(if (active) Modifier.background(RunmoniColors.Ink) else Modifier)
+                        .testTag(if (!isVideo) "share_photo_tab" else if (active) "share_video_tab" else "make_video_from_image")
+                        .selectable(active, enabled = active || enabled && onSwitch != null, role = Role.Tab) {
+                            if (!active) onSwitch?.invoke()
+                        }, contentAlignment = Alignment.Center) {
+                        Text(if (isVideo) "영상" else "사진", style = MaterialTheme.typography.titleSmall,
+                            color = if (active) RunmoniColors.Cream else RunmoniColors.Ink)
+                    }
+                }
+            }
+            trailing()
         }
     }
 }
