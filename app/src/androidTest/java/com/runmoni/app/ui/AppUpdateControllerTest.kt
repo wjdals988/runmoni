@@ -1,6 +1,9 @@
 package com.runmoni.app.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.runmoni.app.BuildConfig
 import com.runmoni.app.data.AppUpdateRepository
 import com.runmoni.app.data.AppUpdateSource
 import com.runmoni.app.domain.AppRelease
@@ -42,27 +45,51 @@ class AppUpdateControllerTest {
         try { block(controller) } finally { scope.cancel() }
     }
 
-    @Test fun cachedReleaseIsRecheckedAtSixHoursAndAfterClockRollback() {
-        val source = Source(AppUpdateRepository.Cached(release(8), now))
+    @Test fun launchRefreshesFreshCacheAndShowsDotWhenFeedAdvances() {
+        val installed = BuildConfig.VERSION_CODE.toLong()
+        val gate = CompletableDeferred<Unit>()
+        val source = Source(AppUpdateRepository.Cached(release(installed), System.currentTimeMillis())).also {
+            it.next = release(installed + 1)
+            it.gate = gate
+        }
+        compose.setContent {
+            val updates = rememberAppUpdates(source)
+            RunmoniTheme { AppVersionShortcut(updates.state) {} }
+        }
+        val dot = compose.onNodeWithTag("top_app_version_red_dot", useUnmergedTree = true)
+        dot.assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1, source.attempts); gate.complete(Unit) }
+        dot.assertIsDisplayed()
+    }
+
+    @Test fun resumesRefreshAfterThirtySecondsOrClockRollback() {
+        val installed = BuildConfig.VERSION_CODE.toLong()
+        val source = Source(AppUpdateRepository.Cached(release(installed), now))
+        source.next = release(installed)
         withController(source) { controller ->
-            compose.runOnIdle { controller.check(); assertEquals(0, source.attempts) }
-            now += 6 * 60 * 60 * 1000L
             compose.runOnIdle { controller.check() }
             compose.waitUntil(3000) { !controller.state.checking }
-            compose.runOnIdle { assertEquals(1, source.attempts); assertEquals(10L, controller.state.release!!.versionCode) }
+            assertFalse(controller.state.updateAvailable)
+            source.next = release(installed + 1)
+            now += 29_999
+            compose.runOnIdle { controller.check(); assertEquals(1, source.attempts) }
+            now++
+            compose.runOnIdle { controller.check() }
+            compose.waitUntil(3000) { !controller.state.checking }
+            compose.runOnIdle { assertEquals(2, source.attempts); assertTrue(controller.state.updateAvailable) }
             now -= 60_000
             compose.runOnIdle { controller.check() }
             compose.waitUntil(3000) { !controller.state.checking }
-            compose.runOnIdle { assertEquals(2, source.attempts) }
+            compose.runOnIdle { assertEquals(3, source.attempts) }
         }
     }
 
     @Test fun failedRefreshKeepsOfferAndThirtySecondRetryCanRecover() {
-        val source = Source(AppUpdateRepository.Cached(release(8), now)).apply { failure = true }
+        val source = Source(AppUpdateRepository.Cached(release(BuildConfig.VERSION_CODE + 1L), now)).apply { failure = true }
         withController(source) { controller ->
             compose.runOnIdle { controller.check(force = true) }
             compose.waitUntil(3000) { !controller.state.checking }
-            compose.runOnIdle { assertNotNull(controller.state.error); assertEquals(8L, controller.state.release!!.versionCode); controller.check(force = true); assertEquals(1, source.attempts) }
+            compose.runOnIdle { assertNotNull(controller.state.error); assertTrue(controller.state.updateAvailable); controller.check(force = true); assertEquals(1, source.attempts) }
             now += 30_000
             source.failure = false
             compose.runOnIdle { controller.check(force = true) }
