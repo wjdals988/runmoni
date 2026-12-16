@@ -178,6 +178,37 @@ class RunningKitRendererTest {
         }
     }
 
+    @Test fun mirrorSeriesOnEveryPortrait() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val sheet = Bitmap.createBitmap(6 * 184, 8 * 136, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet)
+        canvas.drawColor(0xfffaf7f1.toInt())
+        val faces = listOf(RunningSet.NIGHT, RunningSet.RACE, RunningSet.TRAIL)
+        for ((i, kit) in faces.withIndex()) for (gender in AvatarGender.entries) {
+            val x = (i * 2 + gender.spriteRow) * 184
+            val style = AvatarStyle(gender = gender, costume = kit.costume)
+            val seen = mutableSetOf<Int>()
+            for (g in RunningGoggles.entries) {
+                val face = renderer.renderStride(0, style.copy(eyewear = g.id))
+                val y = g.id * 136
+                val rect = android.graphics.Rect(48, 64, 232, 200)
+                canvas.drawBitmap(face, rect, android.graphics.Rect(x, y, x + 184, y + 136), null)
+                val crop = IntArray(184 * 136)
+                face.getPixels(crop, 0, 184, rect.left, rect.top, 184, 136)
+                assertTrue("$kit $gender $g", seen.add(crop.contentHashCode()))
+            }
+        }
+        for (g in RunningGoggles.entries.drop(1)) {
+            val lens = decode("avatars/sets/goggles-${g.id}.png")
+            val alpha = android.graphics.Color.alpha(lens.getPixel(158, 76))
+            if (g == RunningGoggles.AIR) assertTrue(alpha in 100..225) else assertEquals(255, alpha)
+        }
+        java.io.File(context.cacheDir, "mirror-series.png").outputStream().use {
+            assertTrue(sheet.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        sheet.recycle()
+    }
+
     @Test fun wardrobeOptionsAreDistinctOnNewBodies() {
         val renderer = ApprovedAvatarRenderer(context)
         val sheet = Bitmap.createBitmap(256 * 6,384 * 6,Bitmap.Config.ARGB_8888)

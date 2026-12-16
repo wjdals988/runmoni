@@ -42,15 +42,15 @@ val AvatarStyle.runningSet: RunningSet
     }
 
 // IDs match the persisted eyewear slot, including zero for removal.
-enum class RunningGoggles(val id: Int, val label: String, val rim: Int, val mirror: Int, val flash: Int) {
-    NONE(0, "고글 벗기", 0, 0, 0),
-    MINT(1, "민트 플로우", 0x95fff1, 0x087382, 0x80fff9),
-    SUNSET(2, "선셋 스플릿", 0xffe5b9, 0xdb2851, 0xffba34),
-    ICE(3, "아이스 라운드", 0xdbeaff, 0x3457df, 0x63e6ff),
-    SHIELD(4, "오로라 실드", 0x29233b, 0x7736be, 0xff83ce),
-    AIR(5, "라임 하프림", 0xd2fa4f, 0x234454, 0x8eaea9),
-    GOLD(6, "허니 미러", 0xffc654, 0xb14216, 0xffe275),
-    NIGHT(7, "나이트 슬림", 0xa29cd4, 0x333251, 0x8479c6)
+enum class RunningGoggles(val id: Int, val label: String) {
+    NONE(0, "고글 벗기"),
+    MINT(1, "아쿠아 미러"),
+    SUNSET(2, "선셋 레이싱"),
+    ICE(3, "아이스 라운드"),
+    SHIELD(4, "오로라 프로"),
+    AIR(5, "라임 에어"),
+    GOLD(6, "샴페인 골드"),
+    NIGHT(7, "카본 스텔스")
 }
 
 val AvatarStyle.goggles: RunningGoggles

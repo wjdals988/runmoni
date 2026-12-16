@@ -14,6 +14,7 @@ internal class RunnerArtwork(private val assets: AssetManager) {
         val result = Bitmap.createBitmap(256, 384, Bitmap.Config.ARGB_8888)
         RunnerPose(Canvas(result), style.gender == AvatarGender.FEMALE, frame, set, style.goggles) { part ->
             val name = when {
+                part == "goggles" -> "goggles-${style.goggles.id}"
                 set.layered && (part == "f" || part == "m") -> "race-$part"
                 else -> "${set.asset}-$part"
             }
@@ -38,74 +39,22 @@ private class RunnerPose(
     // lenses follow the same head transform, including pitch and bounce.
     private fun glasses(left: Float, top: Float, sx: Float, sy: Float) {
         if (goggles == RunningGoggles.NONE) return
-        val (x,y) = when (set) {
-            RunningSet.NIGHT -> if (girl) 215 to 161 else 170 to 150
-            RunningSet.TRAIL -> if (girl) 224 to 161 else 151 to 149
-            else -> if (girl) 227 to 161 else 166 to 149
+        val (x, y) = when (set) {
+            RunningSet.NIGHT -> if (girl) 218 to 161 else 170 to 150
+            RunningSet.TRAIL -> if (girl) 230 to 161 else 153 to 149
+            else -> if (girl) 220 to 161 else 167 to 149
         }
-        c.save()
-        c.translate(left+x*sx,top+y*sy)
-        c.scale(sx,sy)
-        c.rotate(-2f)
-        val rim = goggles.rim
-        // Keep the arm seated above the earpiece when the lenses move forward.
-        val temple = if (set == RunningSet.NIGHT && !girl) -64 else -57
-        line(INK,12,temple,5,-31,-7,2,-12,62,-12)
-        line(rim,6,temple,4,-30,-8,2,-12,62,-12)
-        fun lens(shape: Path) {
-            shape.close()
-            brush(INK,8)
-            c.drawPath(shape,pen)
-            brush(rim,4)
-            c.drawPath(shape,pen)
-            brush(INK)
-            pen.shader = LinearGradient(0f,-21f,6f,24f,
-                intArrayOf(0x19142e, goggles.mirror, goggles.flash, goggles.mirror, 0x251537)
-                    .map { it or Color.BLACK }.toIntArray(),
-                floatArrayOf(0f,.38f,.55f,.61f,1f),Shader.TileMode.CLAMP)
-            c.drawPath(shape,pen)
-            c.save()
-            c.clipPath(shape)
-            line(PAPER,4,-19,1,-10,-12,0,-13)
-            line(PAPER,2,0,-7,5,-13)
-            line(PAPER,3,43,-6,48,-12,53,-12)
-            c.restore()
-        }
-        when (goggles) {
-            RunningGoggles.MINT -> lens(path(-33,-15,12,-19,68,-15,66,7,57,18,40,18,29,7,20,19,-8,21,-25,13))
-            RunningGoggles.SUNSET -> {
-                lens(path(-31,-16,21,-15,25,0,15,17,-11,19,-24,9))
-                lens(path(35,-14,68,-16,65,7,56,18,43,17,34,6))
-                line(rim,5,-36,-16,4,-19,68,-17)
-            }
-            RunningGoggles.ICE -> {
-                lens(Path().apply { addOval(-26f,-19f,23f,21f,Path.Direction.CW) })
-                lens(Path().apply { addOval(35f,-18f,67f,19f,Path.Direction.CW) })
-            }
-            RunningGoggles.SHIELD -> lens(Path().apply {
-                moveTo(-32f,-15f)
-                quadTo(17f,-28f,69f,-15f)
-                quadTo(67f,26f,40f,20f)
-                quadTo(30f,2f,19f,20f)
-                quadTo(-21f,29f,-32f,-15f)
-            })
-            RunningGoggles.AIR -> {
-                lens(path(-31,-14,22,-14,20,6,10,16,-13,15,-22,9))
-                lens(path(33,-14,68,-14,62,11,51,16,40,14,35,6))
-                line(rim,6,-34,-16,12,-17,30,-12,43,-17,68,-16)
-            }
-            RunningGoggles.GOLD -> {
-                lens(path(-29,-10,-17,-19,13,-19,24,-9,21,10,11,20,-12,20,-25,10))
-                lens(path(34,-10,41,-18,60,-18,68,-9,64,13,55,19,43,17,35,9))
-            }
-            RunningGoggles.NIGHT -> {
-                lens(path(-35,-12,-3,-18,67,-13,64,8,56,14,41,13,29,3,16,15,-14,15))
-                line(rim,4,-34,-13,-2,-20,65,-15)
-            }
-            RunningGoggles.NONE -> Unit
-        }
-        line(PAPER,3,-43,-3,-36,-6)
-        c.restore()
+        // The seven 340×148 plates share the same near-eye anchor (158, 76).
+        // Match lens spacing to the portrait before applying its head transform.
+        val widthScale = sx * if (girl) .47f else .5f
+        val heightScale = sy * .5f
+        val anchorX = left + x * sx
+        val anchorY = top + y * sy
+        val bounds = RectF(
+            anchorX - 158 * widthScale, anchorY - 76 * heightScale,
+            anchorX + 182 * widthScale, anchorY + 72 * heightScale,
+        )
+        c.drawBitmap(sprite("goggles"), null, bounds, filter)
     }
 
     private val bottom = if (set.tights) 0x29223e else set.accent
