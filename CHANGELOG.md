@@ -1,5 +1,7 @@
 # 0.24.3-dev 남성 네온 나이트 고글 위치 개선
 
+한국 시간 2026-12-16 14:30에 기존 배포 키로 서명한 개발 프리뷰(code 55)를 공개했다. APK 출처는 `0a9fc5cd57a9121aa48a7a07d739dd953fd7671d`이며 크기는 185,185,960바이트다. SHA-256은 `76d05cff1d9e45e1d884822a2fabe1bb9e1af0e03fca3aa78a60d8ad3dee4b22`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.24.3-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49724163992)
+
 - 남성 네온 나이트 세트에서 고글 7종의 렌즈를 양쪽 눈에 맞추고 고글 다리가 귀 위에 놓이도록 조정했어요.
 
 # 0.24.2-dev 미니미 러닝 의상과 영상 공유 개선

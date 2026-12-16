@@ -27,13 +27,19 @@ class RunningKitRendererTest {
             val bare = renderer.renderStride(frame, style)
             val eyes = listOf(132..154, 169..190).map { range ->
                 val highlights = mutableListOf<Pair<Int, Int>>()
-                for (y in 120..154) for (x in range) {
+                for (y in 113..154) for (x in range) {
                     val pixel = bare.getPixel(x, y)
                     if (android.graphics.Color.green(pixel) > 230 &&
                         android.graphics.Color.blue(pixel) > 230 &&
-                        android.graphics.Color.red(pixel) > 230) highlights.add(x to y)
+                        android.graphics.Color.red(pixel) > 230 &&
+                        // Reject the white of the eye and the transparent portrait margin.
+                        listOf(-3, 3).all { offset ->
+                            val iris = bare.getPixel(x + offset, y)
+                            android.graphics.Color.alpha(iris) == 255 && android.graphics.Color.green(iris) < 115
+                        }) highlights.add(x to y)
                 }
-                requireNotNull(highlights.maxByOrNull { it.first }) { "Missing eye at frame $frame" }
+                // The glint closest to the nose is inside the iris on each side.
+                requireNotNull(highlights.minByOrNull { kotlin.math.abs(it.first - 162) }) { "Missing eye at frame $frame" }
             }
             for (goggles in RunningGoggles.entries.drop(1)) {
                 val worn = renderer.renderStride(frame, style.copy(eyewear = goggles.id))
