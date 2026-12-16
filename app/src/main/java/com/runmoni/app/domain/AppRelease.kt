@@ -42,6 +42,9 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.3-dev", "2026-12-16", "남성 네온 나이트 고글 위치 개선 · 개발 프리뷰", listOf(
+        "남성 네온 나이트 세트에서 고글 7종의 렌즈를 양쪽 눈에 맞추고 고글 다리가 귀 위에 놓이도록 조정했어요.",
+    )),
     AppVersionEntry("0.24.2-dev", "2026-12-16", "미니미 러닝 의상과 영상 공유 개선 · 개발 프리뷰", listOf(
         "18종의 옷에 원래 장식을 살리고, 달릴 때 양쪽 밑단이 각 다리를 따라 움직이도록 다듬었어요.",
         "드론뷰는 지도를 선명하게 유지하고, 직접 촬영한 영상에서는 기록 뒤의 배경만 투명하게 조절할 수 있어요.",

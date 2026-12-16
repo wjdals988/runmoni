@@ -39,7 +39,7 @@ private class RunnerPose(
     private fun glasses(left: Float, top: Float, sx: Float, sy: Float) {
         if (goggles == RunningGoggles.NONE) return
         val (x,y) = when (set) {
-            RunningSet.NIGHT -> if (girl) 215 to 161 else 157 to 149
+            RunningSet.NIGHT -> if (girl) 215 to 161 else 170 to 150
             RunningSet.TRAIL -> if (girl) 224 to 161 else 151 to 149
             else -> if (girl) 227 to 161 else 166 to 149
         }
@@ -48,8 +48,10 @@ private class RunnerPose(
         c.scale(sx,sy)
         c.rotate(-2f)
         val rim = goggles.rim
-        line(INK,12,-57,5,-31,-7,2,-12,62,-12)
-        line(rim,6,-57,4,-30,-8,2,-12,62,-12)
+        // Keep the arm seated above the earpiece when the lenses move forward.
+        val temple = if (set == RunningSet.NIGHT && !girl) -64 else -57
+        line(INK,12,temple,5,-31,-7,2,-12,62,-12)
+        line(rim,6,temple,4,-30,-8,2,-12,62,-12)
         fun lens(shape: Path) {
             shape.close()
             brush(INK,8)
