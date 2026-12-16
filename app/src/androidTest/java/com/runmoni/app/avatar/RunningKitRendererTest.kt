@@ -18,6 +18,36 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RunningKitRendererTest {
+    @Test fun maleNightGogglesCoverBothEyesThroughTheStride() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val style = AvatarStyle(gender = AvatarGender.MALE, costume = RunningSet.NIGHT.costume)
+        // Locate each iris by its white catchlight on the bare portrait. This
+        // follows the head independently of the renderer’s accessory offsets.
+        for (frame in 0 until Stride.COUNT step Stride.COUNT / 8) {
+            val bare = renderer.renderStride(frame, style)
+            val eyes = listOf(132..154, 169..190).map { range ->
+                val highlights = mutableListOf<Pair<Int, Int>>()
+                for (y in 120..154) for (x in range) {
+                    val pixel = bare.getPixel(x, y)
+                    if (android.graphics.Color.green(pixel) > 230 &&
+                        android.graphics.Color.blue(pixel) > 230 &&
+                        android.graphics.Color.red(pixel) > 230) highlights.add(x to y)
+                }
+                requireNotNull(highlights.maxByOrNull { it.first }) { "Missing eye at frame $frame" }
+            }
+            for (goggles in RunningGoggles.entries.drop(1)) {
+                val worn = renderer.renderStride(frame, style.copy(eyewear = goggles.id))
+                for ((x, y) in eyes) {
+                    // Check the outer side of the iris, where a rearward lens exposes it.
+                    val uncovered = (x+2..x+5).sumOf { px ->
+                        (y+2..y+6).count { py -> worn.getPixel(px, py) == bare.getPixel(px, py) }
+                    }
+                    assertTrue("$goggles frame $frame at $x,$y exposed $uncovered pixels", uncovered < 3)
+                }
+            }
+        }
+    }
+
     @Test fun beachHemTracksTheNearThighWithoutPaintingTheShin() {
         val renderer = ApprovedAvatarRenderer(context)
         val style = AvatarStyle(gender = AvatarGender.FEMALE, costume = RunningSet.BEACH.costume)
