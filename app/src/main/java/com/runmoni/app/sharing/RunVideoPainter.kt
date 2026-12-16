@@ -172,9 +172,7 @@ internal class RunVideoPainter(
         canvas.scale(zoom, zoom)
         canvas.translate(-cameraX, -cameraY)
         target.set(0f, 0f, mapWidth, mapHeight)
-        filtered.alpha = (255 * (100 - transparency.coerceIn(0, 100)) + 50) / 100
         canvas.drawBitmap(snapshot.bitmap, null, target, filtered)
-        filtered.alpha = 255
         courseHalo.strokeWidth = 12f / zoom
         courseLine.strokeWidth = 7f / zoom
         val traveled = routeTrace.pathThrough(progress)
@@ -225,7 +223,10 @@ internal class RunVideoPainter(
         val margin = 40f
         val x = if (overlayRight) margin else width - panelWidth - margin
         val y = margin
-        roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, backgroundColor(0xc8101010.toInt(), transparency))
+        // Only the plate behind the metrics is adjustable. Leave the source pixels intact at 100%.
+        if (transparency < 100) {
+            roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, backgroundColor(0xff101010.toInt(), transparency))
+        }
         ink.setShadowLayer(3f, 0f, 1f, 0xff000000.toInt())
         text(canvas, DistanceLabel, x + 21, y + 36, 24f, SoftInk)
         metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
