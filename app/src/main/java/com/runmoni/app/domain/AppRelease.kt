@@ -42,6 +42,10 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.4-dev", "2026-12-16", "미니미 러닝 고글 7종 리뉴얼 · 개발 프리뷰", listOf(
+        "남녀 미니미의 러닝 고글 7종에 모델별 프레임과 미러 반사광을 새로 그렸어요.",
+        "라임 에어는 눈이 비치는 반투명 렌즈예요. 기존에 고른 고글은 같은 번호의 새 디자인으로 이어져요.",
+    )),
     AppVersionEntry("0.24.3-dev", "2026-12-16", "남성 네온 나이트 고글 위치 개선 · 개발 프리뷰", listOf(
         "남성 네온 나이트 세트에서 고글 7종의 렌즈를 양쪽 눈에 맞추고 고글 다리가 귀 위에 놓이도록 조정했어요.",
     )),
