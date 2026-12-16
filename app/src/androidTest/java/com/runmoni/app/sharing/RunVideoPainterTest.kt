@@ -34,8 +34,8 @@ class RunVideoPainterTest {
                 assertTrue((80..138).any { y -> (60..320).any { x -> android.graphics.Color.alpha(frame.getPixel(x, y)) == 255 } })
                 return android.graphics.Color.alpha(frame.getPixel(290, 60))
             }
-            assertEquals(200, alphaAt(0))
-            assertTrue(alphaAt(50) in 99..101)
+            assertEquals(255, alphaAt(0))
+            assertTrue(alphaAt(50) in 127..128)
             assertEquals(0, alphaAt(100))
             capture(frame, "video-record-cutout")
         } finally {
@@ -113,12 +113,12 @@ class RunVideoPainterTest {
             capture(second, "video-course-10s-end")
             RunVideoPainter(content, map, frames, mark, transparency = 50)
                 .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
-            assertFalse(first.sameAs(second))
-            assertEquals(first.getPixel(100, 600), second.getPixel(100, 600))
+            assertTrue(first.sameAs(second))
             RunVideoPainter(content, map, frames, mark, transparency = 100)
                 .draw(Canvas(first), RunVideoMode.COURSE, 9_900, 10_000)
             assertTrue((150 until 510).any { y -> (0 until first.width).any { x -> first.getPixel(x, y) == 0xffbe4e2d.toInt() } })
-            capture(first, "video-course-cutout")
+            assertTrue(first.sameAs(second))
+            capture(first, "video-course-opaque")
 
             val backdrop = 0xff467894.toInt()
             first.eraseColor(backdrop)

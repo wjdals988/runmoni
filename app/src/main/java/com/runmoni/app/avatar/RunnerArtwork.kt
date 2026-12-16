@@ -195,14 +195,7 @@ private class RunnerPose(
         leg(far,false)
         upperBody { arm(far,false) }
         val beach = set == RunningSet.BEACH
-        if (!beach) {
-            form(Path().apply { addOval(92f,240f+bob,153f,293f+bob,Path.Direction.CW) },bottom,3)
-        }
         leg(near,true)
-        if (!beach) local(122,274+bob,drive*6f) {
-            val cut = if (set.layered) RectF(-42f,-25f,43f,28f) else RectF(-42f,-33f,42f,33f)
-            c.drawBitmap(sprite("shorts"), null, cut,filter)
-        }
         upperBody {
             // The collar and chin share a pivot so the neck never stretches.
             val body = sprite(if (girl) "f" else "m")
@@ -319,36 +312,33 @@ private class RunnerPose(
             line(0xe58a68,2,136,239,138,238)
             val waist = Path().apply {
                 moveTo(78f,243f)
-                quadTo(123f,259f,164f,247f)
+                quadTo(121f,264f,164f,247f)
             }
             if (girl) {
                 // Rotate the leg opening with the thigh. The high point travels
                 // forward as the knee rises, while the waist stays anchored.
                 val lift = ((step.kx-hip)/50f).coerceIn(-1f,1f)
                 val edge = Path().apply {
-                    moveTo(75f,283f+20f*lift)
-                    cubicTo(95f,260f+13f*lift,119f+9f*lift,263f-11f*lift,138f,281f-15f*lift)
-                    quadTo(152f,293f-20f*lift,175f,304f-23f*lift)
+                    moveTo(75f,293f+13f*lift)
+                    cubicTo(98f,276f+12f*lift,113f+11f*lift,265f-9f*lift,139f,285f-18f*lift)
+                    quadTo(153f,300f-23f*lift,175f,304f-23f*lift)
                 }
                 val fabric = Path(edge).apply {
                     lineTo(164f,247f)
-                    quadTo(123f,259f,78f,243f)
+                    quadTo(121f,264f,78f,243f)
                     close()
                 }
                 form(fabric,0xff7469,0,0xb62b43)
                 c.save()
                 c.clipPath(fabric)
-                line(PAPER,13,114,250,98,291)
-                line(0x12bac2,8,114,250,98,291)
+                line(PAPER,13,108,249,95,296)
+                line(0x12bac2,8,108,249,95,296)
                 brush(0xffc2aa,2)
                 c.drawPath(Path().apply { moveTo(125f,263f); quadTo(132f,262f,142f,261f) },pen)
                 c.restore()
                 trim(edge, PAPER)
-            } else {
-                form(path(75,242,159,249,158,278,143,296,86,295),0x15568b,0)
-                boardShorts(step,hip,true)
+                trim(waist,0x1bcad2)
             }
-            trim(waist,0x1bcad2)
         }
         c.restore()
     }
@@ -360,39 +350,113 @@ private class RunnerPose(
         c.drawPath(edge,pen)
     }
 
-    // Called inside the leg mask. The cuff stays perpendicular to the thigh.
-    private fun boardShorts(step: Step, hip: Int, near: Boolean) {
-        val angle = atan2((hip-step.kx).toFloat(), (step.ky-281-bob).toFloat()) * 180f / PI.toFloat()
-        local(hip,281,angle) {
-            val cuff = Path().apply {
-                moveTo(-27f,19f)
-                quadTo(0f,30f,27f,19f)
-            }
-            val panel = Path(cuff).apply {
-                lineTo(28f,-25f)
-                lineTo(-28f,-25f)
-            }
-            form(panel,if (near) 0x15568b else 0x15365a,0)
-            if (near) {
-                line(0x12bac2,6,-15,-17,-11,1,-13,18)
-                line(PAPER,2,-10,-15,-7,0,-9,18)
-                brush(0x14b8cc,5)
-                c.drawPath(Path().apply {
-                    moveTo(-6f,14f)
-                    cubicTo(2f,16f,4f,3f,13f,9f)
-                    quadTo(17f,12f,12f,14f)
-                },pen)
-                line(PAPER,2,-5,12,1,10,6,5,11,5,15,8,11,8,9,11)
-                dot(14,2,1,PAPER)
-                dot(8,0,1,PAPER)
-            }
-            trim(cuff,0x78e6ea)
+    // Anchor the waist to the pelvis. Each cuff follows its own thigh with less
+    // rotation than the compression liner so the fabric folds on knee lift.
+    private fun shorts(step: Step, hip: Int, near: Boolean) {
+        val base = when(set) {
+            RunningSet.RACE -> 0xdf3243
+            RunningSet.SUN,RunningSet.SUMMER -> 0x27283a
+            RunningSet.SPRING -> 0x24635c
+            RunningSet.BEACH -> 0x15568b
+            else -> set.accent
         }
+        val stripe = when(set) {
+            RunningSet.NIGHT -> 0xd5ff59
+            RunningSet.SUMMER,RunningSet.SUN,RunningSet.BEACH -> set.accent
+            RunningSet.TRAIL,RunningSet.CAMP -> 0xffc761
+            else -> PAPER
+        }
+        val cargo = set==RunningSet.CAMP || set==RunningSet.TRAIL
+        val shade = if(near) base else mix(base,INK,47)
+        val swing = atan2((step.kx-hip).toFloat(),(step.ky-281-bob).toFloat())
+        val a = if(swing>0) swing*.60f else swing*.83f
+        val x = sin(a)
+        val y = cos(a)
+        val r = if(girl) 22f else 24f
+        val len = (if(cargo) 27f else if(girl) 19f else 22f) - 4f*x*x
+        val h = hip.toFloat()+max(0f,sin(swing))*5f
+        val l = h + len*x - r*y
+        val b = 281f + len*y + r*x - 10*max(x,0f)
+        val u = h + len*x + r*y
+        val v = 281f + len*y - r*x - 9*max(x,0f)
+        val left = if(near) 94f else 110f
+        val right = if(near) 147f else 152f
+        val top = if(set==RunningSet.BEACH) 251f else 245f
+        val hem = Path().apply {
+            moveTo(l,b)
+            cubicTo(l+14*y-2*x,b-14*x+6*y,u-16*y+6*x,v+16*x-9*y,u,v)
+        }
+        val panel = Path(hem).apply {
+            cubicTo(u-14*x,v-14*y,right+3,268f,right,top)
+            quadTo(122f,top+4,left,top-3)
+            cubicTo(left-5,265f,min(h-r-9,l-26*x),b-10f,l,b)
+            close()
+        }
+        local(hip,281,-swing*180f/PI.toFloat()) {
+            val t=len+5
+            form(Path().apply {
+                moveTo(-18f,-1f);lineTo(-18f,t-6)
+                quadTo(0f,t+2,18f,t-1)
+                lineTo(18f,-1f);close()
+            },if(near) 0x29223e else 0x20162c,2)
+        }
+        form(panel,shade,3,mix(shade,INK,42))
+        if(!near) return
+        c.save()
+        c.clipPath(panel)
+        fun stroke(path:Path,color:Int,width:Int) {
+            brush(color,width);c.drawPath(path,pen)
+        }
+        stroke(Path().apply {
+            moveTo(left,top+6);quadTo(119f,top+12,right+8,top+7)
+        },mix(base,INK,36),6)
+        val seam = Path().apply {
+            moveTo(108f,top)
+            cubicTo(97f,270f,96f+3*x,280f,l+6*y,b-6*x)
+        }
+        stroke(seam,mix(base,INK,33),10)
+        stroke(seam,stripe,4)
+        stroke(hem,stripe,6)
+        if (set == RunningSet.BEACH) {
+            local(hip, 281, -a * 24f) {
+                line(0x12bac2, 5, -4, 5, 2, 4, 9, -3, 14, -2, 16, 2)
+                line(PAPER, 2, -4, 2, 1, 1, 7, -6, 13, -6, 16, -3)
+                dot(6, -10, 1, PAPER)
+                dot(13, -12, 1, PAPER)
+            }
+        } else {
+            // Map the original pocket, embroidery, bow and piping onto the
+            // moving front panel only. The far cuff stays behind the near leg.
+            val artwork = sprite("shorts")
+            val divisions = 8
+            val vertices = FloatArray(2 * (divisions + 1) * (divisions + 1))
+            var index = 0
+            for (row in 0..divisions) {
+                val t = row.toFloat() / divisions
+                val fold = t * t
+                // The original three sprites include a hand and leg in their
+                // outer margins. Sample the fabric inside those margins.
+                val inset = if (set.layered) 0f else .16f
+                val start = left - 8f - inset * 64f - 9f * sin(PI.toFloat() * t)
+                val end = right + 9f + inset * 42f
+                for (column in 0..divisions) {
+                    val fraction = column.toFloat() / divisions
+                    val waistX = start + (end - start) * fraction
+                    val waistY = top - 2f + 5f * fraction - inset * 44f
+                    val cuffX = l - 7f + (u - l + 14f) * fraction
+                    val cuffY = b + (v - b) * fraction + 4f + inset * 70f
+                    vertices[index++] = waistX + (cuffX - waistX) * fold
+                    vertices[index++] = waistY + (cuffY - waistY) * t
+                }
+            }
+            c.drawBitmapMesh(artwork, divisions, divisions, vertices, 0, null, 0, filter)
+        }
+        c.restore()
     }
 
     private fun leg(p: Step, front: Boolean) {
         val beach = set == RunningSet.BEACH
-        val hip = if (beach && !front) 132-hipShift else 114 + if (front) hipShift else -hipShift
+        val hip = if (!front) 132-hipShift else 114+hipShift
         val y = 281 + bob
         val tight = set.tights
         val shade = if (front) PEACH else 0xf59a78
@@ -406,12 +470,7 @@ private class RunnerPose(
             else limb(hip,y,p.kx,p.ky,p.ax,p.ay,21f,15f,10f)
         if (beach && front) beachBody(contour,p,hip)
         else form(contour,leg,3,if (tight) mix(leg,INK,40) else ROSE)
-        if (beach && !girl && !front) {
-            c.save()
-            c.clipPath(contour)
-            local(0,bob) { boardShorts(p,hip,false) }
-            c.restore()
-        }
+        if (!beach || !girl) local(0,bob) { shorts(p,hip,front) }
         local(p.kx,p.ky,lower) {
             if (front) {
                 brush(mix(leg,PAPER,42),3)

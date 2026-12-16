@@ -52,6 +52,8 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         compose.runOnIdle { routeAvailable.value = true }
         action("run_video_mode_course").performClick().assertIsSelected()
         compose.onNodeWithText("코스 드론뷰").assertExists()
+        compose.onNodeWithTag("video_route_transparency").assertDoesNotExist()
+        compose.onNodeWithTag("video_record_transparency").assertDoesNotExist()
         action("run_video_render").assertIsNotEnabled()
         action("run_video_route_consent", scroll = true).assertIsOff().performClick().assertIsOn()
         action("run_video_render").assertIsEnabled()
