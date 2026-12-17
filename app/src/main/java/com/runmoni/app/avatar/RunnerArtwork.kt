@@ -11,9 +11,12 @@ internal class RunnerArtwork(private val assets: AssetManager) {
 
     fun draw(style: AvatarStyle, frame: Int): Bitmap {
         val set = style.runningSet
+        val headwear = style.runningHeadwear
         val result = Bitmap.createBitmap(256, 384, Bitmap.Config.ARGB_8888)
-        RunnerPose(Canvas(result), style.gender == AvatarGender.FEMALE, frame, set, style.goggles) { part ->
+        RunnerPose(Canvas(result), style.gender == AvatarGender.FEMALE, frame, set, style.goggles, headwear) { part ->
             val name = when {
+                part == "head" -> "head-${headwear.id}"
+                part == "fringe" -> if (style.gender == AvatarGender.FEMALE) "night-f" else "night-m"
                 part == "goggles" -> "goggles-${style.goggles.id}"
                 set.layered && (part == "f" || part == "m") -> "race-$part"
                 else -> "${set.asset}-$part"
@@ -32,18 +35,21 @@ private const val PEACH = 0xffc38d
 private const val ROSE = 0xec756e
 private class RunnerPose(
     val c: Canvas, val girl: Boolean, val frame: Int, val set: RunningSet, val goggles: RunningGoggles,
+    val headwear: RunningHeadwear,
     val sprite: (String) -> Bitmap
 ) {
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
     // Positions in the original portrait, measured at the near iris. Both
     // lenses follow the same head transform, including pitch and bounce.
+    private val eye = when (set) {
+        RunningSet.NIGHT -> if (girl) 218 to 161 else 170 to 150
+        RunningSet.TRAIL -> if (girl) 230 to 161 else 153 to 149
+        else -> if (girl) 220 to 161 else 167 to 149
+    }
+
     private fun glasses(left: Float, top: Float, sx: Float, sy: Float) {
         if (goggles == RunningGoggles.NONE) return
-        val (x, y) = when (set) {
-            RunningSet.NIGHT -> if (girl) 218 to 161 else 170 to 150
-            RunningSet.TRAIL -> if (girl) 230 to 161 else 153 to 149
-            else -> if (girl) 220 to 161 else 167 to 149
-        }
+        val (x, y) = eye
         // The seven 340×148 plates share the same near-eye anchor (158, 76).
         // Match lens spacing to the portrait before applying its head transform.
         val widthScale = sx * if (girl) .47f else .5f
@@ -55,6 +61,74 @@ private class RunnerPose(
             anchorX + 182 * widthScale, anchorY + 72 * heightScale,
         )
         c.drawBitmap(sprite("goggles"), null, bounds, filter)
+    }
+
+    // A common portrait space keeps headgear, hair masks and lenses on the
+    // same pivot throughout pitch and bounce. The untouched body retains its kit.
+    private fun dressedPortrait(body: Bitmap, bounds: RectF) {
+        if (headwear == RunningHeadwear.NONE) {
+            c.drawBitmap(body, null, bounds, filter)
+            return
+        }
+        val sx = bounds.width() / body.width
+        val sy = bounds.height() / body.height
+        val x = bounds.left + eye.first * sx
+        val y = bounds.top + eye.second * sy
+        val closed = headwear.cap && !girl
+        c.save()
+        c.translate(x, y)
+        c.scale(sx, sy)
+        c.translate(-170f, -150f)
+        c.save()
+        val original = RectF(0f, 0f, body.width.toFloat(), body.height.toFloat()).apply {
+            offset(170f - eye.first, 150f - eye.second)
+        }
+        // Replace the built-in trail visor and men's race band above the eyes.
+        val replace = set == RunningSet.TRAIL || (!girl && set != RunningSet.NIGHT)
+        if (closed) {
+            c.clipPath(Path().apply {
+                moveTo(0f,197f)
+                lineTo(105f,197f)
+                lineTo(114f,192f)
+                quadTo(79f,185f,84f,149f)
+                lineTo(82f,130f)
+                lineTo(157f,76f)
+                lineTo(235f,79f)
+                lineTo(239f,159f)
+                lineTo(300f,194f)
+                lineTo(500f,500f)
+                lineTo(-200f,500f)
+                close()
+            })
+        }
+        if (replace) {
+            // Keep the full ponytail on the original sprite, outside the visor.
+            val crown = RectF(if (girl) 68f else -200f, -150f, 500f, 132f)
+            c.save()
+            c.clipOutRect(crown)
+            c.drawBitmap(body, null, original, filter)
+            c.restore()
+            c.save()
+            c.clipRect(crown)
+            val fringe = sprite("fringe")
+            val dx = if (girl) -48f else 0f
+            val dy = if (girl) -11f else 0f
+            c.drawBitmap(fringe, null, RectF(dx,dy,dx+fringe.width,dy+fringe.height), filter)
+            c.restore()
+        } else c.drawBitmap(body, null, original, filter)
+        c.restore()
+        if (closed) {
+            // Forehead shadow under the bill hides the last lock of fringe.
+            form(path(125,94,185,70,223,77,233,115,221,110,201,114,185,122,168,111,130,125),
+                0xffaa74, 0, 0xffcd94)
+        }
+        if (headwear.cap) {
+            // Raise only the brim, keeping the back seated over the ear.
+            c.rotate(-2.6f, 80f, 153f)
+        }
+        if (girl) c.scale(.95f, if (headwear.cap) .90f else .86f, 170f, 150f)
+        c.drawBitmap(sprite("head"), null, RectF(0f,0f,300f,190f), filter)
+        c.restore()
     }
 
     private val bottom = if (set.tights) 0x29223e else set.accent
@@ -172,7 +246,7 @@ private class RunnerPose(
                 // Keep the ponytail and chin in front of every new collar.
                 c.clipPath(path(0,0,256,0,256,188+bob,133,188+bob,106,181+bob,87,190+bob,0,190+bob))
             }
-            c.drawBitmap(body,null,RectF(left,261f+bob-height,left+body.width*scale,261f+bob),filter)
+            dressedPortrait(body, RectF(left,261f+bob-height,left+body.width*scale,261f+bob))
             c.restore()
             glasses(left,261f+bob-height,scale,height/body.height)
             arm(near,true)

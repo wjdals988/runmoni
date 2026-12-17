@@ -55,3 +55,15 @@ enum class RunningGoggles(val id: Int, val label: String) {
 
 val AvatarStyle.goggles: RunningGoggles
     get() = RunningGoggles.entries.firstOrNull { it.id == eyewear } ?: RunningGoggles.NONE
+
+// Reuse the existing cap and band IDs so profiles and shared markers remain readable.
+enum class RunningHeadwear(val id: Int, val label: String, val cap: Boolean = false) {
+    NONE(0, "기본 머리"),
+    WHITE(1, "아이스 화이트 캡", true),
+    CARBON(4, "카본 블랙 캡", true),
+    TERRY(3, "퍼플 테리 밴드"),
+    LIME(6, "네온 라임 밴드")
+}
+
+val AvatarStyle.runningHeadwear: RunningHeadwear
+    get() = RunningHeadwear.entries.firstOrNull { it.id == variantFor("headwear") } ?: RunningHeadwear.NONE

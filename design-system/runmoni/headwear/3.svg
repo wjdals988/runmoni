@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190" viewBox="0 0 300 190" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="b" x1=".4" y1="0" x2=".58" y2="1">
+<stop offset="0" stop-color="#bf82ff"/>
+<stop offset="0.3333333333333333" stop-color="#9754df"/>
+<stop offset="0.6666666666666666" stop-color="#7c40c5"/>
+<stop offset="1" stop-color="#4e1b87"/>
+</linearGradient>
+<pattern id="knit" patternUnits="userSpaceOnUse" width="5" height="6" patternTransform="rotate(-20)">
+<path d="M0 1v4" stroke="#310650" stroke-opacity=".38" stroke-width="2"/>
+<path d="M2 0v4" stroke="white" stroke-opacity=".24"/>
+</pattern>
+</defs>
+<path d="M74 156Q67 141 70 124Q129 56 222 73Q245 78 246 117Q232 101 204 105Q119 106 74 156Z" fill="url(#b)" stroke="#381a36" stroke-width="4" />
+<path d="M72 132Q134 65 222 82Q236 85 242 98 M74 144Q130 87 217 94Q236 95 244 106" fill="none" stroke="#fff1ff" stroke-width="5" />
+<path d="M76 123Q141 57 222 75" fill="none" stroke="#dcb4ff" stroke-width="2" />
+<path d="M74 156Q67 141 70 124Q129 56 222 73Q245 78 246 117Q232 101 204 105Q119 106 74 156Z" fill="url(#knit)" stroke="none" stroke-width="0" />
+</svg>

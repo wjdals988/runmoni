@@ -46,6 +46,7 @@ internal fun MiniMi(
     // Optional draw observer: fixed previews can prioritize their first real frame.
     onFrameRendered: ((Int) -> Unit)? = null,
     portrait: Boolean = false,
+    showCrown: Boolean = false,
     // Controlled I/O for loading/retry verification; production uses the approved asset.
     frameLoader: (suspend (Int, Boolean) -> Bitmap)? = null,
 ) {
@@ -106,8 +107,8 @@ internal fun MiniMi(
                     val requested = if (playing) frame else fixedFrame
                     val renderedFrame = requested.takeIf(additional.frames::containsKey) ?: 0
                     val image = additional.frames[renderedFrame] ?: fallback
-                    val source = if (portrait) IntSize(174, 124) else IntSize(image.width, image.height)
-                    val offset = if (portrait) IntOffset(65, 72) else IntOffset.Zero
+                    val source = if (showCrown) IntSize(234, 198) else if (portrait) IntSize(174, 124) else IntSize(image.width, image.height)
+                    val offset = if (showCrown) IntOffset(12, 4) else if (portrait) IntOffset(65, 72) else IntOffset.Zero
                     val scale = minOf(size.width / source.width, size.height / source.height)
                     val width = (source.width * scale).roundToInt().coerceAtLeast(1)
                     val height = (source.height * scale).roundToInt().coerceAtLeast(1)
