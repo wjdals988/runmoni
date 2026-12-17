@@ -25,7 +25,7 @@ import org.junit.Test
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
-private fun recordPageFixture(id: String = "record-page-a") = RunRecord(
+internal fun recordPageFixture(id: String = "record-page-a") = RunRecord(
     id = id, startedAtMillis = 1_730_000_000_000, finishedAtMillis = 1_730_001_300_000,
     distanceMeters = 3210.0, activeDurationMillis = 1_200_000, elapsedDurationMillis = 1_300_000,
     points = listOf(
@@ -38,7 +38,7 @@ private fun recordPageFixture(id: String = "record-page-a") = RunRecord(
 
 /** An unavailable tile source, never a fabricated map or an online-map proof. */
 @Composable
-private fun OfflineRecordPageFixture(content: @Composable () -> Unit) {
+internal fun OfflineRecordPageFixture(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalMapTileSource provides MapTileSource { MapTileResult() }) {
         RunmoniTheme(content)
     }

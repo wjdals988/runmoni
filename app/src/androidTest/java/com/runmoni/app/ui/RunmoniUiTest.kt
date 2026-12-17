@@ -102,8 +102,9 @@ class RunmoniUiTest {
         compose.runOnIdle { assertEquals(1, actions.finishes); assertEquals(1, state.value.records.size) }
         compose.onNodeWithTag("record_detail_page").assertIsDisplayed()
         compose.onNodeWithText("러닝 기록").assertIsDisplayed()
-        compose.onNodeWithTag("export_run").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(listOf("ui-contract-run"), actions.exports) }
+        compose.onNodeWithTag("export_run").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("GPS 지점이 없어 GPX를 내보낼 수 없어요.").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertTrue(actions.exports.isEmpty()) }
     }
 
     @Test fun recordedRunIsShownAndHistoricalPeriodCanMoveBack() {
@@ -192,14 +193,13 @@ class RunmoniUiTest {
     }
 
     @Test fun storedRecordDetailsUseActualTotalsRefreshAfterSyncAndRequireDeleteConfirmation() {
-        val stamp = System.currentTimeMillis()
-        val fixture = RunRecord("ui-real-totals", stamp, stamp, distanceMeters = 3210.0, activeDurationMillis = 1_200_000)
+        val fixture = recordPageFixture("ui-real-totals")
         val state = mutableStateOf(AppState(records = listOf(fixture)))
         val actions = FakeActions(state)
-        compose.setContent { RunmoniApp(state.value, actions) }
+        compose.setContent { OfflineRecordPageFixture { RunmoniApp(state.value, actions) } }
         compose.onNodeWithTag("record_ui-real-totals").performScrollTo().performClick()
         compose.onNodeWithTag("record_distance").assertTextEquals("3.21 km")
-        compose.onNodeWithTag("record_duration_pace").assertTextEquals("러닝 시간 20:00 · 평균 6′13″ /km")
+        compose.onNodeWithTag("record_duration_pace").assertTextEquals("러닝 시간 20:00 · 저장 경과 21:40 · 평균 6′13″ /km")
         compose.runOnIdle { state.value = state.value.copy(records = listOf(fixture.copy(synced = true))) }
         compose.onNodeWithText("서버 동기화됨").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("export_run").performScrollTo().performClick()
