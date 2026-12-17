@@ -1,5 +1,7 @@
 # 0.24.5-dev 러닝 캡과 헤어밴드 추가
 
+한국 시간 2026-12-17 11:46에 기존 배포 키로 서명한 개발 프리뷰(code 57)를 공개했다. APK 출처는 `9bccd319f1f3be54590978adb9529b8a59583a29`이며 크기는 185,580,033바이트다. SHA-256은 `3098f4db64878a07d2cb17aa26ace94a28af38d2cba7a1a4b90afab8b6e071dc`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.24.5-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49959391534)
+
 - 옷장에 모자·밴드 탭이 생겼어요. 러닝 캡 2종과 헤어밴드 2종을 남녀 미니미에 씌워 보세요.
 - 고글과 모자를 따로 고를 수 있어요. 기본 머리를 선택하면 고글은 그대로 유지돼요.
 
