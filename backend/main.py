@@ -113,6 +113,7 @@ CATALOGUE = [{"id": f"{slot}:{variant}", "name": f"{label} {variant + 1}", "cost
         ("costume", 21, "가을 · 메이플"),
         ("costume", 22, "겨울 · 폴라"),
         ("costume", 23, "바닷가 러닝"),
+        ("costume", 24, "웨딩 러닝"),
     )
 ]
 
@@ -145,7 +146,7 @@ def migrated_owned(items):
 def costume_covers(costume):
     if costume in {1, 4, 5}:
         return {"headwear", "top", "bottom", "socks", "shoes"}
-    if costume in range(6, 24):
+    if costume in range(6, 25):
         return {"top", "bottom", "socks", "shoes"}
     return {"top", "bottom"} if costume in {2, 3} else set()
 LOG = logging.getLogger("runmoni")

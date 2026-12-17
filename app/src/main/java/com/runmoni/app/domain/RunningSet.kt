@@ -19,7 +19,8 @@ enum class RunningSet(val costume: Int, val label: String, val accent: Int, val 
     SUMMER(20, "여름 · 쿨 메시", 0xd4fc21),
     FALL(21, "가을 · 메이플", 0xa04923),
     WINTER(22, "겨울 · 폴라", 0x253561),
-    BEACH(23, "바닷가 러닝", 0x15c9cd);
+    BEACH(23, "바닷가 러닝", 0x15c9cd),
+    WEDDING(24, "웨딩 러닝", 0xe58aa2, "wedding");
 
     val layered get() = costume >= 9
     val tights get() = this == NIGHT || this == WINTER || this == ICE || this == FALL || this == TECH

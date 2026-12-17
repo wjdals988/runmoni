@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="260" viewBox="19 220 95 65" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<linearGradient id="silk" x2="25%" y2="100%">
+<stop offset="0" stop-color="#fef6ef"/>
+<stop offset="0.25" stop-color="#fffefe"/>
+<stop offset="0.5" stop-color="#f8ddd7"/>
+<stop offset="0.75" stop-color="#ffffff"/>
+<stop offset="1" stop-color="#dcb4bc"/>
+</linearGradient>
+<linearGradient id="rose" x2="25%" y2="100%">
+<stop offset="0" stop-color="#f2919d"/>
+<stop offset="0.25" stop-color="#ffe9dc"/>
+<stop offset="0.5" stop-color="#ff899d"/>
+<stop offset="0.75" stop-color="#b73157"/>
+<stop offset="1" stop-color="#f68ba7"/>
+</linearGradient>
+<linearGradient id="jet" x2="25%" y2="100%">
+<stop offset="0" stop-color="#4b3857"/>
+<stop offset="0.3333333333333333" stop-color="#21192f"/>
+<stop offset="0.6666666666666666" stop-color="#38263e"/>
+<stop offset="1" stop-color="#181022"/>
+</linearGradient>
+<linearGradient id="satin" x2="25%" y2="100%">
+<stop offset="0" stop-color="#23182b"/>
+<stop offset="0.25" stop-color="#66526f"/>
+<stop offset="0.5" stop-color="#c693b1"/>
+<stop offset="0.75" stop-color="#493654"/>
+<stop offset="1" stop-color="#181024"/>
+</linearGradient>
+<linearGradient id="gold" x2="25%" y2="100%">
+<stop offset="0" stop-color="#ffffea"/>
+<stop offset="0.5" stop-color="#ffc556"/>
+<stop offset="1" stop-color="#ab5117"/>
+</linearGradient>
+</defs>
+<path d="M104 245C65 243 60 202 42 241L22 246L29 251L21 261Q39 260 52 241C64 227 74 261 104 252Z" fill="url(#rose)" stroke="#a9425f" stroke-width="2"/>
+<path d="M102 246Q75 250 55 257Q40 261 35 282L46 276L54 278Q59 260 83 263L104 249Z" fill="url(#rose)" stroke="#a9425f" stroke-width="2"/>
+<path d="M103 245Q87 205 69 242Q79 255 103 245L80 262L90 260L95 268Z" fill="url(#rose)" stroke="#a9425f" stroke-width="2"/>
+<path d="M74 240Q84 235 98 246M46 265L55 261" fill="none" stroke="#fffdf9" stroke-width="2"/>
+<circle cx="102" cy="246" r="7" fill="url(#rose)" stroke="#982f50" stroke-width="1"/>
+</svg>

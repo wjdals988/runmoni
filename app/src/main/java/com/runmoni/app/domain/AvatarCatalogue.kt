@@ -42,7 +42,7 @@ object AvatarCatalogue {
     fun coveredSlots(costume: Int): Set<String> = when (costume) {
         1, 4, 5 -> setOf("headwear", "top", "bottom", "socks", "shoes")
         2, 3 -> setOf("top", "bottom")
-        in 6..23 -> setOf("top", "bottom", "socks", "shoes")
+        in 6..24 -> setOf("top", "bottom", "socks", "shoes")
         else -> emptySet()
     }
 }

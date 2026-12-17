@@ -28,12 +28,16 @@ class RunningSetTest {
         val assets = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .map { File(it, "app/src/main/assets/avatars/sets") }.first { it.isDirectory }
         val slot = AvatarCatalogue.slots.single { it.key == "costume" }
-        assertEquals((6..23).toList(), RunningSet.entries.map { it.costume }.sorted())
+        assertEquals((6..24).toList(), RunningSet.entries.map { it.costume }.sorted())
         for (kit in RunningSet.entries) {
             assertEquals(kit.label, slot.variants[kit.costume])
             assertEquals(0, AvatarCatalogue.price(kit.costume))
-            val parts = if (kit.layered) listOf("top") else listOf("m", "f")
-            for (part in parts + listOf("shorts", "shoe")) {
+            val parts = when {
+                kit == RunningSet.WEDDING -> listOf("tux", "dress", "skirt", "tails", "sash", "veil", "flowers", "shoe-m", "shoe-f")
+                kit.layered -> listOf("top", "shorts", "shoe")
+                else -> listOf("m", "f", "shorts", "shoe")
+            }
+            for (part in parts) {
                 val file = File(assets, "${kit.asset}-$part.png")
                 assertTrue(file.name, file.length() > 0)
             }

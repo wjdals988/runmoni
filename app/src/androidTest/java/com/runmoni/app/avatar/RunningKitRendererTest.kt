@@ -247,9 +247,39 @@ class RunningKitRendererTest {
         sheet.recycle()
     }
 
+    @Test fun weddingPreview() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val sheet = Bitmap.createBitmap(256 * 5, 384 * 2, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet)
+        canvas.drawColor(0xffffefed.toInt())
+        for (gender in AvatarGender.entries) {
+            val style = AvatarStyle(gender = gender, costume = RunningSet.WEDDING.costume)
+            for (i in 0..4) {
+                val look = if (i == 4) style.copy(headwear = 1, eyewear = 1) else style
+                val image = renderer.renderStride(i % 4 * Stride.COUNT / 4, look)
+                assertFalse(pixels(image).contentEquals(pixels(renderer.renderStride(i % 4 * Stride.COUNT / 4, look.copy(costume = 6)))))
+                canvas.drawBitmap(image, i * 256f, gender.spriteRow * 384f, null)
+            }
+        }
+        java.io.File(context.cacheDir,"wedding.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG,100,it) }
+        if (androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("movie") == "yes") {
+            val dir = java.io.File(context.cacheDir,"wedding").apply { mkdirs() }
+            val pair = Bitmap.createBitmap(512,384,Bitmap.Config.ARGB_8888)
+            val output = android.graphics.Canvas(pair)
+            for (i in 0 until Stride.COUNT) {
+                output.drawColor(0xffffefed.toInt())
+                for (gender in AvatarGender.entries) {
+                    val style = AvatarStyle(gender = gender, costume = RunningSet.WEDDING.costume)
+                    output.drawBitmap(renderer.renderStride(i,style),gender.spriteRow * 256f,0f,null)
+                }
+                java.io.File(dir,"$i.jpg").outputStream().use { pair.compress(Bitmap.CompressFormat.JPEG,98,it) }
+            }
+        }
+    }
+
     @Test fun wardrobeOptionsAreDistinctOnNewBodies() {
         val renderer = ApprovedAvatarRenderer(context)
-        val sheet = Bitmap.createBitmap(256 * 6,384 * 6,Bitmap.Config.ARGB_8888)
+        val sheet = Bitmap.createBitmap(256 * 6,384 * 2 * ((RunningSet.entries.size + 5) / 6),Bitmap.Config.ARGB_8888)
         val glasses = Bitmap.createBitmap(4*174, 6*124, Bitmap.Config.ARGB_8888)
         val seen = mutableSetOf<Int>()
         for (gender in AvatarGender.entries) {

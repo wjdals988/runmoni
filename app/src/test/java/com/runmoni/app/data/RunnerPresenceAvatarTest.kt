@@ -24,12 +24,12 @@ class RunnerPresenceAvatarTest {
     }
 
     @Test fun everyCatalogueIdIncluding39AppendedItemsDecodesWithoutChangingItsSlot() {
-        assertEquals(130, AvatarCatalogue.slots.sumOf { it.variants.size })
+        assertEquals(131, AvatarCatalogue.slots.sumOf { it.variants.size })
         assertEquals(AvatarCatalogue.slots.map { it.key }, appended.keys.toList())
         assertEquals(39, appended.values.sumOf { it.count() })
         appended.forEach { (slot, ids) ->
             assertEquals(3, ids.count())
-            assertEquals(ids.last + 1 + StudioCollection.inSlot(slot).size + (if (slot == "costume") 15 else 0),
+            assertEquals(ids.last + 1 + StudioCollection.inSlot(slot).size + (if (slot == "costume") 16 else 0),
                 AvatarCatalogue.slots.first { it.key == slot }.variants.size)
         }
         for (slot in AvatarCatalogue.slots) for (id in slot.variants.indices) {
