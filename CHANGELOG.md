@@ -1,5 +1,7 @@
 # 0.24.6-dev 웨딩 러닝 세트 추가
 
+한국 시간 2026-12-17 12:45에 기존 배포 키로 서명한 개발 프리뷰(code 58)를 공개했다. APK 출처는 `58da2e86e54badfaabcb2e78654b6cae727961f4`이며 크기는 186,035,436바이트다. SHA-256은 `3a1ee3a122c3df37179fca7a48b42e4caf32acb671dac6aafd487df18f66d3c5`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.24.6-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/49967687638)
+
 - 옷장에 웨딩 러닝 세트가 생겼어요. 남자 미니미는 턱시도, 여자 미니미는 웨딩드레스를 입어요.
 - 달리는 리듬에 맞춰 옷자락과 리본이 움직여요. 모자·밴드에서 기본 머리를 고르면 드레스에 꽃장식과 베일이 더해져요.
 
