@@ -71,6 +71,11 @@ class AppUpdateControllerTest {
             compose.waitUntil(3000) { !controller.state.checking }
             assertFalse(controller.state.updateAvailable)
             source.next = release(installed + 1)
+            compose.runOnIdle {
+                controller.check(force = true)
+                assertNull(controller.state.error)
+                assertNotNull(controller.state.notice)
+            }
             now += 29_999
             compose.runOnIdle { controller.check(); assertEquals(1, source.attempts) }
             now++

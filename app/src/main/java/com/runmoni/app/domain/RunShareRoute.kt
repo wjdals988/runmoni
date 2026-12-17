@@ -11,6 +11,20 @@ class RunShareRoute private constructor(val segments: List<List<RunShareRoutePoi
         fun from(points: List<TrackPoint>): RunShareRoute? =
             sample(points) { _, fraction -> fraction }.takeIf { it.isNotEmpty() }?.let(::RunShareRoute)
 
+        internal fun outlineOf(segments: List<List<TrackPoint>>): RunShareRoute? {
+            // The protected segments are already sampled and split. Normalize
+            // those exact lines without reapplying the raw GPS gap heuristic.
+            val projected = segments.map { segment -> segment.map { p ->
+                RouteMapPoint(p,Mercator.x(p.longitude),Mercator.y(p.latitude))
+            } }
+            val xs = projected.flatten().map { it.x }.distinct().sorted()
+            if (xs.isEmpty()) return null
+            val origin = xs.indices.maxBy { i -> (if (i == xs.lastIndex) xs.first()+1 else xs[i+1]) - xs[i] }
+            val left = xs[(origin+1)%xs.size]
+            val wrapped = projected.map { line -> line.map { if (it.x < left) it.copy(x=it.x+1) else it } }
+            return normalize(wrapped) { _,fraction -> fraction }.takeIf { it.isNotEmpty() }?.let(::RunShareRoute)
+        }
+
         /** Only the map video needs geographical samples. Photo shares keep fractions only. */
         internal fun videoSegments(points: List<TrackPoint>): List<List<TrackPoint>> =
             sample(points) { source, _ -> source.point }
@@ -36,6 +50,10 @@ class RunShareRoute private constructor(val segments: List<List<RunShareRoutePoi
                     addIfDrawable(start, segment.size)
                 }
             }
+            return normalize(runs,select)
+        }
+
+        private fun <T> normalize(runs: List<List<RouteMapPoint>>, select: (RouteMapPoint, RunShareRoutePoint) -> T): List<List<T>> {
             val baseCounts = runs.map { minOf(3, it.size) }
             val base = baseCounts.sum()
             if (runs.isEmpty() || base > MaxDrawingPoints) return emptyList()

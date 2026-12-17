@@ -34,6 +34,12 @@ data class StoredPoint(val runId: String, val sequence: Int, val latitude: Doubl
 
 @Dao
 interface RunDao {
+    @Query("""SELECT p.* FROM track_points p
+        WHERE p.runId IN (SELECT id FROM runs WHERE finishedAtMillis > 0 ORDER BY startedAtMillis DESC LIMIT 30)
+        AND (p.sequence = (SELECT MIN(sequence) FROM track_points WHERE runId = p.runId)
+          OR p.sequence = (SELECT MAX(sequence) FROM track_points WHERE runId = p.runId))""")
+    suspend fun recentEndpoints(): List<StoredPoint>
+
     @Query("SELECT * FROM runs WHERE finishedAtMillis > 0 ORDER BY startedAtMillis DESC") fun records(): Flow<List<StoredRun>>
     @Query("SELECT * FROM runs WHERE finishedAtMillis = 0 ORDER BY startedAtMillis DESC LIMIT 1") suspend fun unfinished(): StoredRun?
     @Query("SELECT * FROM runs WHERE id = :id") suspend fun get(id: String): StoredRun?

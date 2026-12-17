@@ -292,7 +292,7 @@ internal fun RecordDialog(record: RunRecord, actions: AppActions, cloud: CloudAc
                 }
             }
         }
-        OutlinedButton(shape = RunmoniShapes.Action, onClick = { actions.exportRun(record.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run")) { Text("GPX 경로 내보내기") }
+        OutlinedButton(shape = RunmoniShapes.Action, enabled = record.points.isNotEmpty(), onClick = { actions.exportRun(record.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run")) { Text("GPX 경로 내보내기") }
         if (cloud.uid.isNotBlank()) {
             Text(cloud.automaticBackupMessage(record.id), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("automatic_cloud_backup_status"))

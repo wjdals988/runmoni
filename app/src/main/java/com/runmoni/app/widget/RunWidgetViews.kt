@@ -202,8 +202,8 @@ internal object RunWidgetViews {
 
     private fun receipt(context: Context, id: String, startToken: String) = actionPair(context,
         R.string.run_widget_saved,
+        R.string.run_widget_start_short, RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", startToken)),
         R.string.run_widget_result, RunWidgetIntents.result(context, id),
-        R.string.run_widget_start, RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", startToken)),
         RunWidgetIntents.result(context, id))
 
     private fun actionPair(context: Context, title: Int, firstLabel: Int, first: PendingIntent?,

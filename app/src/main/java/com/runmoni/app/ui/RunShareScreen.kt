@@ -94,7 +94,7 @@ private data class SharePhoto(val uri: String, val bitmap: Bitmap)
 private data class ShareRenderInput(val content: RunShareContent, val draft: RunShareDraft,
     val photo: Bitmap?, val avatar: Bitmap?, val name: String, val route: RunShareRoute?)
 private data class RenderedShare(val input: ShareRenderInput, val bitmap: Bitmap)
-private data class ShareRoutePreparation(val outline: RunShareRoute?)
+
 
 internal enum class ShareExportDestination { Gallery, Chooser }
 
@@ -129,14 +129,8 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     var exportJob by remember { mutableStateOf<Job?>(null) }
     val available by rememberUpdatedState(recordAvailable)
     val content = remember(record) { RunShareContent.from(record) }
-    var preparedRoute by remember(record.id, record.points) {
-        mutableStateOf<ShareRoutePreparation?>(if (record.points.size < 2) ShareRoutePreparation(null) else null)
-    }
-    LaunchedEffect(record.id, record.points) {
-        if (preparedRoute == null) {
-            preparedRoute = ShareRoutePreparation(withContext(Dispatchers.Default) { RunShareRoute.from(record.points) })
-        }
-    }
+    var radius by rememberSaveable(record.id) { mutableIntStateOf(RoutePrivacy.DEFAULT) }
+    val preparedRoute = protectedCourse(record,radius)
     val outline = preparedRoute?.outline
     val normalized = draft.normalized().copy(showRoute = draft.showRoute && outline != null)
     val includedName = if (normalized.showName) RunShareText.clean(runnerName, 32) else ""
@@ -153,7 +147,12 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     DisposableEffect(lifecycle) {
         alive = true
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) { operation++; exportJob?.cancel(); exportDestination = null }
+            if (event == Lifecycle.Event.ON_STOP) {
+                if (exportDestination != null) message = "이미지 내보내기가 중단됐어요. 편집 내용을 유지했으니 다시 시도해 주세요."
+                operation++
+                exportJob?.cancel()
+                exportDestination = null
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { alive = false; operation++; exportJob?.cancel(); lifecycle.removeObserver(observer) }
@@ -320,6 +319,15 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         previewDraft = preview?.input?.draft ?: draft,
         exportError = operationError,
         exportDestination = exportDestination,
+        protection = preparedRoute, radius = radius, onRadius = { next ->
+            if (exportDestination == null && alive && available) {
+                editRevision++
+                radius = next
+                if (next == 0) draft = draft.copy(showRoute = false)
+                operationError = null
+                message = null
+            }
+        },
         photoTransformReady = displayedPhoto != null, routeAvailable = outline != null, routePreparing = preparedRoute == null,
         onOpenVideo = onOpenVideo?.let { open -> { if (alive && available && exportDestination == null && authorize()) open() } })
 }
@@ -333,7 +341,8 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
     previewDescription: String = "공유 이미지 미리보기", photoClearable: Boolean = photoPresent,
     previewDraft: RunShareDraft = draft, exportError: String? = null, exportDestination: ShareExportDestination? = null,
     photoTransformReady: Boolean = photoPresent, routeAvailable: Boolean = false, routePreparing: Boolean = false,
-    onOpenVideo: (() -> Unit)? = null) {
+    onOpenVideo: (() -> Unit)? = null, protection: ProtectedCourse? = null,
+    radius: Int = RoutePrivacy.DEFAULT, onRadius: ((Int) -> Unit)? = null) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     val latestTransform by rememberUpdatedState(onTransform)
@@ -427,7 +436,9 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                 onDraft(draft.copy(showRoute = it))
                             }
                         }
-                        Text(when {
+                        if (onRadius != null && protection?.originalAvailable == true) {
+                            RoutePrivacyControl(radius, protection, editable, onRadius)
+                        } else Text(when {
                             routeAvailable -> "코스 모양으로 위치를 알아볼 수 있어요."
                             routePreparing -> "저장된 코스를 확인하고 있어요."
                             else -> "저장된 코스가 없어 코스 표시는 꺼져 있어요."

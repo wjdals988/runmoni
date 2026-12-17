@@ -27,6 +27,37 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         return node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
+    @Test fun privateCoursePreviewResetsConsentAndBlocksShortRoutes() {
+        val points = (0..14).map { TrackPoint(it, 37.0, 127.0 + it*.001, 4f, 1000L + it * 20_000L) }
+        val record = RunRecord("privacy-test",1000L,301000L,1240.0,300000L,300000L,points)
+        compose.setContent {
+            RunmoniTheme(darkTheme = false) {
+                ViewportBox(Viewport(390,1f)) {
+                    RunVideoScreen(record, AvatarStyle(), true, authorize = { true }, onBack = {})
+                }
+            }
+        }
+        compose.waitUntil(30000) {
+            compose.onAllNodes(hasTestTag("run_video_mode_course") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        action("run_video_mode_course").performClick()
+        action("privacy_200",scroll = true).assertIsSelected()
+        action("run_video_route_consent",scroll = true).performClick()
+        action("run_video_render").assertIsEnabled()
+        action("privacy_1000",scroll = true).performClick()
+        compose.waitUntil(30000) {
+            compose.onAllNodesWithText("보호 구간을 빼면",substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("run_video_route_consent").assertIsOff().assertIsNotEnabled()
+        action("run_video_render").assertIsNotEnabled()
+        action("privacy_500",scroll = true).performClick()
+        compose.waitUntil(30000) {
+            compose.onAllNodesWithText("공유될 코스 윤곽").fetchSemanticsNodes().isNotEmpty()
+        }
+        action("run_video_route_consent",scroll = true).assertIsOff()
+        capture("privacy-protected-course")
+    }
+
     @Test fun courseOptionsRequireConsentAndRemainUsableAtLargeText() {
         val viewport = mutableStateOf(Viewport(390, 1f))
         val mode = mutableStateOf(RunVideoMode.CARD)

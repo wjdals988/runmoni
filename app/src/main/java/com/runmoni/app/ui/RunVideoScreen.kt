@@ -50,7 +50,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
-import com.runmoni.app.domain.RunShareRoute
+import com.runmoni.app.domain.RoutePrivacy
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.sharing.RunVideoMapUnavailableException
@@ -107,7 +107,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val scope = rememberCoroutineScope()
     val files = remember(context) { RunVideoFiles(context.applicationContext) }
     var mode by draft.mode
-    var routeStatus by remember(record.points) { mutableStateOf<List<List<TrackPoint>>?>(null) }
+    var radius by remember(record.id) { mutableIntStateOf(RoutePrivacy.DEFAULT) }
+    val protection = protectedCourse(record, radius)
     var routeAccepted by remember(record.id, record.points) { mutableStateOf(false) }
     var source by draft.source
     var clipAspect by draft.clipAspect
@@ -129,7 +130,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     var alive by remember { mutableStateOf(true) }
     val available by rememberUpdatedState(recordAvailable)
     val allowed by rememberUpdatedState(authorize)
-    val course = routeStatus?.takeIf { it.isNotEmpty() }
+    val course = protection?.segments?.takeIf { it.isNotEmpty() }
     val valid = recordAvailable && RunShareContent.from(record) != null
     val input = when {
         !valid -> null
@@ -164,10 +165,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         invalidate()
         change()
     }
-    LaunchedEffect(record.points) {
-        val prepared = withContext(Dispatchers.Default) { RunShareRoute.videoSegments(record.points) }
-        routeStatus = prepared
-        if (mode == RunVideoMode.COURSE && prepared.isEmpty()) mode = RunVideoMode.CARD
+    LaunchedEffect(protection) {
+        if (mode == RunVideoMode.COURSE && protection?.originalAvailable == false) mode = RunVideoMode.CARD
     }
     LaunchedEffect(input) {
         if (output != null && latestOutput == null || operatingOn != null && operatingOn != input) invalidate()
@@ -176,6 +175,9 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         alive = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP && operation != null) {
+                message = if (operation == VideoOperation.RENDER)
+                    "화면을 벗어나 만들기가 중단됐어요. 설정을 유지했으니 다시 만들어 주세요."
+                else "영상 저장이 중단됐어요. 갤러리를 확인한 뒤 다시 저장해 주세요."
                 revision++
                 job?.cancel()
                 job = null
@@ -288,10 +290,13 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         invalidate()
         onBack()
     }
-    RunVideoEditorUi(mode, routeStatus != null, course != null, routeAccepted, trim, loading, sourceAccepted,
+    RunVideoEditorUi(mode, protection != null, protection?.originalAvailable == true, routeAccepted, trim, loading, sourceAccepted,
         overlayRight, valid, input != null, latestOutput?.file, operation, progress,
         if (valid) error else "이 기록을 확인할 수 없어요. 뒤로 가서 기록을 다시 선택해 주세요.", message,
         onOpenPhoto = onOpenPhoto,
+        protection = protection, radius = radius, onRadius = { next ->
+            edit { radius = next; routeAccepted = false }
+        },
         draftPreview = {
             source?.let { uri -> trim?.let { timing ->
                 FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, avatar, recordTransparency)
@@ -303,7 +308,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             try { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             catch (_: Exception) { error = "영상 선택기를 열지 못했어요. 다시 시도해 주세요." }
         } },
-        onTrim = { next -> if (trim != next) edit { trim = next } },
+        onTrim = { next -> if (trim != next) edit { trim = next; sourceAccepted = false } },
         onSourceAccept = { consent -> edit { sourceAccepted = consent } },
         transparency = recordTransparency,
         onTransparency = { value ->
@@ -320,7 +325,8 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
     onMode: (RunVideoMode) -> Unit, onRouteAccept: (Boolean) -> Unit, onPickVideo: () -> Unit, onTrim: (VideoTrim) -> Unit,
     onSourceAccept: (Boolean) -> Unit, onOverlay: (Boolean) -> Unit, onRender: () -> Unit, onCancel: () -> Unit,
     onSave: () -> Unit, onShare: () -> Unit, onBack: () -> Unit,
-    onOpenPhoto: (() -> Unit)? = null, transparency: Int = 0, onTransparency: (Int) -> Unit = {}, draftPreview: @Composable () -> Unit = {}) {
+    onOpenPhoto: (() -> Unit)? = null, transparency: Int = 0, onTransparency: (Int) -> Unit = {}, draftPreview: @Composable () -> Unit = {},
+    protection: ProtectedCourse? = null, radius: Int = RoutePrivacy.DEFAULT, onRadius: ((Int) -> Unit)? = null) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     LaunchedEffect(output) { if (output != null) scroll.scrollTo(0) }
@@ -354,9 +360,10 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                             when (mode) {
                                 RunVideoMode.CARD -> Unit
                                 RunVideoMode.COURSE -> {
-                                    Text("코스 주변 지도를 불러와요. 공유 영상에 출발·도착 위치와 주변 지명이 보여요.",
+                                    if (onRadius != null) RoutePrivacyControl(radius, protection, enabled, onRadius)
+                                    Text("코스 주변 지도를 불러와요. 영상에 주변 지명과 도로가 보여요.",
                                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                                    VideoConsent("지도에 내 러닝 코스를 표시할게요", routeAccepted, enabled && routeAvailable,
+                                    VideoConsent("지도에 내 러닝 코스를 표시할게요", routeAccepted, enabled && routeAvailable && (onRadius == null || protection?.outline != null),
                                         "run_video_route_consent", onRouteAccept)
                                 }
                                 RunVideoMode.FOOTAGE -> {
@@ -498,7 +505,7 @@ private fun VideoActions(canRender: Boolean, ready: Boolean, operation: VideoOpe
                     style = MaterialTheme.typography.bodyMedium)
                 when {
                     operation == VideoOperation.RENDER -> {
-                        Text("영상 만드는 중", style = MaterialTheme.typography.titleSmall,
+                        Text("영상 만드는 중 · 이 화면을 유지해 주세요", style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().testTag("run_video_progress"))
                         OutlinedButton(onClick = onCancel, shape = RunmoniShapes.Action,

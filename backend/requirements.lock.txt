@@ -5,7 +5,7 @@ annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
 attrs==26.1.0
-certifi==2026.7.22
+certifi==2026.10.18
 click==8.5.0
 colorama==0.4.6
 fastapi==0.143.0
@@ -18,7 +18,7 @@ iniconfig==2.3.1
 livekit-api==1.2.1
 livekit-protocol==1.1.27
 multidict==7.1.0
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 packaging==26.3
 pluggy==1.6.0
 propcache==0.5.4

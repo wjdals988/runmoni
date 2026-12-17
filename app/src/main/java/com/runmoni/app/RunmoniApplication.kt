@@ -27,6 +27,9 @@ class RunmoniApplication : Application() {
         }, preferredUid = { sharingPreference.preferredUid() }) }
     override fun onCreate() {
         super.onCreate()
+        java.util.concurrent.ForkJoinPool.commonPool().execute {
+            com.runmoni.app.sharing.GpxCache.prune(cacheDir)
+        }
         // A saved choice is UID-bound; only a new live recorder may publish it.
         getSharedPreferences("runmoni", MODE_PRIVATE).edit().putBoolean("publicLocation", false).apply()
         // A new process has no live recorder. Old widget controls must be stale.
