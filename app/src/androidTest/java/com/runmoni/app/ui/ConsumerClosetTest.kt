@@ -34,7 +34,7 @@ class ConsumerClosetTestRail : RunmoniDesignTestBase(
         assertEquals(bounds(6).left, bounds(7).left)
         assertTrue(bounds(6).right < bounds(8).left)
         assertTrue(bounds(7).top > bounds(6).bottom)
-        for (kit in listOf(RunningSet.RACE, RunningSet.NIGHT, RunningSet.TRAIL, RunningSet.WINTER, RunningSet.BEACH)) {
+        for (kit in listOf(RunningSet.RACE, RunningSet.NIGHT, RunningSet.TRAIL, RunningSet.WINTER, RunningSet.WEDDING, RunningSet.BEACH)) {
             compose.onNodeWithTag("closet_costume_${kit.costume}").boundedScrollIntoView(compose)
                 .performClick().assertIsSelected()
             compose.runOnIdle {

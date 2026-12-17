@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="232" viewBox="65 40 57 58" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<linearGradient id="silk" x2="25%" y2="100%">
+<stop offset="0" stop-color="#fef6ef"/>
+<stop offset="0.25" stop-color="#fffefe"/>
+<stop offset="0.5" stop-color="#f8ddd7"/>
+<stop offset="0.75" stop-color="#ffffff"/>
+<stop offset="1" stop-color="#dcb4bc"/>
+</linearGradient>
+<linearGradient id="rose" x2="25%" y2="100%">
+<stop offset="0" stop-color="#f2919d"/>
+<stop offset="0.25" stop-color="#ffe9dc"/>
+<stop offset="0.5" stop-color="#ff899d"/>
+<stop offset="0.75" stop-color="#b73157"/>
+<stop offset="1" stop-color="#f68ba7"/>
+</linearGradient>
+<linearGradient id="jet" x2="25%" y2="100%">
+<stop offset="0" stop-color="#4b3857"/>
+<stop offset="0.3333333333333333" stop-color="#21192f"/>
+<stop offset="0.6666666666666666" stop-color="#38263e"/>
+<stop offset="1" stop-color="#181022"/>
+</linearGradient>
+<linearGradient id="satin" x2="25%" y2="100%">
+<stop offset="0" stop-color="#23182b"/>
+<stop offset="0.25" stop-color="#66526f"/>
+<stop offset="0.5" stop-color="#c693b1"/>
+<stop offset="0.75" stop-color="#493654"/>
+<stop offset="1" stop-color="#181024"/>
+</linearGradient>
+<linearGradient id="gold" x2="25%" y2="100%">
+<stop offset="0" stop-color="#ffffea"/>
+<stop offset="0.5" stop-color="#ffc556"/>
+<stop offset="1" stop-color="#ab5117"/>
+</linearGradient>
+</defs>
+<g transform="translate(89 65) scale(1.29)">
+<path d="M0 2Q-19 7 -17 -9Q-7 -8 0 2M3 1Q5 -15 15 -15Q18 -4 3 1M2 0Q0 14 -9 16L-7 0" fill="url(#gold)" stroke="#80512a" stroke-width="2"/>
+<circle cx="0" cy="6" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
+<circle cx="5.195559667726936" cy="3.0010264475824204" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
+<circle cx="5.197337324280356" cy="-2.997946753636945" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
+<circle cx="0.0035559213305967233" cy="-5.999998946285198" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
+<circle cx="-5.193780186294141" cy="-3.004105087452567" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
+<circle cx="-5.199113155330022" cy="2.994866006697846" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
+<circle cx="0" cy="0" r="7" fill="url(#rose)" stroke="#b66b72" stroke-width="1"/>
+<path d="M-6 0Q0 8 5 0Q2 -6 -3 -3Q-6 1 1 1" fill="none" stroke="#fffdf9" stroke-width="1.6"/>
+</g>
+<circle cx="106" cy="61" r="4" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="110.75584303919116" cy="57.543358994718005" r="4" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="108.93598925280108" cy="51.952782794630785" r="4" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="103.0566711294912" cy="51.95811737428838" r="4" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="101.24696551251375" cy="57.551986842974635" r="4" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="106" cy="56" r="3" fill="url(#gold)" stroke="#c97d38" stroke-width="0.5"/>
+<circle cx="113" cy="66" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="115.8535058235147" cy="63.926015396830806" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="114.76159355168065" cy="60.57166967677847" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="111.23400267769472" cy="60.57487042457303" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="110.14817930750826" cy="63.93119210578478" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="113" cy="63" r="1.7999999999999998" fill="url(#gold)" stroke="#c97d38" stroke-width="0.5"/>
+<circle cx="84" cy="83" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="87.80467443135294" cy="80.2346871957744" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="86.34879140224086" cy="75.76222623570463" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="81.64533690359296" cy="75.7664938994307" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="80.197572410011" cy="80.24158947437971" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="84" cy="79" r="2.4" fill="url(#gold)" stroke="#c97d38" stroke-width="0.5"/>
+<circle cx="82" cy="88" r="3" fill="url(#silk)" stroke="#b66b72" stroke-width="1"/>
+<circle cx="81" cy="94" r="2" fill="url(#silk)" stroke="#b66b72" stroke-width="1"/>
+</svg>

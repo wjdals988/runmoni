@@ -42,6 +42,10 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.6-dev", "2026-12-17", "웨딩 러닝 세트 추가 · 개발 프리뷰", listOf(
+        "옷장에 웨딩 러닝 세트가 생겼어요. 남자 미니미는 턱시도, 여자 미니미는 웨딩드레스를 입어요.",
+        "달리는 리듬에 맞춰 옷자락과 리본이 움직여요. 모자·밴드에서 기본 머리를 고르면 드레스에 꽃장식과 베일이 더해져요.",
+    )),
     AppVersionEntry("0.24.5-dev", "2026-12-17", "러닝 캡과 헤어밴드 추가 · 개발 프리뷰", listOf(
         "옷장에 모자·밴드 탭이 생겼어요. 러닝 캡 2종과 헤어밴드 2종을 남녀 미니미에 씌워 보세요.",
         "고글과 모자를 따로 고를 수 있어요. 기본 머리를 선택하면 고글은 그대로 유지돼요.",
