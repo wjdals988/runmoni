@@ -2,6 +2,7 @@ package com.runmoni.app.avatar
 
 import com.runmoni.app.domain.RunningGoggles
 import com.runmoni.app.domain.RunningSet
+import com.runmoni.app.domain.RunningHeadwear
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -176,6 +177,43 @@ class RunningKitRendererTest {
             }
 
         }
+    }
+
+    @Test fun headwearSharesTheHeadTransformWithGoggles() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val sheet = Bitmap.createBitmap(6 * 244, 5 * 208, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet)
+        canvas.drawColor(0xfffbf6ef.toInt())
+        val withoutLenses = sheet.copy(Bitmap.Config.ARGB_8888, true)
+        val plain = android.graphics.Canvas(withoutLenses)
+        val lenses = listOf(0, 1, 7, 4, 5)
+        val faces = listOf(RunningSet.NIGHT, RunningSet.RACE, RunningSet.TRAIL)
+        for ((i, kit) in faces.withIndex()) for (gender in AvatarGender.entries) {
+            val x = (i * 2 + gender.spriteRow) * 244
+            val style = AvatarStyle(gender = gender, costume = kit.costume)
+            val seen = mutableSetOf<Int>()
+            for ((j, hat) in RunningHeadwear.entries.withIndex()) {
+                assertTrue(AvatarArtwork.itemReady("headwear", hat.id, gender))
+                val dressed = style.copy(headwear = hat.id)
+                val bare = renderer.renderStride(0, dressed)
+                assertTrue("Duplicate $gender $kit $hat", seen.add(pixels(bare).contentHashCode()))
+                val image = renderer.renderStride(0, dressed.copy(eyewear = lenses[j]))
+                if (j > 0) assertFalse(image.sameAs(bare))
+                val y = j * 208
+                val crop = android.graphics.Rect(6, 0, 250, 208)
+                val cell = android.graphics.Rect(x, y, x + 244, y + 208)
+                canvas.drawBitmap(image, crop, cell, null)
+                plain.drawBitmap(bare, crop, cell, null)
+            }
+        }
+        java.io.File(context.cacheDir, "plain.png").outputStream().use {
+            assertTrue(withoutLenses.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        withoutLenses.recycle()
+        java.io.File(context.cacheDir, "headwear.png").outputStream().use {
+            assertTrue(sheet.compress(Bitmap.CompressFormat.PNG, 100, it))
+        }
+        sheet.recycle()
     }
 
     @Test fun mirrorSeriesOnEveryPortrait() {

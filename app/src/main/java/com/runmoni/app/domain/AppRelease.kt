@@ -42,6 +42,10 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.5-dev", "2026-12-17", "러닝 캡과 헤어밴드 추가 · 개발 프리뷰", listOf(
+        "옷장에 모자·밴드 탭이 생겼어요. 러닝 캡 2종과 헤어밴드 2종을 남녀 미니미에 씌워 보세요.",
+        "고글과 모자를 따로 고를 수 있어요. 기본 머리를 선택하면 고글은 그대로 유지돼요.",
+    )),
     AppVersionEntry("0.24.4-dev", "2026-12-16", "미니미 러닝 고글 7종 리뉴얼 · 개발 프리뷰", listOf(
         "남녀 미니미의 러닝 고글 7종에 모델별 프레임과 미러 반사광을 새로 그렸어요.",
         "라임 에어는 눈이 비치는 반투명 렌즈예요. 기존에 고른 고글은 같은 번호의 새 디자인으로 이어져요.",

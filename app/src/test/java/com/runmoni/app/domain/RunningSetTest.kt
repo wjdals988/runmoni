@@ -5,6 +5,18 @@ import org.junit.Test
 import java.io.File
 
 class RunningSetTest {
+    @Test fun headwearWorksWithEverySetAndLens() {
+        for (gender in AvatarGender.entries) for (kit in RunningSet.entries)
+            for (lens in RunningGoggles.entries) for (hat in RunningHeadwear.entries) {
+                val initial = AvatarStyle(gender = gender, costume = kit.costume, eyewear = lens.id)
+                val dressed = initial.withSelectedItem("headwear", hat.id)
+                assertEquals(hat, dressed.runningHeadwear)
+                assertEquals(initial.copy(headwear = hat.id), dressed)
+                assertEquals(hat, dressed.withSelectedItem("eyewear", 0).runningHeadwear)
+                assertEquals(initial.copy(headwear = 0), dressed.withSelectedItem("headwear", 0))
+            }
+    }
+
     @Test fun existingLooksResolveWithoutWritingToTheProfile() {
         assertEquals(RunningSet.RACE, AvatarStyle().runningSet)
         assertEquals(RunningSet.NIGHT, AvatarStyle(shoes = 9).runningSet)

@@ -36,7 +36,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
     var playing by rememberSaveable { mutableStateOf(true) }
     val motionAllowed = rememberPageAnimationsEnabled()
     val isPlaying = playing && motionAllowed
-    var accessories by rememberSaveable { mutableStateOf(false) }
+    var slot by rememberSaveable { mutableStateOf("costume") }
     val worn = profile.avatar.runningSet
     val insets = legacyEditablePageWindowPolicy() ?: WindowInsets.safeDrawing.union(WindowInsets.ime)
     BackHandler(onBack = onDismiss)
@@ -70,17 +70,20 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                             Text("착용 중", style = MaterialTheme.typography.labelMedium, color = Color(0xff514b50))
                             Text(worn.label, style = MaterialTheme.typography.titleMedium,
                                 color = Color(0xff211e24), fontWeight = FontWeight.Bold)
+                            val hat = profile.avatar.runningHeadwear
+                            if (hat != RunningHeadwear.NONE) Text(hat.label,
+                                style = MaterialTheme.typography.bodySmall, color = Color(0xff514b50))
                             val glasses = profile.avatar.goggles
                             if (glasses != RunningGoggles.NONE) Text(glasses.label,
                                 style = MaterialTheme.typography.bodySmall, color = Color(0xff514b50))
                         }
                     }
                     Row(Modifier.fillMaxWidth().selectableGroup()) {
-                        listOf("의상", "액세서리").forEachIndexed { i, label ->
-                            val selected = accessories == (i == 1)
-                            val tag = if (i == 1) "accessories" else "costume"
+                        listOf("costume" to "의상", "headwear" to "모자·밴드", "eyewear" to "고글").forEach { (key, label) ->
+                            val selected = slot == key
+                            val tag = if (key == "eyewear") "accessories" else key
                             Column(Modifier.weight(1f).selectable(selected, role = Role.Tab,
-                                onClick = { accessories = i == 1 }).testTag("closet_slot_$tag"),
+                                onClick = { slot = key }).testTag("closet_slot_$tag"),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                                     Text(label, style = MaterialTheme.typography.titleSmall,
@@ -91,9 +94,9 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                             }
                         }
                     }
-                    key(accessories) {
+                    key(slot) {
                         val list = if (scrollAll) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        OutfitGrid(profile.avatar, actions, accessories, list.testTag("closet_item_list"))
+                        OutfitGrid(profile.avatar, actions, slot, list.testTag("closet_item_list"))
                     }
                 }
             }
@@ -104,13 +107,17 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
 private data class Choice(val id: Int, val name: String, val avatar: AvatarStyle)
 
 @Composable
-private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, accessories: Boolean, modifier: Modifier) {
-    val slot = if (accessories) "eyewear" else "costume"
-    val current = if (accessories) avatar.goggles.id else avatar.runningSet.costume
-    val choices = if (accessories) RunningGoggles.entries.map {
-        Choice(it.id, it.label, avatar.copy(eyewear = it.id))
-    } else RunningSet.entries.map {
-        Choice(it.costume, it.label, avatar.copy(costume = it.costume))
+private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, modifier: Modifier) {
+    val accessories = slot != "costume"
+    val current = when (slot) {
+        "headwear" -> avatar.runningHeadwear.id
+        "eyewear" -> avatar.goggles.id
+        else -> avatar.runningSet.costume
+    }
+    val choices = when (slot) {
+        "headwear" -> RunningHeadwear.entries.map { Choice(it.id, it.label, avatar.copy(headwear = it.id)) }
+        "eyewear" -> RunningGoggles.entries.map { Choice(it.id, it.label, avatar.copy(eyewear = it.id)) }
+        else -> RunningSet.entries.map { Choice(it.costume, it.label, avatar.copy(costume = it.costume)) }
     }
     Column(modifier.fillMaxWidth().selectableGroup().padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -123,12 +130,12 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, accessories: Bo
                         .border(if (selected) 2.dp else 1.dp,
                             if (selected) RunmoniColors.Primary else RunmoniColors.Line, shape)
                         .selectable(selected, role = Role.RadioButton, onClick = {
-                            if (avatar.variantFor(slot) != item.id) actions.equipItem(slot, item.id)
+                            if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
                         }).testTag("closet_${slot}_${item.id}")) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                             MiniMi(item.avatar, Modifier.fillMaxWidth().height(if (accessories) 88.dp else 116.dp)
                                 .background(item.avatar.runningSet.tint()).padding(4.dp),
-                                description = null, portrait = accessories)
+                                description = null, portrait = accessories, showCrown = slot == "headwear")
                             Text(item.name, Modifier.padding(10.dp), minLines = if (LocalDensity.current.fontScale > 1.1f) 2 else 1, style = MaterialTheme.typography.titleSmall,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                         }

@@ -12,6 +12,7 @@ import com.runmoni.app.domain.RunningKitRegion
 import com.runmoni.app.domain.StudioCollection
 import com.runmoni.app.domain.variantFor
 import com.runmoni.app.domain.runningSet
+import com.runmoni.app.domain.runningHeadwear
 import com.runmoni.app.domain.withItem
 import java.security.MessageDigest
 
@@ -201,7 +202,7 @@ class ApprovedAvatarRenderer(context: Context) {
 
     @Synchronized
     internal fun renderStride(selected: Int, style: AvatarStyle): Bitmap {
-        val key = "runner-sd|$selected|${style.gender}|${style.runningSet}|${style.eyewear}"
+        val key = "runner-sd|$selected|${style.gender}|${style.runningSet}|${style.eyewear}|${style.runningHeadwear}"
         colored.get(key)?.let { return it }
         return runner.draw(style, selected).also { colored.put(key, it) }
     }

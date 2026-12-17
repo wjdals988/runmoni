@@ -51,11 +51,17 @@ class ConsumerClosetTestRail : RunmoniDesignTestBase(
         compose.onNodeWithTag("closet_eyewear_1").boundedScrollIntoView(compose).performClick().assertIsSelected()
         waitForPreviews()
         capture("complete-goggles")
+        compose.onNodeWithTag("closet_slot_headwear").performClick()
+        compose.onNodeWithTag("closet_headwear_1").boundedScrollIntoView(compose).performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(avatar.copy(costume = 23, eyewear = 1, headwear = 1), state.value.profile.avatar) }
+        waitForPreviews()
+        capture("complete-headwear")
+        compose.onNodeWithTag("closet_headwear_0").boundedScrollIntoView(compose).performClick().assertIsSelected()
         compose.onNodeWithTag("closet_slot_costume").performClick()
         compose.onNodeWithTag("closet_costume_8").boundedScrollIntoView(compose).performClick()
-        compose.runOnIdle { assertEquals(avatar.copy(costume = 8, eyewear = 1), state.value.profile.avatar) }
+        compose.runOnIdle { assertEquals(avatar.copy(costume = 8, eyewear = 1, headwear = 0), state.value.profile.avatar) }
         compose.onNodeWithTag("closet_slot_accessories").performClick()
         compose.onNodeWithTag("closet_eyewear_0").boundedScrollIntoView(compose).performClick()
-        compose.runOnIdle { assertEquals(avatar.copy(costume = 8), state.value.profile.avatar) }
+        compose.runOnIdle { assertEquals(avatar.copy(costume = 8, headwear = 0), state.value.profile.avatar) }
     }
 }
