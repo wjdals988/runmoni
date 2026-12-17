@@ -634,7 +634,8 @@ private class RunnerPose(
 
     private fun arm(p: Step, front: Boolean) {
         val swing = if (front) -drive else drive
-        val sx = (if (front) 112 else 158) + (4f*swing).roundToInt()
+        val sx = (if (front) 112 else if (wedding) 153 else 158) +
+            ((if (wedding) 2f else 4f)*swing).roundToInt()
         val sy = 204+bob-(2f*swing).roundToInt()
         // In three-quarter view the trailing elbow passes behind the ribs.
         val occlusion = if (front) 0 else (20f * (-swing).coerceAtLeast(0f)).roundToInt()
@@ -672,7 +673,41 @@ private class RunnerPose(
             offset(hx.toFloat(),hy.toFloat())
         }
         if (!long) contour.op(fist,Path.Op.UNION)
-        if (set == RunningSet.BEACH && front && !girl) {
+        if (wedding && front) {
+            // Join the outer deltoid to the collar. Keep the armpit a short
+            // crease, not an outline around the rotating upper arm.
+            val neck = 120f
+            val y = 186f + bob
+            val join = Path().apply {
+                moveTo(sx-12f,sy-7f)
+                quadTo(sx-7f,y+3f,neck,y)
+                quadTo(132f,y+14f,121f,sy+11f)
+                lineTo(sx-5f,sy+13f)
+                close()
+            }
+            contour.op(join,Path.Op.UNION)
+            c.save()
+            if (tuxedo) c.clipOutRect(118f,y+2,138f,sy+7f)
+            form(contour,arm,3,dark)
+            c.restore()
+            form(contour,arm,0,dark)
+            if (girl) {
+                // Piping sits on the dress side of the armhole. The moving
+                // arm masks the lower half as it swings across the bodice.
+                c.save()
+                c.clipPath(path(120,186+bob,138,195+bob,131,213+bob,102,226+bob,98,214+bob,120,206+bob))
+                c.clipOutPath(contour)
+                brush(0x9e5257,13)
+                c.drawPath(contour,pen)
+                brush(0xffca70,11)
+                c.drawPath(contour,pen)
+                brush(PAPER,9)
+                c.drawPath(contour,pen)
+                brush(INK,4)
+                c.drawPath(contour,pen)
+                c.restore()
+            }
+        } else if (set == RunningSet.BEACH && front && !girl) {
             // Suppress the interior round cap where bare shoulder meets chest.
             c.save()
             c.clipOutPath(Path().apply {

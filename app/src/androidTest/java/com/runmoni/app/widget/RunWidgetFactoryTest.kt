@@ -420,8 +420,8 @@ class RunWidgetFactoryTest {
             assertNull(compact.findViewById<View>(R.id.run_widget_finish))
             val saved = render(idle, false, 320, RunWidgetActions(start = start, savedRunId = run.id))
             assertEquals("기기에 저장 완료", saved.findViewById<TextView>(R.id.run_widget_title).text.toString())
-            assertEquals("결과 보기", saved.findViewById<Button>(R.id.run_widget_control).text.toString())
-            assertEquals("기본 러닝 시작", saved.findViewById<Button>(R.id.run_widget_finish).text.toString())
+            assertEquals("결과 보기", saved.findViewById<Button>(R.id.run_widget_finish).text.toString())
+            assertEquals("시작", saved.findViewById<Button>(R.id.run_widget_control).text.toString())
         }
         captureFixture("widget-direct-ready-256x160-fixture", idle, false, 256, 160, RunWidgetActions(start = start))
         captureFixture("widget-direct-confirm-320x160-fixture", running, true, 320, 160,
@@ -631,8 +631,10 @@ class RunWidgetFactoryTest {
             while (manifest.next() != XmlPullParser.START_TAG) {
                 check(manifest.eventType != XmlPullParser.END_DOCUMENT)
             }
-            assertEquals(R.layout.run_widget_preview,
-                manifest.getAttributeResourceValue("http://schemas.android.com/apk/res/android", "previewLayout", 0))
+            val namespace = "http://schemas.android.com/apk/res/android"
+            assertEquals(R.drawable.run_widget_picker_image, manifest.getAttributeResourceValue(namespace, "previewImage", 0))
+            assertEquals(if (Build.VERSION.SDK_INT >= 31) R.layout.run_widget_preview else 0,
+                manifest.getAttributeResourceValue(namespace, "previewLayout", 0))
         }
         lateinit var start: TextView
         captureNativeFixture("widget-picker-preview-128x56", 128, 56) { display ->

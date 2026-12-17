@@ -42,6 +42,12 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.8-dev", "2026-12-17", "코스 위치 보호와 러닝 편의 개선 · 개발 프리뷰", listOf(
+        "웨딩 러닝의 어깨가 목선과 이어지도록 턱시도와 드레스의 팔 움직임을 다듬었어요.",
+        "사진과 드론 영상에 코스를 담을 때 출발·도착과 자주 가는 장소 주변을 숨겨요. 기본 보호 반경은 200m예요.",
+        "저장 직후 위젯에서 결과를 바로 보고, 영상 만들기가 중단되면 편집 설정으로 다시 시도할 수 있어요.",
+        "GPS 없는 기록은 GPX 내보내기를 끄고, 오래된 공유용 GPX를 정리해요. 보안 라이브러리도 갱신했어요.",
+    )),
     AppVersionEntry("0.24.7-dev", "2026-12-17", "웨딩 러닝 의상 디테일 개선 · 개발 프리뷰", listOf(
         "웨딩 러닝 턱시도에 새틴 옷깃과 금장 단추를 더하고, 팔과 무릎을 굽힐 때 원단의 주름과 빛이 따라 움직이도록 다듬었어요.",
         "웨딩드레스의 겉치마와 속치마가 시차를 두고 펄럭여요. 꽃 레이스와 진주, 베일과 리본도 더 정교하게 그렸어요.",

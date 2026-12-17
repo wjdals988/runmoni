@@ -145,7 +145,7 @@ private fun RunRecordPageContent(
     }
     val exportAction: () -> Unit = {
         val expectedId = record.id
-        if (pageAlive && expectedId.isNotBlank() && expectedId == latestRecordId && !latestBusy)
+        if (record.points.isNotEmpty() && pageAlive && expectedId.isNotBlank() && expectedId == latestRecordId && !latestBusy)
             latestActions.exportRun(expectedId)
     }
     val prepareAgainAction: () -> Unit = {
@@ -390,14 +390,14 @@ private fun RunRecordPageContent(
                         } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
                             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                         HorizontalDivider(color = RunmoniColors.Line)
-                        OutlinedButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && !operationBusy,
+                        OutlinedButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run").recordActionSnapshot(exportAction)) {
                             Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("GPX 경로 내보내기")
                         }
-                        Text(if (record.points.isEmpty()) "저장된 GPS 지점이 없어 경로는 포함되지 않아요."
-                            else "GPX 파일에는 실제 경로가 포함돼요.", style = MaterialTheme.typography.bodyMedium,
+                        Text(if (record.points.isEmpty()) "GPS 지점이 없어 GPX를 내보낼 수 없어요."
+                            else "GPX에는 위치 보호가 적용되지 않아요. 정확한 좌표와 시각이 포함돼요.", style = MaterialTheme.typography.bodyMedium,
                             color = RunmoniColors.Muted)
                         TextButton(shape = RunmoniShapes.Action, onClick = {
                             if (pageAlive && hasRecordId && latestContext === confirmationContext && !latestBusy) { deleteRequest = Any(); deleteFor = record.id }

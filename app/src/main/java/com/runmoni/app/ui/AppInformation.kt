@@ -44,6 +44,7 @@ data class AppUpdateUiState(
     val checkedAtMillis: Long = 0,
     val checking: Boolean = false,
     val error: String? = null,
+    val notice: String? = null,
 ) {
     val updateAvailable: Boolean get() = release?.isNewerThan(BuildConfig.VERSION_CODE.toLong()) == true
     val description: String get() = when {
@@ -72,11 +73,19 @@ class AppUpdateController(private val repository: AppUpdateSource, private val s
         if (state.checking) return
         val previous = lastAttempt
         if (previous != null && now - previous in 0 until AppUpdateRepository.CHECK_INTERVAL_MS) {
-            if (force) state = state.copy(error = "방금 확인했어요. 30초 뒤에 다시 확인할 수 있어요.")
+            if (force) {
+                val remaining = AppUpdateRepository.CHECK_INTERVAL_MS - (now - previous)
+                val seconds = (remaining + 999) / 1000
+                state = state.copy(notice = "방금 확인했어요. 약 ${seconds}초 후 다시 확인할 수 있어요.")
+                scope.launch {
+                    kotlinx.coroutines.delay(remaining)
+                    if (lastAttempt == previous) state = state.copy(notice = null)
+                }
+            }
             return
         }
         lastAttempt = now
-        state = state.copy(checking = true, error = null)
+        state = state.copy(checking = true, error = null, notice = null)
         scope.launch {
             try {
                 val result = repository.check(BuildConfig.VERSION_NAME.contains("-"))
@@ -172,6 +181,8 @@ internal fun AppInformationDialog(updates: AppUpdateUiState, onCheck: () -> Unit
         }
         AppVersionCard(updates, onClick = { if (updates.updateAvailable) updatePrompt = true else history = true }, tag = "about_app_version")
         Text("빌드 ${BuildConfig.VERSION_CODE}", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+        updates.notice?.let { Text(it, color = RunmoniColors.Muted, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         if (updates.error != null) Text(updates.error, color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         AdaptiveActions(

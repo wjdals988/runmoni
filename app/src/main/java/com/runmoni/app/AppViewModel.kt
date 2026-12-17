@@ -24,12 +24,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
+import com.runmoni.app.sharing.GpxCache
 import java.net.URI
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 sealed interface UiRequest {
     data class RunPermission(
@@ -739,6 +736,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         val record = app.runs.record(id)
         if (!firebaseMode && api.token.isNotBlank()) try { api.request("DELETE", "/v1/runs/$id") } catch (failure: PilotException) { if (failure.status != 404 || record?.synced == true) throw failure }
         app.runs.delete(id)
+        if (record != null) withContext(Dispatchers.IO) { GpxCache.prune(app.cacheDir, record.startedAtMillis) }
     })
     override suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean =
         app.runs.updateReflection(id, reflection)
@@ -747,15 +745,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         RunShareAccess.allowedVideo(state.value, record, avatar)
     override fun exportRun(id: String) = ignoreJob(work {
         val record = app.runs.record(id) ?: error("기록이 없습니다.")
-        val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val gpx = buildString {
-            append("<?xml version=\"1.0\" encoding=\"UTF-8\"?><gpx version=\"1.1\" creator=\"Runmoni\" xmlns=\"http://www.topografix.com/GPX/1/1\"><trk><name>Runmoni run</name>")
-            record.points.groupBy { it.segment }.values.forEach { points ->
-                append("<trkseg>"); points.forEach { append("<trkpt lat=\"${it.latitude}\" lon=\"${it.longitude}\"><time>${formatter.format(Date(it.recordedAtMillis))}</time></trkpt>") }; append("</trkseg>")
-            }; append("</trk></gpx>")
-        }
-        val file = File(app.cacheDir, "exports/run-${record.startedAtMillis}.gpx")
-        withContext(Dispatchers.IO) { file.parentFile!!.mkdirs(); file.writeText(gpx) }
+        val file = withContext(Dispatchers.IO) { GpxCache.create(app.cacheDir, record) }
         requests.emit(UiRequest.ShareFile(FileProvider.getUriForFile(app, "${BuildConfig.APPLICATION_ID}.files", file)))
     })
     override fun configureServer(url: String) {
