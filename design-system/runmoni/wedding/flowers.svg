@@ -1,5 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="228" height="232" viewBox="65 40 57 58" stroke-linecap="round" stroke-linejoin="round">
 <defs>
+<linearGradient id="pleat" x2="25%" y2="100%">
+<stop offset="0" stop-color="#ffffff"/>
+<stop offset="0.25" stop-color="#fff5e9"/>
+<stop offset="0.5" stop-color="#f8dae0"/>
+<stop offset="0.75" stop-color="#fffbfa"/>
+<stop offset="1" stop-color="#c18694"/>
+</linearGradient>
+<linearGradient id="shade" x2="25%" y2="100%">
+<stop offset="0" stop-color="#915362"/>
+<stop offset="0.3333333333333333" stop-color="#c08490"/>
+<stop offset="0.6666666666666666" stop-color="#f4c7bc"/>
+<stop offset="1" stop-color="#d08e88"/>
+</linearGradient>
+<linearGradient id="gloss" x2="25%" y2="100%">
+<stop offset="0" stop-color="#1c1026"/>
+<stop offset="0.16666666666666666" stop-color="#4a305a"/>
+<stop offset="0.3333333333333333" stop-color="#aa74bf"/>
+<stop offset="0.5" stop-color="#f5ccff"/>
+<stop offset="0.6666666666666666" stop-color="#6d4576"/>
+<stop offset="0.8333333333333334" stop-color="#291735"/>
+<stop offset="1" stop-color="#201124"/>
+</linearGradient>
 <linearGradient id="silk" x2="25%" y2="100%">
 <stop offset="0" stop-color="#fef6ef"/>
 <stop offset="0.25" stop-color="#fffefe"/>
@@ -22,10 +44,12 @@
 </linearGradient>
 <linearGradient id="satin" x2="25%" y2="100%">
 <stop offset="0" stop-color="#23182b"/>
-<stop offset="0.25" stop-color="#66526f"/>
-<stop offset="0.5" stop-color="#c693b1"/>
-<stop offset="0.75" stop-color="#493654"/>
-<stop offset="1" stop-color="#181024"/>
+<stop offset="0.16666666666666666" stop-color="#473352"/>
+<stop offset="0.3333333333333333" stop-color="#b48caf"/>
+<stop offset="0.5" stop-color="#f6d5ed"/>
+<stop offset="0.6666666666666666" stop-color="#634365"/>
+<stop offset="0.8333333333333334" stop-color="#2b1832"/>
+<stop offset="1" stop-color="#150a1d"/>
 </linearGradient>
 <linearGradient id="gold" x2="25%" y2="100%">
 <stop offset="0" stop-color="#ffffea"/>
@@ -33,7 +57,8 @@
 <stop offset="1" stop-color="#ab5117"/>
 </linearGradient>
 </defs>
-<g transform="translate(89 65) scale(1.29)">
+<path d="M91 64L70 70L80 59L68 49L91 56L101 42L101 61L85 81L68 76Z" fill="url(#gold)" stroke="#6c3324" stroke-width="2"/>
+<g transform="translate(89 64) scale(1.38)">
 <path d="M0 2Q-19 7 -17 -9Q-7 -8 0 2M3 1Q5 -15 15 -15Q18 -4 3 1M2 0Q0 14 -9 16L-7 0" fill="url(#gold)" stroke="#80512a" stroke-width="2"/>
 <circle cx="0" cy="6" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
 <circle cx="5.195559667726936" cy="3.0010264475824204" r="5" fill="url(#silk)" stroke="#e38688" stroke-width="1"/>
@@ -56,12 +81,20 @@
 <circle cx="111.23400267769472" cy="60.57487042457303" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
 <circle cx="110.14817930750826" cy="63.93119210578478" r="2.4000000000000004" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
 <circle cx="113" cy="63" r="1.7999999999999998" fill="url(#gold)" stroke="#c97d38" stroke-width="0.5"/>
-<circle cx="84" cy="83" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
-<circle cx="87.80467443135294" cy="80.2346871957744" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
-<circle cx="86.34879140224086" cy="75.76222623570463" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
-<circle cx="81.64533690359296" cy="75.7664938994307" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
-<circle cx="80.197572410011" cy="80.24158947437971" r="3.2" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
-<circle cx="84" cy="79" r="2.4" fill="url(#gold)" stroke="#c97d38" stroke-width="0.5"/>
-<circle cx="82" cy="88" r="3" fill="url(#silk)" stroke="#b66b72" stroke-width="1"/>
-<circle cx="81" cy="94" r="2" fill="url(#silk)" stroke="#b66b72" stroke-width="1"/>
+<circle cx="84" cy="83.4" r="3.5200000000000005" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="88.18514187448822" cy="80.35815591535184" r="3.5200000000000005" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="86.58367054246494" cy="75.4384488592751" r="3.5200000000000005" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="81.40987059395226" cy="75.44314328937378" r="3.5200000000000005" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="79.8173296510121" cy="80.36574842181767" r="3.5200000000000005" fill="url(#silk)" stroke="#db9c90" stroke-width="0.55"/>
+<circle cx="84" cy="79" r="2.64" fill="url(#gold)" stroke="#c97d38" stroke-width="0.5"/>
+<circle cx="82" cy="87" r="3.2" fill="url(#silk)" stroke="#99505c" stroke-width="1.3"/>
+<circle cx="81.2" cy="85.976" r="1.2800000000000002" fill="#fffdf9" stroke="none" stroke-width="1"/>
+<circle cx="81" cy="94" r="2.3" fill="url(#silk)" stroke="#99505c" stroke-width="1.3"/>
+<circle cx="80.425" cy="93.264" r="0.9199999999999999" fill="#fffdf9" stroke="none" stroke-width="1"/>
+<g transform="translate(96 59) scale(1)">
+<path d="M-5 0L-1 -1L0 -6L1 -1L5 0L1 1L0 6L-1 1Z" fill="#fffdf9" stroke="none" stroke-width="2"/>
+</g>
+<g transform="translate(75 67) scale(0.8)">
+<path d="M-5 0L-1 -1L0 -6L1 -1L5 0L1 1L0 6L-1 1Z" fill="#fffdf9" stroke="none" stroke-width="2"/>
+</g>
 </svg>

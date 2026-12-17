@@ -42,6 +42,10 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.24.7-dev", "2026-12-17", "웨딩 러닝 의상 디테일 개선 · 개발 프리뷰", listOf(
+        "웨딩 러닝 턱시도에 새틴 옷깃과 금장 단추를 더하고, 팔과 무릎을 굽힐 때 원단의 주름과 빛이 따라 움직이도록 다듬었어요.",
+        "웨딩드레스의 겉치마와 속치마가 시차를 두고 펄럭여요. 꽃 레이스와 진주, 베일과 리본도 더 정교하게 그렸어요.",
+    )),
     AppVersionEntry("0.24.6-dev", "2026-12-17", "웨딩 러닝 세트 추가 · 개발 프리뷰", listOf(
         "옷장에 웨딩 러닝 세트가 생겼어요. 남자 미니미는 턱시도, 여자 미니미는 웨딩드레스를 입어요.",
         "달리는 리듬에 맞춰 옷자락과 리본이 움직여요. 모자·밴드에서 기본 머리를 고르면 드레스에 꽃장식과 베일이 더해져요.",

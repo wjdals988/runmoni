@@ -33,7 +33,7 @@ class RunningSetTest {
             assertEquals(kit.label, slot.variants[kit.costume])
             assertEquals(0, AvatarCatalogue.price(kit.costume))
             val parts = when {
-                kit == RunningSet.WEDDING -> listOf("tux", "dress", "skirt", "tails", "sash", "veil", "flowers", "shoe-m", "shoe-f")
+                kit == RunningSet.WEDDING -> listOf("tux", "dress", "lining", "skirt", "tails", "sash", "veil", "flowers", "shoe-m", "shoe-f")
                 kit.layered -> listOf("top", "shorts", "shoe")
                 else -> listOf("m", "f", "shorts", "shoe")
             }

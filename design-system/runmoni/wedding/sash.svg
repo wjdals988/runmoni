@@ -1,5 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="380" height="260" viewBox="19 220 95 65" stroke-linecap="round" stroke-linejoin="round">
 <defs>
+<linearGradient id="pleat" x2="25%" y2="100%">
+<stop offset="0" stop-color="#ffffff"/>
+<stop offset="0.25" stop-color="#fff5e9"/>
+<stop offset="0.5" stop-color="#f8dae0"/>
+<stop offset="0.75" stop-color="#fffbfa"/>
+<stop offset="1" stop-color="#c18694"/>
+</linearGradient>
+<linearGradient id="shade" x2="25%" y2="100%">
+<stop offset="0" stop-color="#915362"/>
+<stop offset="0.3333333333333333" stop-color="#c08490"/>
+<stop offset="0.6666666666666666" stop-color="#f4c7bc"/>
+<stop offset="1" stop-color="#d08e88"/>
+</linearGradient>
+<linearGradient id="gloss" x2="25%" y2="100%">
+<stop offset="0" stop-color="#1c1026"/>
+<stop offset="0.16666666666666666" stop-color="#4a305a"/>
+<stop offset="0.3333333333333333" stop-color="#aa74bf"/>
+<stop offset="0.5" stop-color="#f5ccff"/>
+<stop offset="0.6666666666666666" stop-color="#6d4576"/>
+<stop offset="0.8333333333333334" stop-color="#291735"/>
+<stop offset="1" stop-color="#201124"/>
+</linearGradient>
 <linearGradient id="silk" x2="25%" y2="100%">
 <stop offset="0" stop-color="#fef6ef"/>
 <stop offset="0.25" stop-color="#fffefe"/>
@@ -22,10 +44,12 @@
 </linearGradient>
 <linearGradient id="satin" x2="25%" y2="100%">
 <stop offset="0" stop-color="#23182b"/>
-<stop offset="0.25" stop-color="#66526f"/>
-<stop offset="0.5" stop-color="#c693b1"/>
-<stop offset="0.75" stop-color="#493654"/>
-<stop offset="1" stop-color="#181024"/>
+<stop offset="0.16666666666666666" stop-color="#473352"/>
+<stop offset="0.3333333333333333" stop-color="#b48caf"/>
+<stop offset="0.5" stop-color="#f6d5ed"/>
+<stop offset="0.6666666666666666" stop-color="#634365"/>
+<stop offset="0.8333333333333334" stop-color="#2b1832"/>
+<stop offset="1" stop-color="#150a1d"/>
 </linearGradient>
 <linearGradient id="gold" x2="25%" y2="100%">
 <stop offset="0" stop-color="#ffffea"/>
@@ -33,9 +57,21 @@
 <stop offset="1" stop-color="#ab5117"/>
 </linearGradient>
 </defs>
-<path d="M104 245C65 243 60 202 42 241L22 246L29 251L21 261Q39 260 52 241C64 227 74 261 104 252Z" fill="url(#rose)" stroke="#a9425f" stroke-width="2"/>
-<path d="M102 246Q75 250 55 257Q40 261 35 282L46 276L54 278Q59 260 83 263L104 249Z" fill="url(#rose)" stroke="#a9425f" stroke-width="2"/>
-<path d="M103 245Q87 205 69 242Q79 255 103 245L80 262L90 260L95 268Z" fill="url(#rose)" stroke="#a9425f" stroke-width="2"/>
-<path d="M74 240Q84 235 98 246M46 265L55 261" fill="none" stroke="#fffdf9" stroke-width="2"/>
-<circle cx="102" cy="246" r="7" fill="url(#rose)" stroke="#982f50" stroke-width="1"/>
+<path d="M103 244C61 246 62 203 40 240L20 247L28 252L21 263Q39 260 52 241C65 227 70 261 104 252Z" fill="url(#rose)" stroke="#933a5c" stroke-width="2"/>
+<path d="M37 243L54 237Q42 239 41 253L32 255Z" fill="#bb3957" stroke="none" stroke-width="2"/>
+<path d="M26 248Q42 239 51 241M49 231Q55 224 64 231M70 236L77 242" fill="none" stroke="#fffdf9" stroke-width="2"/>
+<path d="M103 245Q88 254 62 250Q44 248 33 282L46 276L54 278Q59 259 77 265Q88 266 104 249Z" fill="url(#rose)" stroke="#9f3b56" stroke-width="2"/>
+<path d="M51 270Q55 251 78 256Q61 258 61 266Z" fill="#a52c4c" stroke="none" stroke-width="2"/>
+<path d="M42 265Q51 250 65 253M72 255L86 255" fill="none" stroke="#fffdf9" stroke-width="2.1"/>
+<path d="M103 245Q87 205 67 241Q77 255 103 245L80 262L90 260L95 269Z" fill="url(#rose)" stroke="#973054" stroke-width="2"/>
+<path d="M69 241Q79 231 99 245Q77 249 69 241" fill="#ac3b54" stroke="none" stroke-width="2"/>
+<path d="M74 231L82 227L87 229M71 239Q80 234 90 240M87 256L96 250" fill="none" stroke="#fffdf9" stroke-width="2"/>
+<path d="M98 235Q110 232 113 240L108 254Q91 254 94 243Z" fill="url(#rose)" stroke="#872840" stroke-width="2"/>
+<path d="M97 243L101 238L105 238" fill="none" stroke="#fffdf9" stroke-width="2"/>
+<g transform="translate(81 229) scale(0.9)">
+<path d="M-5 0L-1 -1L0 -6L1 -1L5 0L1 1L0 6L-1 1Z" fill="#fffdf9" stroke="none" stroke-width="2"/>
+</g>
+<g transform="translate(51 235) scale(0.95)">
+<path d="M-5 0L-1 -1L0 -6L1 -1L5 0L1 1L0 6L-1 1Z" fill="#fffdf9" stroke="none" stroke-width="2"/>
+</g>
 </svg>

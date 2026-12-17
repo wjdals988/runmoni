@@ -226,7 +226,12 @@ private class RunnerPose(
         val beach = set == RunningSet.BEACH
         if (tuxedo) local(0,bob) {
             form(Path().apply { addOval(93f,244f,153f,294f,Path.Direction.CW) },bottom,3)
-            flutter("tails",RectF(36f,232f,131f,304f),7f)
+            flutter("tails",RectF(22f,228f,131f,305f),7f)
+        } else if (wedding) upperBody {
+            local(0,bob) {
+                // The petticoat swings behind the near leg, ahead of the far one.
+                flutter("lining",RectF(37f,235f,198f,327f),4f,hem=true,lag=.65)
+            }
         }
         leg(near,true)
         upperBody {
@@ -246,9 +251,9 @@ private class RunnerPose(
                     if (tuxedo) {
                         c.drawBitmap(sprite("tux"),null,RectF(76f,164f,176f,274f),filter)
                     } else if (wedding) {
-                        flutter("skirt",RectF(47f,239f,193f,316f),6f,hem=true)
+                        flutter("skirt",RectF(37f,235f,198f,327f),6f,hem=true)
                         c.drawBitmap(sprite("dress"),null,RectF(76f,164f,176f,274f),filter)
-                        flutter("sash",RectF(19f,220f,114f,285f),9f)
+                        flutter("sash",RectF(7f,211f,115f,286f),9f)
                     } else if (beach) {
                         if (girl) c.drawBitmap(sprite("top"),null,RectF(88f,171f,166f,230f),filter)
                     } else {
@@ -265,7 +270,7 @@ private class RunnerPose(
             dressedPortrait(body, RectF(left,261f+bob-height,left+body.width*scale,261f+bob))
             c.restore()
             if (wedding && girl && headwear == RunningHeadwear.NONE) local(0,bob) {
-                flutter("veil",RectF(20f,64f,107f,166f),5f)
+                flutter("veil",RectF(15f,61f,107f,177f),5f)
                 c.drawBitmap(sprite("flowers"),null,RectF(65f,40f,122f,98f),filter)
             }
             glasses(left,261f+bob-height,scale,height/body.height)
@@ -500,7 +505,7 @@ private class RunnerPose(
     }
 
     // Hold the seam in place and delay the wave toward the loose edge.
-    private fun flutter(part: String, bounds: RectF, lift: Float, hem: Boolean = false) {
+    private fun flutter(part: String, bounds: RectF, lift: Float, hem: Boolean = false, lag: Double = 0.0) {
         val divisions = 8
         val vertices = FloatArray(2 * (divisions + 1) * (divisions + 1))
         var index = 0
@@ -508,7 +513,7 @@ private class RunnerPose(
             val x = column.toFloat() / divisions
             val y = row.toFloat() / divisions
             val free = if (hem) y else 1f - x
-            val wave = sin(phase * 2 - free * 2 + x * 3).toFloat()
+            val wave = sin(phase * 2 - free * (2 + lag) + x * 3).toFloat()
             vertices[index++] = bounds.left + bounds.width() * x + free * drive * (if (hem) 5f else 2f)
             vertices[index++] = bounds.top + bounds.height() * y + free * lift * wave
         }
@@ -531,11 +536,30 @@ private class RunnerPose(
             else limb(hip,y,p.kx,p.ky,p.ax,p.ay,21f,15f,10f)
         if (beach && front) beachBody(contour,p,hip)
         else form(contour,leg,3,if (tight) mix(leg,INK,40) else ROSE)
-        if (tuxedo && front) {
+        if (tuxedo) {
             c.save()
             c.clipPath(contour)
-            line(0x88708d,5,hip-9,y-10,p.kx+4,p.ky-4,p.ax+4,p.ay)
-            line(0xe8cbdc,1,hip-9,y-12,p.kx+6,p.ky-5,p.ax+6,p.ay)
+            satin(hip,y,p.kx,p.ky,16f,front)
+            satin(p.kx,p.ky,p.ax,p.ay,12f,front,reverse=true)
+            if (front) {
+                // Satin braid follows the knee without a sharp miter at full flexion.
+                val seam = Path().apply {
+                    moveTo(hip-9f,y-11f)
+                    quadTo(hip-5f,y+1f,p.kx*.8f+hip*.2f+4,p.ky*.8f+y*.2f-4)
+                    quadTo(p.kx+5f,p.ky-5f,p.kx*.8f+p.ax*.2f+4,p.ky*.8f+p.ay*.2f-3)
+                    lineTo(p.ax+4f,p.ay.toFloat())
+                }
+                brush(0x201021,7)
+                c.drawPath(seam,pen)
+                brush(0xac82a1,5)
+                c.drawPath(seam,pen)
+                brush(0xffdbef,1)
+                c.drawPath(seam,pen)
+                local(p.kx,p.ky,lower) {
+                    line(0xffdeff,2,2,6,6,5)
+                    line(0x5c4262,2,1,10,6,9)
+                }
+            }
             c.restore()
         }
         if (!wedding && (!beach || !girl)) local(0,bob) { shorts(p,hip,front) }
@@ -564,6 +588,47 @@ private class RunnerPose(
             c.drawBitmap(sprite(shoe),null,RectF(-19f,-10f,49f,25f),filter)
         } else local(p.ax,p.ay,p.tilt+30f) {
             c.drawBitmap(sprite("shoe"),null,RectF(-18f,-23f,53f,34f),filter)
+        }
+    }
+
+    // Paint along each bone, inside the continuous limb contour. Reduce the
+    // contrast on the far side so overlapping sleeves and trousers stay distinct.
+    private fun satin(x: Int, y: Int, endX: Int, endY: Int, radius: Float, front: Boolean, reverse: Boolean = false) {
+        val angle = atan2((endY-y).toFloat(),(endX-x).toFloat()) * 180f / PI.toFloat()
+        val length = hypot((endX-x).toFloat(),(endY-y).toFloat())
+        // Keep the lit edge fixed to the fabric when a limb crosses vertical.
+        val side = if (reverse) -1f else 1f
+        local(x,y,angle) {
+            c.scale(1f,side)
+            val sheen = Path().apply {
+                moveTo(-5f,-radius*.5f)
+                quadTo(length*.36f,-radius*1.45f,length+6,-radius*.5f)
+                quadTo(length*.66f,-radius*.64f,length*.6f,-radius*.22f)
+                lineTo(length*.68f,-radius*.57f)
+                quadTo(length*.44f,-radius*.76f,0f,0f)
+                close()
+            }
+            brush(0xffffff)
+            pen.shader = LinearGradient(0f,0f,length,0f, if (front)
+                intArrayOf(0xff372440.toInt(),0xff92639f.toInt(),0xff49304d.toInt(),0xff715080.toInt(),0xff271831.toInt())
+                else intArrayOf(0xff29182f.toInt(),0xff58375d.toInt(),0xff29182f.toInt()),null,Shader.TileMode.CLAMP)
+            c.drawPath(sheen,pen)
+            pen.shader = null
+            brush(0x211025)
+            c.drawPath(Path().apply {
+                moveTo(0f,radius*.5f)
+                quadTo(length*.5f,radius*.84f,length*.8f,radius*.13f)
+                lineTo(length*.68f,radius*.65f)
+                lineTo(length+4,radius*.25f)
+                lineTo(length,radius*1.2f)
+                close()
+            },pen)
+            if (front) {
+                val crease = (length*.72f).roundToInt()
+                line(0x704f7b,2,crease-3,6,crease+4,2,crease+8,-3)
+                line(0xd297da,1,crease+2,4,crease+6,0)
+                line(0xc79bde,2,6,-radius.toInt()+3,11,-radius.toInt()+2)
+            }
         }
     }
 
@@ -617,9 +682,17 @@ private class RunnerPose(
             c.restore()
             form(contour,arm,0,dark)
         } else form(contour,arm,3,dark)
+        if (tuxedo) {
+            c.save()
+            c.clipPath(contour)
+            satin(sx,sy,ex,ey,13f,front,reverse=true)
+            satin(ex,ey,hx,hy,10f,front)
+            c.restore()
+        }
         if (tuxedo) local(hx,hy,wristAngle-38f) {
             form(path(-20,-10,-12,-10,-12,10,-20,10),PAPER,2)
             for (x in listOf(-25,-31)) {
+                dot(x,3,3,0x6c382d)
                 dot(x,3,2,0xffbc52)
                 dot(x,2,1,PAPER)
             }
@@ -631,7 +704,7 @@ private class RunnerPose(
                 RunningSet.NIGHT -> c.drawBitmap(sprite("sleeve"),null,RectF(-42f,-19f,15f,35f),filter)
                 RunningSet.TRAIL -> c.drawBitmap(sprite("sleeve"),null,RectF(-30f,-20f,14f,21f),filter)
                 else -> if (long) {
-                    line(mix(sleeve,PAPER,56),3,-16,-3,-5,-10,3,-10)
+                    line(if (tuxedo) 0xd2a0de else mix(sleeve,PAPER,56),3,-16,-3,-5,-10,3,-10)
                     line(mix(sleeve,INK,28),2,-10,15,0,11)
                 } else line(0xffebcc,3,-10,-5,-5,-9,0,-9)
             }
