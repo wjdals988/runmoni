@@ -247,6 +247,24 @@ class RunningKitRendererTest {
         sheet.recycle()
     }
 
+    @Test fun jointContactSheets() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val dir = java.io.File(context.cacheDir, "joints").apply { mkdirs() }
+        val sheet = Bitmap.createBitmap(256 * 4,384 * 2,Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet)
+        for (kit in RunningSet.entries) {
+            canvas.drawColor(0xfff7f3ef.toInt())
+            for (gender in AvatarGender.entries) {
+                val style = AvatarStyle(gender = gender, costume = kit.costume)
+                for (i in 0..3) {
+                    val image = renderer.renderStride(i * Stride.COUNT / 4, style)
+                    canvas.drawBitmap(image,i * 256f,gender.spriteRow * 384f,null)
+                }
+            }
+            java.io.File(dir,"${kit.name}.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG,100,it) }
+        }
+    }
+
     @Test fun weddingPreview() {
         val renderer = ApprovedAvatarRenderer(context)
         val sheet = Bitmap.createBitmap(256 * 5, 384 * 2, Bitmap.Config.ARGB_8888)
