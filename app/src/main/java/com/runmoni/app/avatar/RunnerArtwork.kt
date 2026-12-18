@@ -267,6 +267,35 @@ private class RunnerPose(
                     c.clipPath(path(0,0,256,0,256,187+bob,146,187+bob,120,183+bob,98,177+bob,76,191+bob,0,191+bob))
                 } else c.clipPath(path(0,0,256,0,256,188+bob,133,188+bob,106,181+bob,87,190+bob,0,190+bob))
             }
+            // These portraits retain part of the original, static sleeve.
+            // Round its cut edge and back the opening with the vest side panel.
+            if (set == RunningSet.NIGHT) {
+                local(0,bob) {
+                    form(Path().apply {
+                        moveTo(98f,177f)
+                        cubicTo(70f,182f,84f,204f,94f,232f)
+                        lineTo(118f,217f)
+                        lineTo(120f,180f)
+                    },0x39346b,3)
+                    line(0x908bef,3,85,193,89,190,98,188)
+                }
+                c.clipOutPath(path(45,184+bob,88,184+bob,84,197+bob,94,224+bob,45,224+bob))
+            } else if (set == RunningSet.TRAIL) local(0,bob) {
+                form(Path().apply {
+                    moveTo(60f,184f)
+                    quadTo(54f,219f,69f,224f)
+                    quadTo(84f,219f,91f,239f)
+                    lineTo(113f,247f)
+                    lineTo(115f,184f)
+                },0x244842,3)
+                line(0x161f2c,5,68,192,70,218,83,222)
+                line(0x578477,3,86,213,89,226,96,232)
+            }
+            if (set == RunningSet.TRAIL) {
+                // Remove the cut-off orange cuff between the pack and the arm.
+                val back = if (girl) 70 else 61
+                c.clipOutPath(path(back,199+bob,99,177+bob,107,182+bob,89,204+bob,back,216+bob))
+            }
             dressedPortrait(body, RectF(left,261f+bob-height,left+body.width*scale,261f+bob))
             c.restore()
             if (wedding && girl && headwear == RunningHeadwear.NONE) local(0,bob) {
@@ -634,8 +663,15 @@ private class RunnerPose(
 
     private fun arm(p: Step, front: Boolean) {
         val swing = if (front) -drive else drive
-        val sx = (if (front) 112 else if (wedding) 153 else 158) +
-            ((if (wedding) 2f else 4f)*swing).roundToInt()
+        // Keep both shoulders inside the chest as it pitches. The elbow
+        // drives the swing, while the collar stays anchored to the neck.
+        val shoulder = when {
+            !front -> 153
+            wedding || set == RunningSet.BEACH || set == RunningSet.RACE -> 112
+            set.sleeves -> 103
+            else -> 106
+        }
+        val sx = shoulder + (2f*swing).roundToInt()
         val sy = 204+bob-(2f*swing).roundToInt()
         // In three-quarter view the trailing elbow passes behind the ribs.
         val occlusion = if (front) 0 else (20f * (-swing).coerceAtLeast(0f)).roundToInt()
@@ -673,49 +709,60 @@ private class RunnerPose(
             offset(hx.toFloat(),hy.toFloat())
         }
         if (!long) contour.op(fist,Path.Op.UNION)
-        if (wedding && front) {
+        if (front) {
             // Join the outer deltoid to the collar. Keep the armpit a short
             // crease, not an outline around the rotating upper arm.
-            val neck = 120f
+            val neck = if (shoulder == 112) 120f else 115f
             val y = 186f + bob
             val join = Path().apply {
                 moveTo(sx-12f,sy-7f)
                 quadTo(sx-7f,y+3f,neck,y)
-                quadTo(132f,y+14f,121f,sy+11f)
+                quadTo(neck+12f,y+14f,neck+1f,sy+11f)
                 lineTo(sx-5f,sy+13f)
                 close()
             }
             contour.op(join,Path.Op.UNION)
             c.save()
-            if (tuxedo) c.clipOutRect(118f,y+2,138f,sy+7f)
+            val bare = set == RunningSet.BEACH && !girl
+            when {
+                bare -> c.clipOutPath(Path().apply {
+                    addOval(sx-10f,sy-25f,sx+24f,sy+7f,Path.Direction.CW)
+                })
+                tuxedo -> c.clipOutRect(118f,y+2,138f,sy+7f)
+                long -> c.clipOutPath(Path().apply {
+                    moveTo(neck-3f,y+1f)
+                    quadTo(neck-9f,y+15f,neck+1f,sy+6f)
+                    lineTo(neck+21f,sy+7f)
+                    lineTo(neck+21f,y+1f)
+                    close()
+                })
+            }
             form(contour,arm,3,dark)
             c.restore()
             form(contour,arm,0,dark)
-            if (girl) {
-                // Piping sits on the dress side of the armhole. The moving
-                // arm masks the lower half as it swings across the bodice.
+            if (!long && !bare && set != RunningSet.TRAIL) {
+                // Keep the trim on the garment side of the armhole.
+                // The moving arm masks it as it swings across the chest.
                 c.save()
-                c.clipPath(path(120,186+bob,138,195+bob,131,213+bob,102,226+bob,98,214+bob,120,206+bob))
+                val trim = path(120,186+bob,138,195+bob,131,213+bob,102,226+bob,98,214+bob,120,206+bob)
+                trim.offset(neck-120f,0f)
+                c.clipPath(trim)
                 c.clipOutPath(contour)
-                brush(0x9e5257,13)
-                c.drawPath(contour,pen)
-                brush(0xffca70,11)
-                c.drawPath(contour,pen)
-                brush(PAPER,9)
+                if (wedding) {
+                    brush(0x9e5257,13)
+                    c.drawPath(contour,pen)
+                    brush(0xffca70,11)
+                    c.drawPath(contour,pen)
+                } else {
+                    brush(mix(set.accent,INK,38),11)
+                    c.drawPath(contour,pen)
+                }
+                brush(if (wedding) PAPER else mix(set.accent,PAPER,80),9)
                 c.drawPath(contour,pen)
                 brush(INK,4)
                 c.drawPath(contour,pen)
                 c.restore()
             }
-        } else if (set == RunningSet.BEACH && front && !girl) {
-            // Suppress the interior round cap where bare shoulder meets chest.
-            c.save()
-            c.clipOutPath(Path().apply {
-                addOval(sx-7f,sy-22f,sx+24f,sy+7f,Path.Direction.CW)
-            })
-            form(contour,arm,3,dark)
-            c.restore()
-            form(contour,arm,0,dark)
         } else form(contour,arm,3,dark)
         if (tuxedo) {
             c.save()
@@ -736,8 +783,13 @@ private class RunnerPose(
         val shoulderAngle = atan2((ey-sy).toFloat(),(ex-sx).toFloat()) * 180f / PI.toFloat()
         local(sx,sy,shoulderAngle-150f) {
             when (set) {
-                RunningSet.NIGHT -> c.drawBitmap(sprite("sleeve"),null,RectF(-42f,-19f,15f,35f),filter)
-                RunningSet.TRAIL -> c.drawBitmap(sprite("sleeve"),null,RectF(-30f,-20f,14f,21f),filter)
+                // The night cuff points down in its source, the trail cuff
+                // points back. Align each with the upper arm before rotation.
+                RunningSet.NIGHT -> {
+                    c.rotate(50f)
+                    c.drawBitmap(sprite("sleeve"),null,RectF(-22f,-17f,19f,34f),filter)
+                }
+                RunningSet.TRAIL -> c.drawBitmap(sprite("sleeve"),null,RectF(-32f,-21f,16f,23f),filter)
                 else -> if (long) {
                     line(if (tuxedo) 0xd2a0de else mix(sleeve,PAPER,56),3,-16,-3,-5,-10,3,-10)
                     line(mix(sleeve,INK,28),2,-10,15,0,11)
