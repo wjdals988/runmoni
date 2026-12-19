@@ -247,6 +247,24 @@ class RunningKitRendererTest {
         sheet.recycle()
     }
 
+    @Test fun forwardReachCoversTheOriginalArmhole() {
+        val renderer = ApprovedAvatarRenderer(context)
+        // Probe the back of the shoulder at maximum reach. A connected
+        // silhouette alone cannot detect a second rim inside the jersey.
+        val lightSleeves = setOf(RunningSet.ICE, RunningSet.SPRING, RunningSet.SUN)
+        val tanks = RunningSet.entries.filter { !it.sleeves && it != RunningSet.WEDDING && it != RunningSet.TRAIL }
+        for (kit in lightSleeves + tanks) for (gender in AvatarGender.entries) {
+            val image = renderer.renderStride(Stride.COUNT/2,AvatarStyle(gender=gender,costume=kit.costume))
+            val back = (if (kit in lightSleeves) 88 else 95) + if (gender == AvatarGender.FEMALE) 8 else 0
+            for (x in back..back+6) for (y in 195..199) {
+                val color = image.getPixel(x,y)
+                val covered = android.graphics.Color.alpha(color) >= 240 &&
+                    android.graphics.Color.red(color) > 160 && android.graphics.Color.green(color) > 145
+                assertTrue("Exposed armhole $kit/$gender at $x,$y", covered)
+            }
+        }
+    }
+
     @Test fun jointContactSheets() {
         val renderer = ApprovedAvatarRenderer(context)
         val dir = java.io.File(context.cacheDir, "joints").apply { mkdirs() }
