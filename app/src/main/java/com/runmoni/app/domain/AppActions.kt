@@ -15,6 +15,7 @@ interface AppActions {
     fun openRunNotificationSettings() {}
     fun addRunWidget() {}
     fun consumeRunNavigation(token: Long) {}
+    suspend fun indoor(command: IndoorCommand): Boolean = false
     fun startRun()
     fun pauseRun()
     fun resumeRun()
