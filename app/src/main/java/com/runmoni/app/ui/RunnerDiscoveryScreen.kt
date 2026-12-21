@@ -228,7 +228,7 @@ private fun DiscoveryCommands(lookupActive: Boolean, showingRunnerDetails: Boole
                 modifier = modifier.heightIn(min = 48.dp).testTag("locate_explore")) { Text(locationLabel, style = labelStyle) }
         }
         val runners: @Composable (Modifier) -> Unit = { modifier ->
-            OutlinedButton(onClick = onRunners, enabled = runnersEnabled, shape = RunmoniShapes.Action,
+            TextButton(onClick = onRunners, enabled = runnersEnabled, shape = RunmoniShapes.Action,
                 contentPadding = contentPadding, modifier = modifier.heightIn(min = 48.dp).testTag("refresh_runners")
                     .then(if (viewingRunners) Modifier.semantics { contentDescription = "러너 새로고침" } else Modifier)) {
                 Text(runnersLabel, style = labelStyle)

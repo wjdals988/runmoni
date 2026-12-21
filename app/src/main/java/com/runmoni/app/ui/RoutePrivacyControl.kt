@@ -62,13 +62,9 @@ internal fun RoutePrivacyControl(radius: Int, course: ProtectedCourse?, enabled:
         Text("위치 보호 반경", style = MaterialTheme.typography.titleSmall)
         Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
             for ((meters,label) in listOf(200 to "200m", 500 to "500m", 1000 to "1km", 0 to "해제")) {
-                Text(label, color = if (radius == meters) RunmoniColors.OnPrimarySoft else RunmoniColors.Muted,
-                    style = if (radius == meters) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                        .background(if (radius == meters) RunmoniColors.PrimarySoft else androidx.compose.ui.graphics.Color.Transparent)
-                        .heightIn(min = 48.dp).testTag("privacy_$meters").selectable(selected = radius == meters, enabled = enabled, role = Role.RadioButton) {
-                        if (meters != radius) choose(meters)
-                    }.padding(horizontal = 12.dp, vertical = 14.dp))
+                InlineChoice(label, radius == meters, "privacy_$meters", enabled) {
+                    if (meters != radius) choose(meters)
+                }
             }
         }
         Text(when {

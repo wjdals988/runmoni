@@ -57,7 +57,7 @@ internal fun DeviceChecksScreen(state: AppState, actions: AppActions, onDismiss:
                         }, style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.testTag("room_check_status").semantics { liveRegion = LiveRegionMode.Polite })
                         if (state.deviceChecks.room == RoomCheck.CHECKING) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        OutlinedButton(shape = RunmoniShapes.Action, onClick = actions::checkRoomConnection, enabled = state.deviceChecks.room != RoomCheck.CHECKING, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_room_connection")) {
+                        TextButton(shape = RunmoniShapes.Action, onClick = actions::checkRoomConnection, enabled = state.deviceChecks.room != RoomCheck.CHECKING, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_room_connection")) {
                             Icon(Icons.Outlined.Refresh, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("연결 확인")
                         }
                         SmallNote("연결 응답만 확인해요. 파티 참가와 채팅은 아래에서 직접 확인해 주세요.")
@@ -66,8 +66,8 @@ internal fun DeviceChecksScreen(state: AppState, actions: AppActions, onDismiss:
                         Text(if (!state.cloud.configured) "Google 연결 설정이 빠져 있어요. 새 APK가 필요해요." else state.cloud.status,
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("device_google_status"))
                         if (state.cloud.configured) {
-                            OutlinedButton(shape = RunmoniShapes.Action, onClick = actions::signInGoogle, enabled = !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("device_google_sign_in")) { Text("Google 로그인") }
-                            OutlinedButton(shape = RunmoniShapes.Action, onClick = actions::checkGoogleSession, enabled = state.cloud.uid.isNotBlank() && !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_google_session")) { Text("계정 연결 확인") }
+                            TextButton(shape = RunmoniShapes.Action, onClick = actions::signInGoogle, enabled = !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("device_google_sign_in")) { Text("Google 로그인") }
+                            TextButton(shape = RunmoniShapes.Action, onClick = actions::checkGoogleSession, enabled = state.cloud.uid.isNotBlank() && !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("check_google_session")) { Text("계정 연결 확인") }
                             Text(if (state.cloud.interactiveSignInAt > 0) "이번 실행에서 계정 선택·로그인 완료" else "이번 실행의 계정 선택·로그인은 아직 확인하지 않았어요",
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("interactive_login_status"))
                             Text(if (state.cloud.sessionCheckedAt > 0) "이번 실행에서 계정 서버 응답을 확인했어요" else "계정 서버 응답은 아직 확인하지 않았어요", style = MaterialTheme.typography.bodyMedium)

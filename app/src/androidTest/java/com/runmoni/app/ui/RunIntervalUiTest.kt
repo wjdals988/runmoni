@@ -41,10 +41,12 @@ class RunIntervalUiTest : RunmoniDesignTestBase() {
         } }
         compose.onNodeWithTag("nav_run").performClick()
         compose.onNodeWithTag("choose_run_interval").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("run_interval_run_row").performScrollTo().performClick()
         val intervalRun = compose.onNodeWithTag("run_interval_run")
         intervalRun.performScrollTo().performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("9")) }
-        compose.onNodeWithTag("run_interval_confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("interval_done").assertIsNotEnabled()
         intervalRun.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("10")) }
+        compose.onNodeWithTag("interval_done").performClick()
         capture("run-interval-setup-320-font2-fixture")
         compose.onNodeWithTag("run_interval_confirm").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertEquals(RunIntervalPlan(10, 60, 6), state.value.plannedRunInterval) }

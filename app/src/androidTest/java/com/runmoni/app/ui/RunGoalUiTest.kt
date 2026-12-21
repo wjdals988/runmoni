@@ -30,9 +30,11 @@ class RunGoalUiTest : RunmoniDesignTestBase() {
         } }
         compose.onNodeWithTag("nav_run").performClick()
         compose.onNodeWithTag("choose_run_goal").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("goal_mode_1").performScrollTo().performClick()
         compose.onNodeWithTag("run_goal_DURATION_30").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(RunGoal(RunGoalKind.DURATION, 30), state.value.plannedRunGoal) }
         compose.onNodeWithTag("choose_run_goal").performScrollTo().performClick()
+        compose.onNodeWithTag("goal_mode_0").performScrollTo().performClick()
         compose.onNodeWithTag("run_goal_DISTANCE_1").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(RunGoal(RunGoalKind.DISTANCE, 1), state.value.plannedRunGoal) }
         compose.onNodeWithTag("start_run").assertIsDisplayed().performClick()

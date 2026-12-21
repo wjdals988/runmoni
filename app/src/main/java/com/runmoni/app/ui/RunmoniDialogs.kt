@@ -104,10 +104,10 @@ internal fun SettingsScreen(state: AppState, actions: AppActions, onDismiss: () 
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("automatic_cloud_backup_counts"))
                         }
                         if (state.cloud.uid.isBlank()) {
-                            OutlinedButton(onClick = actions::signInGoogle, enabled = state.cloud.configured && !state.cloud.busy && !state.communityGoogleLink.busy && !state.busy, shape = RunmoniShapes.Action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("google_sign_in")) { Text(if (state.cloud.busy) "연결 중…" else "Google로 로그인") }
+                            TextButton(onClick = actions::signInGoogle, enabled = state.cloud.configured && !state.cloud.busy && !state.communityGoogleLink.busy && !state.busy, shape = RunmoniShapes.Action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("google_sign_in")) { Text(if (state.cloud.busy) "연결 중…" else "Google로 로그인") }
                         } else {
                             Text(state.cloud.accountLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("cloud_account"))
-                            OutlinedButton(shape = RunmoniShapes.Action, onClick = { actions.refreshCloudSummaries(state.cloud.uid); cloudHistory = true }, enabled = !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("cloud_history")) { Text("백업한 요약 보기") }
+                            TextButton(shape = RunmoniShapes.Action, onClick = { actions.refreshCloudSummaries(state.cloud.uid); cloudHistory = true }, enabled = !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("cloud_history")) { Text("백업한 요약 보기") }
                             TextButton(shape = RunmoniShapes.Action, onClick = actions::signOutGoogle, enabled = !state.cloud.busy && !state.communityGoogleLink.busy, modifier = Modifier.heightIn(min = 48.dp).testTag("google_sign_out")) { Text("Google 로그아웃") }
                         }
                         SmallNote("완료 기록과 기존 기기 기록의 요약을 자동으로 보관해요. 연결이 끊기면 대기했다가 다시 시도해요.")
@@ -122,15 +122,15 @@ internal fun SettingsScreen(state: AppState, actions: AppActions, onDismiss: () 
                                     modifier = Modifier.testTag("community_google_status"))
                             if (link.linked && link.accountLabel.isNotBlank()) Text(link.accountLabel, style = MaterialTheme.typography.bodyMedium)
                             if (link.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                            if (state.signedIn && !link.linked) OutlinedButton(shape = RunmoniShapes.Action, onClick = { linkCommunityGoogle = true }, enabled = !link.busy && !state.cloud.busy,
+                            if (state.signedIn && !link.linked) TextButton(shape = RunmoniShapes.Action, onClick = { linkCommunityGoogle = true }, enabled = !link.busy && !state.cloud.busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("link_community_google")) { Text("Google로 계정 보관") }
-                            if (!state.signedIn) OutlinedButton(shape = RunmoniShapes.Action, onClick = { restoreCommunityGoogle = true }, enabled = state.cloud.configured && !link.busy && !state.cloud.busy,
+                            if (!state.signedIn) TextButton(shape = RunmoniShapes.Action, onClick = { restoreCommunityGoogle = true }, enabled = state.cloud.configured && !link.busy && !state.cloud.busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("restore_community_google")) { Text("기존 온라인 계정 복구") }
                             SmallNote("Google을 연결한 크루 소속과 권한을 다시 찾을 수 있어요. 기기의 러닝 경로·포인트·옷장은 이 연결로 복원되지 않아요.")
                         }
-                        if (state.signedIn) OutlinedButton(shape = RunmoniShapes.Action, onClick = { if (state.communityBackend == CommunityBackend.FIREBASE) disconnectRoom = true else actions.signOut() }, enabled = !state.communityGoogleLink.busy && !state.cloud.busy,
+                        if (state.signedIn) TextButton(shape = RunmoniShapes.Action, onClick = { if (state.communityBackend == CommunityBackend.FIREBASE) disconnectRoom = true else actions.signOut() }, enabled = !state.communityGoogleLink.busy && !state.cloud.busy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sign_out")) { Text(if (state.communityGuest) "온라인 연결 해제" else "파일럿 로그아웃") }
-                        else OutlinedButton(shape = RunmoniShapes.Action, onClick = onSignIn, enabled = !state.communityGoogleLink.busy && !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_sign_in")) { Text("닉네임으로 시작하기") }
+                        else TextButton(shape = RunmoniShapes.Action, onClick = onSignIn, enabled = !state.communityGoogleLink.busy && !state.cloud.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("open_sign_in")) { Text("닉네임으로 시작하기") }
                     }
                     HorizontalDivider(color = RunmoniColors.Line)
                     AppearanceSettingsSection()
@@ -146,9 +146,9 @@ internal fun SettingsScreen(state: AppState, actions: AppActions, onDismiss: () 
                         if (connectionDetails) {
                             HorizontalDivider(color = RunmoniColors.Line)
                             Text(if (state.communityBackend == CommunityBackend.FIREBASE) "연결 방식: Firebase" else "연결 방식: HTTP 테스트 서버")
-                            if (state.communityBackend != CommunityBackend.FIREBASE) OutlinedButton(shape = RunmoniShapes.Action, onClick = actions::useFirebaseCommunity, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("use_firebase_rooms")) { Text("Firebase 크루·파티 사용") }
+                            if (state.communityBackend != CommunityBackend.FIREBASE) TextButton(shape = RunmoniShapes.Action, onClick = actions::useFirebaseCommunity, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("use_firebase_rooms")) { Text("Firebase 크루·파티 사용") }
                             SmallNote(state.serverStatus)
-                            OutlinedTextField(shape = RunmoniShapes.Input, value = url, onValueChange = { url = it }, label = { Text("서버 연결 주소") }, singleLine = true, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("server_url"))
+                            TextField(shape = RunmoniShapes.Input, value = url, onValueChange = { url = it }, label = { Text("서버 연결 주소") }, singleLine = true, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("server_url"))
                             Button(shape = RunmoniShapes.Action, onClick = { actions.configureServer(url.trim()) }, enabled = url.startsWith("http://") || url.startsWith("https://"), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("connect_server")) { Text("서버 연결") }
                             SmallNote("USB 연결 테스트는 localhost를 사용해요. 서버 주소는 Google 계정 설정과 별개예요.")
                         }
@@ -247,18 +247,25 @@ internal fun NewPartyDialog(crewId: String?, actions: AppActions, state: AppStat
             }
         }
         FormField("파티 이름", title, { if (it.length <= 80) title = it }, "party_title")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(shape = RunmoniShapes.Action, selected = kind == PartyKind.LOCAL, onClick = { kind = PartyKind.LOCAL }, label = { Text("현장 모임") }, modifier = Modifier.heightIn(min = 48.dp).testTag("party_local")); FilterChip(shape = RunmoniShapes.Action, selected = kind == PartyKind.REMOTE, onClick = { kind = PartyKind.REMOTE }, label = { Text("원격 함께 뛰기") }, modifier = Modifier.heightIn(min = 48.dp).testTag("party_remote")) }
-        AdaptiveActions(
-            first = { modifier -> OutlinedButton(shape = RunmoniShapes.Action, onClick = {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InlineChoice("현장 모임", kind == PartyKind.LOCAL, "party_local") { kind = PartyKind.LOCAL }
+            InlineChoice("원격 함께 뛰기", kind == PartyKind.REMOTE, "party_remote") { kind = PartyKind.REMOTE }
+        }
+        var manual by rememberSaveable { mutableStateOf(false) }
+        if (!manual) AdaptiveActions(
+            first = { modifier -> TextButton(shape = RunmoniShapes.Action, onClick = {
                 val chosen = runCatching { LocalDateTime.parse(starts, formatter) }.getOrElse { LocalDateTime.now().plusHours(1) }
                 DatePickerDialog(context, { _, year, month, day -> starts = chosen.withYear(year).withMonth(month + 1).withDayOfMonth(day).format(formatter) }, chosen.year, chosen.monthValue - 1, chosen.dayOfMonth).show()
-            }, modifier = modifier.heightIn(min = 48.dp).testTag("pick_party_date")) { Text("날짜 선택") } },
-            second = { modifier -> OutlinedButton(shape = RunmoniShapes.Action, onClick = {
+            }, modifier = modifier.heightIn(min = 48.dp).testTag("pick_party_date")) { Text(starts.substringBefore(" ") + " ▾") } },
+            second = { modifier -> TextButton(shape = RunmoniShapes.Action, onClick = {
                 val chosen = runCatching { LocalDateTime.parse(starts, formatter) }.getOrElse { LocalDateTime.now().plusHours(1) }
                 TimePickerDialog(context, { _, hour, minute -> starts = chosen.withHour(hour).withMinute(minute).format(formatter) }, chosen.hour, chosen.minute, true).show()
-            }, modifier = modifier.heightIn(min = 48.dp).testTag("pick_party_time")) { Text("시간 선택") } },
+            }, modifier = modifier.heightIn(min = 48.dp).testTag("pick_party_time")) { Text(starts.substringAfter(" ") + " ▾") } },
         )
-        FormField("시작 날짜·시간", starts, { starts = it }, "party_time", hint = "휴대폰 시간 · 예: ${LocalDateTime.now().plusHours(1).format(formatter)}", error = when { time == null -> "날짜와 시간을 yyyy-MM-dd HH:mm 형식으로 입력해 주세요"; time <= System.currentTimeMillis() -> "현재보다 나중 시간을 선택해 주세요"; else -> null })
+        if (!manual) {
+            if (time == null || time <= System.currentTimeMillis()) SmallNote("미래의 시작 시간을 선택해 주세요.")
+            TextButton(onClick = { manual = true }, modifier = Modifier.testTag("manual_party_time")) { Text("일시 직접 입력") }
+        } else FormField("시작 날짜·시간", starts, { starts = it }, "party_time", hint = "휴대폰 시간 · 예: ${LocalDateTime.now().plusHours(1).format(formatter)}", error = when { time == null -> "날짜와 시간을 yyyy-MM-dd HH:mm 형식으로 입력해 주세요"; time <= System.currentTimeMillis() -> "현재보다 나중 시간을 선택해 주세요"; else -> null })
         if (kind == PartyKind.LOCAL) FormField("집결 장소", meeting, { meeting = it.take(200) }, "party_meeting") else SmallNote("각자의 장소에서 같은 시간에 달려요.")
         FormField("목표 거리 · km", distance, { distance = it }, "party_distance", keyboardType = KeyboardType.Decimal, error = if (km == null || !km.isFinite() || km <= 0 || km > 100) "거리는 0 초과 100km 이하로 입력해 주세요" else null)
         FormField("페이스 범위", pace, { pace = it.take(80) }, "party_pace")
@@ -292,7 +299,7 @@ internal fun RecordDialog(record: RunRecord, actions: AppActions, cloud: CloudAc
                 }
             }
         }
-        OutlinedButton(shape = RunmoniShapes.Action, enabled = record.points.isNotEmpty(), onClick = { actions.exportRun(record.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run")) { Text("GPX 경로 내보내기") }
+        TextButton(shape = RunmoniShapes.Action, enabled = record.points.isNotEmpty(), onClick = { actions.exportRun(record.id) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run")) { Text("GPX 경로 내보내기") }
         if (cloud.uid.isNotBlank()) {
             Text(cloud.automaticBackupMessage(record.id), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("automatic_cloud_backup_status"))
@@ -315,7 +322,7 @@ internal fun CloudSummariesDialog(cloud: CloudAccountState, actions: AppActions,
         Text(cloud.accountLabel, style = MaterialTheme.typography.titleMedium)
         Text(cloud.status, style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
         SmallNote("최근 50건의 자가 기록 요약이에요. 경로 원본은 이 기기에만 있어요. 요약으로 경로를 복구하거나 마일리지를 적립하지 않아요.")
-        OutlinedButton(shape = RunmoniShapes.Action, onClick = { actions.refreshCloudSummaries(cloud.uid) }, enabled = !cloud.busy && cloud.uid.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).testTag("refresh_cloud_summaries")) { Text("새로고침") }
+        TextButton(shape = RunmoniShapes.Action, onClick = { actions.refreshCloudSummaries(cloud.uid) }, enabled = !cloud.busy && cloud.uid.isNotBlank(), modifier = Modifier.heightIn(min = 48.dp).testTag("refresh_cloud_summaries")) { Text("새로고침") }
         if (cloud.summaries.isEmpty() && !cloud.busy) Text("표시할 백업 요약이 없어요.")
         cloud.summaries.forEach { summary ->
             BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -357,7 +364,7 @@ internal fun CrewMembersDialog(state: AppState, crewId: String, actions: AppActi
                     }
                 }
                 val manage: @Composable (Modifier) -> Unit = { modifier ->
-                    if (!member.isOwner && crew?.isOwner == true) OutlinedButton(shape = RunmoniShapes.Action,
+                    if (!member.isOwner && crew?.isOwner == true) TextButton(shape = RunmoniShapes.Action,
                         onClick = { actions.setCrewDj(crewId, member.id, !member.isDj) },
                         modifier = modifier.heightIn(min = 48.dp).testTag("assign_dj_${member.id}")) { Text(if (member.isDj) "DJ 해제" else "DJ 임명") }
                 }
@@ -386,6 +393,6 @@ private fun FormRequestStatus(submitted: Boolean, busy: Boolean, error: String?,
 @Composable
 private fun FormField(label: String, value: String, onChange: (String) -> Unit, tag: String, singleLine: Boolean = true, keyboardType: KeyboardType = KeyboardType.Text, hint: String? = null, error: String? = null) {
     val support: @Composable (() -> Unit)? = if (hint == null && error == null) null else { { Text(error ?: hint.orEmpty(), modifier = Modifier.testTag("${tag}_support")) } }
-    OutlinedTextField(shape = RunmoniShapes.Input, value = value, onValueChange = onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag), singleLine = singleLine, minLines = if (singleLine) 1 else 3, keyboardOptions = KeyboardOptions(keyboardType = keyboardType), isError = error != null, supportingText = support,
-        colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = RunmoniColors.Paper, focusedContainerColor = RunmoniColors.Paper))
+    TextField(shape = RunmoniShapes.Input, value = value, onValueChange = onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag), singleLine = singleLine, minLines = if (singleLine) 1 else 3, keyboardOptions = KeyboardOptions(keyboardType = keyboardType), isError = error != null, supportingText = support,
+        colors = TextFieldDefaults.colors(unfocusedContainerColor = RunmoniColors.Paper, focusedContainerColor = RunmoniColors.Paper))
 }
