@@ -236,6 +236,8 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
     }
     val trainingName = when (trainingFilter) {
         RunHistoryFilter.ALL -> null
+        RunHistoryFilter.INDOOR -> "실내 러닝"
+        RunHistoryFilter.OUTDOOR -> "야외 러닝"
         RunHistoryFilter.GOAL -> "목표 러닝"
         RunHistoryFilter.INTERVAL -> "인터벌 러닝"
     }
@@ -413,7 +415,8 @@ private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNex
     val selector: @Composable () -> Unit = {
         if (filter != null) {
             var open by remember { mutableStateOf(false) }
-            val names = mapOf(RunHistoryFilter.ALL to "전체", RunHistoryFilter.GOAL to "목표", RunHistoryFilter.INTERVAL to "인터벌")
+            val names = mapOf(RunHistoryFilter.ALL to "전체", RunHistoryFilter.GOAL to "목표", RunHistoryFilter.INTERVAL to "인터벌",
+                RunHistoryFilter.INDOOR to "실내", RunHistoryFilter.OUTDOOR to "야외")
             Box {
                 TextButton({ open = true },Modifier.testTag("history_training_filters"),contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Icon(Icons.Outlined.Tune, "훈련 유형",Modifier.size(18.dp))

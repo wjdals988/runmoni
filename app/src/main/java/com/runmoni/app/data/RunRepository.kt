@@ -56,6 +56,7 @@ class RunRepository internal constructor(
     private val recorderCleanupLock = Any()
     private var recorderCleanup: Job? = null
     private val initialization = CompletableDeferred<Unit>()
+    val indoorTimer = MutableStateFlow<IndoorTimer?>(null)
     val active = MutableStateFlow(ActiveRun())
     private val persistenceState = MutableStateFlow(RunPersistenceState())
     private val historyRetry = Channel<Unit>(Channel.CONFLATED)
@@ -84,7 +85,9 @@ class RunRepository internal constructor(
     private suspend fun loadRecovery(): Boolean {
         persistenceState.update { it.copy(saving = true) }
         return try {
-            val row = dao.unfinished()
+            val unfinished = dao.unfinished()
+            indoorTimer.value = unfinished?.takeIf { it.indoorSource != null }?.timer()
+            val row = unfinished?.takeIf { it.indoorSource == null }
             val points = row?.let { dao.points(it.id).map { point -> point.toDomain() } }.orEmpty()
             stored = row?.copy(interrupted = true)
             if (row != null) active.value = ActiveRun(row.id, RunPhase.RECOVERY, row.startedAtMillis,
@@ -102,6 +105,57 @@ class RunRepository internal constructor(
             persistenceState.update { it.copy(initialized = false, saving = false, issue = RunPersistenceIssue.RECOVERY) }
             runCatching { onRecoveryChecked(active.value, persistenceState.value) }
             false
+        }
+    }
+
+    private fun StoredRun.timer() = IndoorTimer(id, startedAtMillis, activeDurationMillis, indoorSince,
+        indoorBoot ?: -1, runGoal(), runInterval())
+
+    suspend fun indoor(command: IndoorCommand, boot: Int): Boolean {
+        initialization.await()
+        return mutex.withLock {
+            if (!persistenceState.value.initialized || pendingFinish != null || active.value.phase != RunPhase.IDLE)
+                return@withLock false
+            val current = dao.unfinished()
+            if (current != null && current.indoorSource == null) return@withLock false
+            val now = android.os.SystemClock.elapsedRealtime()
+            val wall = System.currentTimeMillis()
+            val next = when (command) {
+                is IndoorCommand.Start -> {
+                    if (current != null || command.goal?.kind == RunGoalKind.DISTANCE) return@withLock false
+                    val interval = command.interval
+                    StoredRun(UUID.randomUUID().toString(), wall, indoorSource = IndoorSource.TIMER.name,
+                        indoorSince = now, indoorBoot = boot, goalKind = command.goal?.kind?.name,
+                        goalTarget = command.goal?.target ?: 0, intervalRunSeconds = interval?.runSeconds ?: 0,
+                        intervalRecoverySeconds = interval?.recoverySeconds ?: 0, intervalRepeats = interval?.repeats ?: 0,
+                        intervalVibration = interval?.vibration ?: false)
+                }
+                is IndoorCommand.Toggle -> {
+                    if (current?.timer() != command.timer) return@withLock false
+                    current.copy(activeDurationMillis = command.timer.active(now, boot),
+                        indoorSince = if (current.indoorSince == null) now else null, indoorBoot = boot)
+                }
+                is IndoorCommand.Discard -> {
+                    if (current?.timer() != command.timer) return@withLock false
+                    dao.delete(current.id)
+                    indoorTimer.value = null
+                    return@withLock true
+                }
+                is IndoorCommand.Save -> {
+                    if (current?.timer() != command.timer || !command.valid() || command.finished > wall + 1000 ||
+                        command.id.isBlank() || (current == null && dao.get(command.id) != null)) return@withLock false
+                    val start = minOf(current?.startedAtMillis ?: command.finished, command.finished - command.millis)
+                    val metrics = command.metrics
+                    (current ?: StoredRun(command.id, start)).copy(startedAtMillis = start, finishedAtMillis = command.finished,
+                        activeDurationMillis = command.millis, elapsedDurationMillis = command.finished - start,
+                        distanceMeters = command.meters, indoorSource = metrics.source.name, indoorSince = null,
+                        indoorBoot = null, calories = metrics.calories, heartRate = metrics.heartRate, incline = metrics.incline)
+                }
+            }
+            // No GPS origin, cloud backup ledger, community sync or mileage for self-reported runs.
+            dao.save(next)
+            indoorTimer.value = next.takeIf { it.finishedAtMillis == 0L }?.timer()
+            true
         }
     }
 
@@ -126,6 +180,7 @@ class RunRepository internal constructor(
                 persistenceState.update { it.copy(initialized = false, saving = false, issue = RunPersistenceIssue.RECOVERY) }
                 throw IllegalStateException("기기 기록을 다시 확인한 뒤 시작해 주세요.", failure)
             }
+            check(unfinished?.indoorSource == null) { "실내 러닝을 먼저 마쳐 주세요." }
             if (!recover && unfinished != null) throw IllegalStateException("이전 기록을 복구하거나 종료한 뒤 시작해 주세요.")
             if (recover && unfinished == null) throw IllegalStateException("복구할 러닝 기록이 없어요. 새 러닝을 시작해 주세요.")
             val previous = unfinished.takeIf { recover }
@@ -382,7 +437,7 @@ class RunRepository internal constructor(
             // Replaying the wallet's persistent run-id ledger is safe after process death.
             // A failed credit scan must not stop the unfinished-record recovery above.
             if (creditScanPending) {
-                dao.records().first().forEach { pendingCredits[it.id] = it.mileage }
+                dao.records().first().filter { it.indoorSource == null }.forEach { pendingCredits[it.id] = it.mileage }
                 creditScanPending = false
             }
             val entries = pendingCredits.toMap()
@@ -415,7 +470,7 @@ class RunRepository internal constructor(
         publish()
     }
     suspend fun delete(id: String) = mutex.withLock {
-        check(id != active.value.id) { "진행 중인 기록은 먼저 종료해 주세요." }
+        check(id != active.value.id && id != indoorTimer.value?.id) { "진행 중인 기록은 먼저 종료해 주세요." }
         if (creditScanPending || id in pendingCredits) retryCredits()
         check(!creditScanPending && id !in pendingCredits) { "포인트 적립을 먼저 다시 확인한 뒤 기록을 삭제해 주세요." }
         dao.delete(id)
@@ -454,6 +509,7 @@ class RunRepository internal constructor(
         parseSplits(row.splitsJson), row.synced, row.interrupted, row.mileage,
         lapAnchors = parseLapAnchors(row.lapAnchorsJson),
         goal = row.runGoal(), interval = row.runInterval(),
+        indoor = row.indoorSource?.let { IndoorMetrics(IndoorSource.valueOf(it), row.calories, row.heartRate, row.incline) },
         reflection = RunReflection.fromStorage(row.perceivedEffort, row.privateNote))
     private fun StoredRun.runGoal() = RunGoal.fromStorage(goalKind, goalTarget)
     private fun StoredRun.runInterval() =

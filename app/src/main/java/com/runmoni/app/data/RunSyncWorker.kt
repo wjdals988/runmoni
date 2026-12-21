@@ -21,7 +21,7 @@ class RunSyncWorker(context: Context, parameters: WorkerParameters) : CoroutineW
             if (client.request("GET", "/v1/me").optString("auth_mode") == "guest") return Result.success()
             // Read directly from the DAO; do not race the eagerly initialized history flow.
             val records = repo.dao.records().first()
-            for (stored in records.filter { !it.synced }) {
+            for (stored in records.filter { !it.synced && it.indoorSource == null }) {
                 if (prefs.getString("communityBackend", BuildConfig.COMMUNITY_BACKEND) != "http" || prefs.getBoolean("communityGuest", false) || SecureSession(applicationContext).read() != token) return Result.success()
                 val record = repo.record(stored.id) ?: continue
                 val mileage = client.syncRun(record)

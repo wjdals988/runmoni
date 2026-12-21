@@ -3,7 +3,7 @@ package com.runmoni.app.domain
 /** Authorizes a preparation draft from the exact saved training the runner selected. */
 internal object RunTrainingPreparation {
     fun available(state: AppState, expected: RunRecord): Boolean {
-        if (state.busy || !recorderReady(state.activeRun, state.runPersistence)) return false
+        if (state.indoorTimer != null || expected.indoor != null || state.busy || !recorderReady(state.activeRun, state.runPersistence)) return false
         val current = state.records.singleOrNull { it.id == expected.id } ?: return false
         return matches(expected, current)
     }

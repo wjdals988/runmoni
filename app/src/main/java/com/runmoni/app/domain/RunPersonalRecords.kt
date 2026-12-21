@@ -13,7 +13,7 @@ internal data class RunPersonalRecords(val longest: RunRecord?, val quickestKilo
         fun from(records: List<RunRecord>, throughMillis: Long): RunPersonalRecords {
             val counts = records.groupingBy(RunRecord::id).eachCount()
             val completed = records.filter {
-                it.id.isNotBlank() && counts[it.id] == 1 && !it.interrupted && it.startedAtMillis > 0 &&
+                it.indoor == null && it.id.isNotBlank() && counts[it.id] == 1 && !it.interrupted && it.startedAtMillis > 0 &&
                     it.finishedAtMillis > it.startedAtMillis && it.finishedAtMillis <= throughMillis &&
                     it.activeDurationMillis in 1..(it.finishedAtMillis - it.startedAtMillis) &&
                     it.distanceMeters.isFinite() && it.distanceMeters >= 10 &&

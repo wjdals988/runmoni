@@ -377,6 +377,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     0 -> HomeScreen(state, onRun = { tab = 2 }, onCrew = { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++; tab = 3 }, onRecord = ::openRecord, onRetrySave = actions::retryRunPersistence, onWeather = actions::refreshWeather, onWeatherEntry = actions::prepareHomeConditions, onParty = { crewNavigation = it.crewId; partyNavigation = it.id; communityNavigationEpoch++; tab = 3 })
                     1 -> ExploreScreen(state, actions, onSignIn = { profileFromSettings = false; signIn = true }, onRooms = { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++; tab = 3 }, onCrew = { crewNavigation = it; partyNavigation = null; communityNavigationEpoch++; tab = 3 })
                     2 -> RunningScreen(state, actions, useCompactPanel = compactActiveRun,
+                        onIndoorSaved = { completedId = it },
                         outdoorFocused = outdoorFocused, onOutdoorFocus = { enabled ->
                             outdoorRunId = state.activeRun.id.takeIf { enabled }
                         },
@@ -512,9 +513,14 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
 }
 
 @Composable
-private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel: Boolean,
+private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel: Boolean, onIndoorSaved: (String) -> Unit,
     outdoorFocused: Boolean, onOutdoorFocus: (Boolean) -> Unit,
     onCrew: () -> Unit, onProfile: () -> Unit, onFinish: () -> Unit) {
+    var indoor by rememberSaveable { mutableStateOf(false) }
+    if (state.activeRun.phase == RunPhase.IDLE && (indoor || state.indoorTimer != null)) {
+        IndoorScreen(state,actions,{ indoor = false },onIndoorSaved)
+        return
+    }
     var optionsExpanded by rememberSaveable { mutableStateOf(false) }
     var goalPickerOpen by rememberSaveable { mutableStateOf(false) }
     var intervalPickerOpen by rememberSaveable { mutableStateOf(false) }
@@ -587,7 +593,10 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                             style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted) }
                     }
                 }
-                if (run.phase == RunPhase.IDLE) RunPreparationArtwork(state.profile.avatar)
+                if (run.phase == RunPhase.IDLE) {
+                    DestinationTabs(listOf("야외","실내"),0,{ if (it == 1) indoor = true },"run_env")
+                    RunPreparationArtwork(state.profile.avatar)
+                }
                 if (run.phase == RunPhase.IDLE && !persistence.finishing) {
                     Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         ValueRow("러닝 목표",state.plannedRunGoal?.label ?: "설정 안 함","choose_run_goal") { goalPickerOpen = true }
@@ -945,9 +954,11 @@ internal fun PartySummary(party: Party, onClick: () -> Unit) {
 @Composable
 internal fun RecordRow(record: RunRecord, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "러닝 기록 자세히 보기", onClick = onClick).testTag("record_${record.id}").padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(dateTime(record.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
+            Text((if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(buildAnnotatedString {
+                if (record.indoor != null && record.distanceMeters == 0.0)
+                    Text("시간만 기록",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
+                else Text(buildAnnotatedString {
                     append(distance(record.distanceMeters))
                     withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = RunmoniColors.Muted)) {
                         append(" km")

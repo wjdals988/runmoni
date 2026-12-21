@@ -117,6 +117,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             if (leaseId == oldLeaseId) leaseId = null
             viewModelScope.launch { runCatching { oldClient.request("DELETE", "/v1/music/lease/$oldLeaseId") } }
         }
+        viewModelScope.launch { app.runs.indoorTimer.collect { timer ->
+            mutableState.update { it.copy(indoorTimer = timer) }
+        } }
         viewModelScope.launch { app.runs.active.collect { active ->
             mutableState.update { previous ->
                 val startedNewRun = previous.activeRun.phase == RunPhase.IDLE && active.phase == RunPhase.RUNNING
@@ -295,7 +298,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             goal = goal.takeUnless { recover }, interval = interval.takeUnless { recover })
     }
     fun resumeWithPermission() { commandRun(RunTrackingService.RESUME) }
+    override suspend fun indoor(command: IndoorCommand): Boolean {
+        val boot = android.provider.Settings.Global.getInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+        return app.runs.indoor(command, boot)
+    }
+
     override fun startRun() {
+        if (app.runs.indoorTimer.value != null) return
         val current = state.value
         if (!current.runPersistence.blocksNewRun)
             requests.tryEmit(UiRequest.RunPermission(false, current.plannedRunGoal, current.plannedRunInterval))

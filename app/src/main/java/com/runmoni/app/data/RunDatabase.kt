@@ -28,6 +28,12 @@ data class StoredRun(
     @ColumnInfo(defaultValue = "'[]'") val lapAnchorsJson: String = "[]",
     val perceivedEffort: String? = null,
     val privateNote: String? = null,
+    val indoorSource: String? = null,
+    val indoorSince: Long? = null,
+    val indoorBoot: Int? = null,
+    val calories: Int? = null,
+    val heartRate: Int? = null,
+    val incline: Double? = null,
 )
 @Entity(tableName = "track_points", primaryKeys = ["runId", "sequence"], foreignKeys = [ForeignKey(entity = StoredRun::class, parentColumns = ["id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE)])
 data class StoredPoint(val runId: String, val sequence: Int, val latitude: Double, val longitude: Double, val accuracyMeters: Float, val recordedAtMillis: Long, val segment: Int)
@@ -73,7 +79,7 @@ interface RunDao {
     }
 }
 
-@Database(entities = [StoredRun::class, StoredPoint::class, StoredCloudBackupOrigin::class], version = 5, exportSchema = false)
+@Database(entities = [StoredRun::class, StoredPoint::class, StoredCloudBackupOrigin::class], version = 6, exportSchema = false)
 abstract class RunDatabase : RoomDatabase() {
     abstract fun runs(): RunDao
     abstract fun cloudBackups(): CloudBackupDao
@@ -112,8 +118,18 @@ abstract class RunDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE runs ADD COLUMN privateNote TEXT")
             }
         }
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE runs ADD COLUMN indoorSource TEXT")
+                db.execSQL("ALTER TABLE runs ADD COLUMN indoorSince INTEGER")
+                db.execSQL("ALTER TABLE runs ADD COLUMN indoorBoot INTEGER")
+                db.execSQL("ALTER TABLE runs ADD COLUMN calories INTEGER")
+                db.execSQL("ALTER TABLE runs ADD COLUMN heartRate INTEGER")
+                db.execSQL("ALTER TABLE runs ADD COLUMN incline REAL")
+            }
+        }
         fun create(context: Context) = Room.databaseBuilder(context, RunDatabase::class.java, "runmoni-runs.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING).build()
     }
 }

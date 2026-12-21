@@ -29,6 +29,7 @@ data class RunRecord(
     val goal: RunGoal? = null,
     val interval: RunIntervalPlan? = null,
     val lapAnchors: List<RunLapAnchor> = emptyList(),
+    val indoor: IndoorMetrics? = null,
     val reflection: RunReflection? = null,
 )
 data class ActiveRun(
@@ -117,6 +118,7 @@ data class AudioUiState(
 )
 data class AppState(
     val profile: Profile = Profile(),
+    val indoorTimer: IndoorTimer? = null,
     val activeRun: ActiveRun = ActiveRun(),
     // Screen fixtures are ready by default; AppViewModel injects the repository's actual initial state.
     val runPersistence: RunPersistenceState = RunPersistenceState(initialized = true),

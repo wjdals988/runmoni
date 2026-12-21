@@ -283,14 +283,25 @@ private fun RunRecordPageContent(
 
                     RunIntervalResult(record.interval, record.activeDurationMillis, Modifier.padding(horizontal = gutter))
 
-                    RunRecordPaceAnalysis(analysis, selectedKilometer, { selectedKilometer = it },
+                    if (record.indoor == null) RunRecordPaceAnalysis(analysis, selectedKilometer, { selectedKilometer = it },
                         Modifier.padding(horizontal = gutter).bringIntoViewRequester(analysisAnchor),
                         onOpenSelectedRoute = if (selectedRoute != null) ({ openMap(selectedKilometer) }) else null,
                         selectedLapModifier = Modifier.bringIntoViewRequester(lapAnchor))
 
-                    RunRecordComparison(record, comparisonRecords, Modifier.padding(horizontal = gutter))
+                    RunRecordComparison(record, comparisonRecords.filter { (it.indoor == null) == (record.indoor == null) }, Modifier.padding(horizontal = gutter))
 
-                    Column(Modifier.fillMaxWidth().padding(horizontal = gutter).bringIntoViewRequester(mapAnchor),
+                    if (record.indoor != null) {
+                        val info = record.indoor
+                        Column(Modifier.padding(horizontal = gutter),verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("실내 러닝 · ${info.source.label}",style = MaterialTheme.typography.titleLarge)
+                            if (record.distanceMeters > 0 && record.activeDurationMillis > 0)
+                                Text("평균 속도  ${"%.2f".format(record.distanceMeters * 3600 / record.activeDurationMillis)} km/h")
+                            else Text("거리 없이 시간만 기록했어요.")
+                            info.calories?.let { Text("소모 칼로리  $it kcal") }
+                            info.heartRate?.let { Text("평균 심박수  $it bpm") }
+                            info.incline?.let { Text("경사도  $it%") }
+                        }
+                    } else Column(Modifier.fillMaxWidth().padding(horizontal = gutter).bringIntoViewRequester(mapAnchor),
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.ContentGap)) {
                         RecordSectionTitle("러닝 경로", Icons.Outlined.Route)
                         if (hasRoute) {
@@ -350,37 +361,39 @@ private fun RunRecordPageContent(
                             RunPersistenceNotice(RunPersistenceState(issue = RunPersistenceIssue.CREDIT,
                                 initialized = true, saving = persistence.saving, creditPending = true,
                                 pendingCreditRunIds = setOf(record.id)), actions::retryRunPersistence)
-                        Text(AUTOMATIC_BACKUP_PRIVACY,
-                            style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                        if (cloud.uid.isNotBlank()) {
-                            RecordStatusLine(when (backupState) {
-                                AutomaticBackupRecordState.SAVED -> Icons.Outlined.CloudDone
-                                AutomaticBackupRecordState.EXCLUDED -> Icons.Outlined.CloudOff
-                                AutomaticBackupRecordState.CONFLICT -> Icons.Outlined.WarningAmber
-                                else -> Icons.Outlined.CloudQueue
-                            }, cloud.automaticBackupMessage(record.id), Modifier.testTag("automatic_cloud_backup_status"))
-                            if (backupState != AutomaticBackupRecordState.SAVED && backupState != AutomaticBackupRecordState.EXCLUDED) {
-                                TextButton(shape = RunmoniShapes.Action, onClick = {
-                                    if (pageAlive && latestContext === confirmationContext && latestCanBackUp) { backupRequest = Any(); backupFor = record.id }
-                                }, enabled = canBackUp,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backup_cloud_run")) {
-                                    Text("자동 백업 다시 시도")
-                                }
-                            }
-                            Text("백업 계정: ${cloud.accountLabel}\n${cloud.status}",
+                        if (record.indoor == null) {
+                            Text(AUTOMATIC_BACKUP_PRIVACY,
                                 style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                        } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
-                            style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                        HorizontalDivider(color = RunmoniColors.Line)
-                        TextButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run").recordActionSnapshot(exportAction)) {
-                            Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("GPX 경로 내보내기")
+                            if (cloud.uid.isNotBlank()) {
+                                RecordStatusLine(when (backupState) {
+                                    AutomaticBackupRecordState.SAVED -> Icons.Outlined.CloudDone
+                                    AutomaticBackupRecordState.EXCLUDED -> Icons.Outlined.CloudOff
+                                    AutomaticBackupRecordState.CONFLICT -> Icons.Outlined.WarningAmber
+                                    else -> Icons.Outlined.CloudQueue
+                                }, cloud.automaticBackupMessage(record.id), Modifier.testTag("automatic_cloud_backup_status"))
+                                if (backupState != AutomaticBackupRecordState.SAVED && backupState != AutomaticBackupRecordState.EXCLUDED) {
+                                    TextButton(shape = RunmoniShapes.Action, onClick = {
+                                        if (pageAlive && latestContext === confirmationContext && latestCanBackUp) { backupRequest = Any(); backupFor = record.id }
+                                    }, enabled = canBackUp,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backup_cloud_run")) {
+                                        Text("자동 백업 다시 시도")
+                                    }
+                                }
+                                Text("백업 계정: ${cloud.accountLabel}\n${cloud.status}",
+                                    style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                            } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
+                                style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                            HorizontalDivider(color = RunmoniColors.Line)
+                            TextButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run").recordActionSnapshot(exportAction)) {
+                                Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("GPX 경로 내보내기")
+                            }
+                            Text(if (record.points.isEmpty()) "GPS 지점이 없어 GPX를 내보낼 수 없어요."
+                                else "GPX에는 위치 보호가 적용되지 않아요. 정확한 좌표와 시각이 포함돼요.", style = MaterialTheme.typography.bodyMedium,
+                                color = RunmoniColors.Muted)
                         }
-                        Text(if (record.points.isEmpty()) "GPS 지점이 없어 GPX를 내보낼 수 없어요."
-                            else "GPX에는 위치 보호가 적용되지 않아요. 정확한 좌표와 시각이 포함돼요.", style = MaterialTheme.typography.bodyMedium,
-                            color = RunmoniColors.Muted)
                         TextButton(shape = RunmoniShapes.Action, onClick = {
                             if (pageAlive && hasRecordId && latestContext === confirmationContext && !latestBusy) { deleteRequest = Any(); deleteFor = record.id }
                         }, enabled = hasRecordId && !operationBusy,
@@ -463,10 +476,12 @@ private fun RunRecordSummary(record: RunRecord, elapsedMillis: Long?, showNewlyS
             NewlySavedTrackCue(record.id, showNewlySavedMotion, onNewlySavedMotionShown,
                 Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 5.dp).size(width = 44.dp, height = 10.dp))
         }) {
-        Text(dateTime(record.startedAtMillis),
+        Text((if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis),
             style = if (largeText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
             color = RunmoniTrack.Detail, modifier = Modifier.testTag("record_date"))
-        RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
+        if (record.indoor != null && record.distanceMeters == 0.0)
+            Text(duration(record.activeDurationMillis), style = MaterialTheme.typography.displayMedium, color = RunmoniTrack.OnBoard)
+        else RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         val time = duration(record.activeDurationMillis)
         val elapsed = elapsedMillis?.let(::duration)
