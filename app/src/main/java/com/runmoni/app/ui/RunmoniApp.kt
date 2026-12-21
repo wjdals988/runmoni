@@ -830,7 +830,7 @@ internal fun AudioPanel(audio: AudioUiState, actions: AppActions, roomId: String
             } else if (thisRoom) SmallNote("음악 방송은 크루장과 DJ가 제어해요. 내 음량은 따로 바꿀 수 있어요.")
         }
     }
-    if (sourcePicker && canBroadcast) DismissibleAlertDialog(onDismissRequest = { sourcePicker = false }, title = { Text("음악 소스 선택") }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+    if (sourcePicker && canBroadcast) DismissibleAlertDialog(onDismissRequest = { sourcePicker = false }, title = { Text("음악 소스 선택") }, text = { Column {
         TextButton({ sourcePicker = false; actions.selectMusicFile() },Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("select_music")) { Text("음악 파일 선택") }
         listOf("YouTube Music" to "com.google.android.apps.youtube.music","Samsung Music" to "com.sec.android.app.music","Spotify" to "com.spotify.music", "멜론" to "com.iloen.melon", "지니" to "com.ktmusic.geniemusic", "FLO" to "skplanet.musicmate").forEach { (name, packageName) -> TextButton(shape = RunmoniShapes.Action, onClick = { actions.shareExternalMusic(packageName); sourcePicker = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("share_music_$packageName")) { Text(name) } }
         SmallNote("각 앱이 캡처를 허용해야 실제 오디오가 전달돼요. 지원 여부는 기기에서 확인해 주세요.")

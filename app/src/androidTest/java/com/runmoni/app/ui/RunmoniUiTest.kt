@@ -314,8 +314,8 @@ class RunmoniUiTest {
         compose.onNodeWithTag("other_music_apps").performScrollTo().performClick()
         compose.runOnIdle { state.value = state.value.copy(audio = state.value.audio.copy(canDj = false)) }
         compose.onNodeWithText("음악 소스 선택").assertDoesNotExist()
-        compose.onNodeWithTag("share_youtube_music").assertDoesNotExist()
-        compose.onNodeWithTag("share_samsung_music").assertDoesNotExist()
+        compose.onNodeWithTag("share_music_com.google.android.apps.youtube.music").assertDoesNotExist()
+        compose.onNodeWithTag("share_music_com.sec.android.app.music").assertDoesNotExist()
     }
 
     @Test fun freeWardrobePreservesPointsAndAppliesReadyItems() {
