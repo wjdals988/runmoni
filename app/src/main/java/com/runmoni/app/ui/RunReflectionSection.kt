@@ -8,10 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,7 +50,7 @@ internal fun RunReflectionSection(record: RunRecord, actions: AppActions, modifi
                 Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("record_reflection_note"))
             }
         }
-        OutlinedButton(onClick = { editing = true }, shape = RunmoniShapes.Action, enabled = enabled,
+        TextButton(onClick = { editing = true }, shape = RunmoniShapes.Action, enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp).testTag("record_reflection_open")) {
             Text(if (reflection == null) "체감·메모 남기기" else "체감·메모 수정")
         }
@@ -103,13 +102,12 @@ private fun RunReflectionEditor(id: String, original: RunReflection?, actions: A
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RunEffort.entries.forEach { effort ->
-                        FilterChip(selected = effortValue == effort.wireValue, onClick = {
+                        InlineChoice(effort.label, effortValue == effort.wireValue, "run_reflection_effort_${effort.name}", !saving) {
                             effortValue = effort.wireValue.takeUnless { it == effortValue }
-                        }, enabled = !saving, label = { Text(effort.label) },
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("run_reflection_effort_${effort.name}"))
+                        }
                     }
                 }
-                OutlinedTextField(value = note, onValueChange = { note = RunReflection.singleLine(it) },
+                TextField(value = note, onValueChange = { note = RunReflection.singleLine(it) },
                     enabled = !saving, singleLine = true, isError = !sizeOk,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth().testTag("run_reflection_note_input"),

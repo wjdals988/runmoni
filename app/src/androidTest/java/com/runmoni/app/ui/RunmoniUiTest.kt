@@ -306,16 +306,14 @@ class RunmoniUiTest {
         val state = mutableStateOf(AppState(audio = AudioUiState(connected = true, canDj = true, roomId = "crew:ui-crew")))
         val actions = FakeActions(state)
         compose.setContent { RunmoniTheme { ScreenContent { AudioPanel(state.value.audio, actions, "crew:ui-crew") } } }
-        compose.onNodeWithTag("share_youtube_music").performScrollTo().performClick()
-        compose.onNodeWithTag("share_samsung_music").performScrollTo().performClick()
-        listOf("com.spotify.music", "com.iloen.melon", "com.ktmusic.geniemusic", "skplanet.musicmate").forEach { packageName ->
+        listOf("com.google.android.apps.youtube.music", "com.sec.android.app.music", "com.spotify.music", "com.iloen.melon", "com.ktmusic.geniemusic", "skplanet.musicmate").forEach { packageName ->
             compose.onNodeWithTag("other_music_apps").performScrollTo().performClick()
-            compose.onNodeWithTag("share_music_$packageName").performClick()
+            compose.onNodeWithTag("share_music_$packageName").performScrollTo().performClick()
         }
         compose.runOnIdle { assertEquals(listOf("com.google.android.apps.youtube.music", "com.sec.android.app.music", "com.spotify.music", "com.iloen.melon", "com.ktmusic.geniemusic", "skplanet.musicmate"), actions.musicPackages) }
         compose.onNodeWithTag("other_music_apps").performScrollTo().performClick()
         compose.runOnIdle { state.value = state.value.copy(audio = state.value.audio.copy(canDj = false)) }
-        compose.onNodeWithText("공유할 음악 앱").assertDoesNotExist()
+        compose.onNodeWithText("음악 소스 선택").assertDoesNotExist()
         compose.onNodeWithTag("share_youtube_music").assertDoesNotExist()
         compose.onNodeWithTag("share_samsung_music").assertDoesNotExist()
     }

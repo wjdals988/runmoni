@@ -1,7 +1,14 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.runmoni.app.ui
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -282,8 +289,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 }
             }
             AdaptiveActions(first = { modifier ->
-                FilledTonalButton(onClick = onCloset, shape = RunmoniShapes.Action,
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = RunmoniColors.MintWash, contentColor = RunmoniColors.Primary),
+                TextButton(onClick = onCloset,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = modifier.heightIn(min = 56.dp).testTag("open_closet")) {
                     Icon(Icons.Outlined.Checkroom, null, Modifier.size(20.dp))
@@ -291,7 +297,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                     Text("미니미 꾸미기")
                 }
             }, second = { modifier ->
-                OutlinedButton(onClick = { scope.launch { historyControls.bringIntoView() } }, shape = RunmoniShapes.Action,
+                TextButton(onClick = { scope.launch { historyControls.bringIntoView() } }, shape = RunmoniShapes.Action,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = modifier.heightIn(min = 56.dp).testTag("profile_history_shortcut")) {
                     Icon(Icons.Outlined.History, null, Modifier.size(20.dp))
@@ -315,37 +321,32 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 DestinationTabs(listOf("일별", "월별", "연도별"), period, { period = it }, "history_period")
                 HistoryPeriodNavigation(
                     label = when (period) { 0 -> reference.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일")); 1 -> reference.format(DateTimeFormatter.ofPattern("yyyy년 M월")); else -> "${reference.year}년" },
+                    onDay = if (filteredHistory.isEmpty()) null else ({ pickingDay = true }),
+                    filter = trainingFilter.takeIf { state.records.isNotEmpty() }, onFilter = { trainingFilter = it },
                     onPrevious = { referenceEpoch = when (period) { 0 -> reference.minusDays(1); 1 -> reference.minusMonths(1); else -> reference.minusYears(1) }.toEpochDay() },
                     onNext = { referenceEpoch = when (period) { 0 -> reference.plusDays(1); 1 -> reference.plusMonths(1); else -> reference.plusYears(1) }.toEpochDay() },
                 )
             }
-            if (state.records.isNotEmpty()) HistoryTrainingFilters(trainingFilter) { trainingFilter = it }
-            if (filteredHistory.isNotEmpty() || !inPeriod(today)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (filteredHistory.isNotEmpty()) OutlinedButton(onClick = { pickingDay = true },
-                        shape = RunmoniShapes.Action, modifier = Modifier.heightIn(min = 48.dp).testTag("history_pick_day")) {
-                        Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("기록일 선택")
-                    }
-                    if (!inPeriod(today)) TextButton(onClick = { referenceEpoch = today.toEpochDay() },
+            if (!inPeriod(today)) TextButton(onClick = { referenceEpoch = today.toEpochDay() },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("history_return_current")) {
                         Text(when (period) { 0 -> "오늘로"; 1 -> "이번 달로"; else -> "올해로" })
                     }
-                }
-            }
             RunPersistenceNotice(state.runPersistence, actions::retryRunPersistence)
-            Column(Modifier.fillMaxWidth().background(RunmoniColors.Paper, RunmoniShapes.Surface).padding(20.dp)
+            Column(Modifier.fillMaxWidth()
                 .testTag("history_period_summary"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(trainingName?.let { "$it 총 거리" } ?: "총 거리", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                 val unavailable = !historyReady && state.records.isEmpty()
-                DistanceNumber((if (unavailable) "—" else distance(records.sumOf { it.distanceMeters })) + " km", RunmoniColors.Ink, maxSize = 32f)
+                DistanceNumber((if (unavailable) "—" else distance(records.sumOf { it.distanceMeters })) + " km", RunmoniColors.Ink, maxSize = 48f)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (unavailable) "러닝 —회" else "러닝 ${records.size}회", style = MaterialTheme.typography.titleMedium,
                         color = RunmoniColors.Ink, modifier = Modifier.testTag("history_run_count"))
                     Text(if (unavailable) "시간 —" else "시간 ${duration(records.sumOf { it.activeDurationMillis })}",
                         style = MaterialTheme.typography.titleMedium, color = RunmoniColors.Ink,
                         modifier = Modifier.testTag("history_active_duration"))
+                }
+                if (period != 0 && records.isNotEmpty()) PeriodBars(records,reference,zone,period == 2) {
+                    referenceEpoch = it.toEpochDay()
+                    period = if (period == 2) 1 else 0
                 }
                 if (state.records.isNotEmpty() && !historyReady)
                     Text("마지막으로 불러온 기록 기준", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
@@ -386,64 +387,121 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
 }
 
 @Composable
-private fun HistoryTrainingFilters(selected: RunHistoryFilter, onSelect: (RunHistoryFilter) -> Unit) {
-    val motion = rememberPageAnimationsEnabled()
-    Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
-        Text("훈련 유형", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-        FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("history_training_filters"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            RunHistoryFilter.entries.forEach { filter ->
-                val active = filter == selected
-                val fill by animateColorAsState(if (active) RunmoniColors.PrimarySoft else RunmoniColors.Paper,
-                    animationSpec = if (motion) tween(120) else snap(), label = "훈련 유형 선택")
-                Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RunmoniShapes.Action)
-                    .background(fill)
-                    .border(1.dp, if (active) RunmoniColors.Primary else RunmoniColors.Outline, RunmoniShapes.Action)
-                    .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(filter) })
-                    .testTag("history_training_${filter.name.lowercase()}").padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.Primary)
-                    else Spacer(Modifier.size(16.dp))
-                    Text(when (filter) {
-                        RunHistoryFilter.ALL -> "전체"
-                        RunHistoryFilter.GOAL -> "목표"
-                        RunHistoryFilter.INTERVAL -> "인터벌"
-                    }, style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Ink)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProfileArtwork(avatar: AvatarStyle) {
     val width = if (LocalDensity.current.fontScale >= 1.3f) 64.dp else 88.dp
     StudioAvatarStage(avatar, Modifier.width(width).height(width * 1.5f), running = true)
 }
 
 @Composable
-private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNext: () -> Unit) {
+private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNext: () -> Unit,
+    onDay: (() -> Unit)?, filter: RunHistoryFilter?, onFilter: (RunHistoryFilter) -> Unit) {
+    val dates: @Composable RowScope.() -> Unit = {
+        IconButton(onPrevious, Modifier.size(48.dp).testTag("history_previous")) {
+            Icon(Icons.Outlined.ChevronLeft, "이전 기간")
+        }
+        Row(Modifier.weight(1f).then(if (onDay == null) Modifier else Modifier
+            .clickable(role = Role.Button, onClickLabel = "기록일 선택", onClick = onDay).testTag("history_pick_day"))
+            .heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f,false))
+            if (onDay != null) Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+        }
+        IconButton(onNext, Modifier.size(48.dp).testTag("history_next")) {
+            Icon(Icons.Outlined.ChevronRight, "다음 기간")
+        }
+    }
+    val selector: @Composable () -> Unit = {
+        if (filter != null) {
+            var open by remember { mutableStateOf(false) }
+            val names = mapOf(RunHistoryFilter.ALL to "전체", RunHistoryFilter.GOAL to "목표", RunHistoryFilter.INTERVAL to "인터벌")
+            Box {
+                TextButton({ open = true },Modifier.testTag("history_training_filters"),contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Icon(Icons.Outlined.Tune, "훈련 유형",Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(names.getValue(filter))
+                }
+                DropdownMenu(open, { open = false }) {
+                    Column(Modifier.selectableGroup()) {
+                        names.forEach { (type,name) ->
+                            Row(Modifier.widthIn(min = 152.dp).heightIn(min = 48.dp)
+                                .selectable(type == filter,role = Role.RadioButton) { open = false; onFilter(type) }
+                                .testTag("history_training_${type.name.lowercase()}").padding(horizontal = 16.dp,vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(name,Modifier.weight(1f))
+                                if (filter == type) Icon(Icons.Outlined.Check,null,Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val labelSemantics = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-        val previous: @Composable () -> Unit = {
-            IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp).testTag("history_previous")) {
-                Icon(Icons.Outlined.ChevronLeft, "이전 기간")
+        if (maxWidth < 324.dp || LocalDensity.current.fontScale > 1.18f) {
+            Column {
+                Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,content = dates)
+                selector()
+            }
+        } else Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+            dates()
+            selector()
+        }
+    }
+}
+
+@Composable
+private fun PeriodBars(records: List<RunRecord>, reference: LocalDate, zone: ZoneId, yearly: Boolean,
+    onSelect: (LocalDate) -> Unit) {
+    val totals = remember(records, reference, zone, yearly) {
+        DoubleArray(if (yearly) 12 else reference.lengthOfMonth()).apply {
+            records.forEach { record ->
+                val date = Instant.ofEpochMilli(record.startedAtMillis).atZone(zone).toLocalDate()
+                val i = if (yearly) date.monthValue else date.dayOfMonth
+                this[i-1] += record.distanceMeters.takeIf { it.isFinite() && it > 0 } ?: 0.0
             }
         }
-        val next: @Composable () -> Unit = {
-            IconButton(onClick = onNext, modifier = Modifier.size(48.dp).testTag("history_next")) {
-                Icon(Icons.Outlined.ChevronRight, "다음 기간")
+    }
+    val max = totals.maxOrNull() ?: return
+    if (max <= 0) return
+    val last = totals.indexOfLast { it > 0 }
+    val ink = RunmoniColors.Ink
+    val accent = RunmoniColors.Coral
+    val rule = RunmoniColors.Line
+    val suffix = if(yearly) "월" else "일"
+    fun open(index: Int) {
+        onSelect(if (yearly) reference.withDayOfMonth(1).withMonth(index+1) else reference.withDayOfMonth(index+1))
+    }
+    Column(Modifier.fillMaxWidth().testTag("history_chart")) {
+        Canvas(Modifier.fillMaxWidth().height(104.dp)
+            .semantics {
+                contentDescription = "거리 그래프, 가장 최근 ${last+1}$suffix ${distance(totals[last])} km"
+                customActions = totals.indices.filter { totals[it] > 0 }.map { index ->
+                    CustomAccessibilityAction("${index+1}$suffix ${distance(totals[index])} km") { open(index); true }
+                }
+            }
+            .pointerInput(totals) {
+                detectTapGestures { position ->
+                    val width = size.width.toFloat() / totals.size
+                    fun distanceToBar(index: Int) = kotlin.math.abs(position.x - width * (index + .5f))
+                    totals.indices.filter { totals[it] > 0 }.minByOrNull(::distanceToBar)
+                        ?.takeIf { distanceToBar(it) <= maxOf(24.dp.toPx(), width / 2) }?.let(::open)
+                }
+            }) {
+            val cell = size.width / totals.size
+            for (j in 0..3) {
+                val y = size.height * j / 3f
+                drawLine(rule, Offset(0f,y),Offset(size.width,y),1.dp.toPx())
+            }
+            totals.forEachIndexed { i,meters ->
+                val h = if (meters == 0.0) 3.dp.toPx() else maxOf(6.dp.toPx(), (meters/max).toFloat()*size.height)
+                val w = minOf(cell*.62f,16.dp.toPx())
+                drawRoundRect(if (meters==0.0) rule else if(i==last) accent else ink,
+                    Offset(cell*(i+.5f)-w/2,size.height-h),Size(w,h),CornerRadius(2.dp.toPx()))
             }
         }
-        if (LocalDensity.current.fontScale >= 1.3f || maxWidth < 320.dp) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(label, style = MaterialTheme.typography.titleMedium, modifier = labelSemantics.fillMaxWidth(), textAlign = TextAlign.Center)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { previous(); next() }
-            }
-        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            previous()
-            Text(label, style = MaterialTheme.typography.titleMedium, modifier = labelSemantics.weight(1f), textAlign = TextAlign.Center)
-            next()
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp),horizontalArrangement = Arrangement.SpaceBetween) {
+            val ticks = if (yearly) listOf(1,4,7,10,12) else listOf(1,8,15,22,totals.size)
+            ticks.forEach { Text("$it$suffix", style = MaterialTheme.typography.labelSmall,color = RunmoniColors.Muted) }
         }
     }
 }

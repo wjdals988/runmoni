@@ -127,8 +127,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, m
                     val selected = item.id == current
                     val shape = RunmoniShapes.Action
                     Box(Modifier.weight(1f).clip(shape)
-                        .border(if (selected) 2.dp else 1.dp,
-                            if (selected) RunmoniColors.Primary else RunmoniColors.Line, shape)
+                        .then(if (selected) Modifier.border(2.dp, RunmoniColors.Primary, shape) else Modifier)
                         .selectable(selected, role = Role.RadioButton, onClick = {
                             if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
                         }).testTag("closet_${slot}_${item.id}")) {
@@ -163,7 +162,6 @@ private fun GenderSelector(profile: Profile, actions: AppActions, modifier: Modi
         AvatarGender.entries.forEach { gender ->
             val selected = profile.avatar.gender == gender
             Column(Modifier.weight(1f).heightIn(min = 48.dp).clip(RunmoniShapes.Action)
-                .background(if (selected) RunmoniColors.PrimarySoft else Color.Transparent)
                 .selectable(selected, role = Role.RadioButton,
                 onClick = { actions.setAvatarGender(gender) }).testTag("closet_gender_${gender.wireValue}")
                 .padding(vertical = 8.dp),

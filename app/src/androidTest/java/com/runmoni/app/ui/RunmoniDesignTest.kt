@@ -425,6 +425,7 @@ class RunmoniDialogDesignTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("pick_party_time").performScrollTo().performClick()
         captureDevice("party-time-picker-system-200")
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressBack()
+        compose.onNodeWithTag("manual_party_time").performScrollTo().performClick()
         compose.onNodeWithTag("party_time").performScrollTo().performTextClearance()
         compose.onNodeWithTag("party_time").performTextInput("2026-02-30 12:00")
         compose.onNodeWithTag("party_time_support", useUnmergedTree = true).performScrollTo().assertTextEquals("날짜와 시간을 yyyy-MM-dd HH:mm 형식으로 입력해 주세요")

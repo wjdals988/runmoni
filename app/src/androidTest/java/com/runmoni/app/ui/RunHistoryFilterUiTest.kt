@@ -16,6 +16,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class RunHistoryFilterUiTest : RunmoniDesignTestBase() {
+    private fun openFilters() = compose.onNodeWithTag("history_training_filters").performScrollTo().performClick()
+
     @Test fun trainingFilterScopesTotalsAndSavedDaysAndSurvivesTheRecordRoundTrip() {
         val today = LocalDate.now()
         val olderDay = today.minusMonths(2).withDayOfMonth(12)
@@ -30,14 +32,18 @@ class RunHistoryFilterUiTest : RunmoniDesignTestBase() {
         compose.setContent { ViewportBox(Viewport(390)) { RunmoniApp(state.value, actions) } }
         compose.onNodeWithTag("nav_me").performClick()
 
-        val goals = compose.onNodeWithTag("history_training_goal").performScrollTo().assertHeightIsAtLeast(48.dp)
+        openFilters()
+        val goals = compose.onNodeWithTag("history_training_goal").assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         val intervals = compose.onNodeWithTag("history_training_interval")
         val all = compose.onNodeWithTag("history_training_all").assertIsSelected()
         val count = compose.onNodeWithTag("history_run_count")
         count.assertTextEquals("러닝 2회")
-        goals.performClick().assertIsSelected()
+        goals.performClick()
+        openFilters()
+        goals.assertIsSelected()
         all.assertIsNotSelected()
+        goals.performClick()
         count.assertTextEquals("러닝 1회")
         compose.onNodeWithText("목표 러닝 총 거리").assertExists()
         compose.onNode(hasText("5.02 km") and hasAnyAncestor(hasTestTag("history_period_summary"))).assertExists()
@@ -47,7 +53,8 @@ class RunHistoryFilterUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("history_period_summary").performScrollTo()
         capture("history-training-filters-390")
 
-        intervals.performScrollTo().performClick().assertIsSelected()
+        openFilters()
+        intervals.performClick()
         count.assertTextEquals("러닝 0회")
         compose.onNodeWithText("이 기간에 인터벌 러닝 기록이 없어요").assertExists()
         compose.onNodeWithText("다른 기록일 선택").performScrollTo().performClick()
@@ -61,12 +68,16 @@ class RunHistoryFilterUiTest : RunmoniDesignTestBase() {
         saved.performClick()
         compose.onNodeWithTag("record_detail_page").assertIsDisplayed()
         compose.onNodeWithTag("close_record").performClick()
-        intervals.performScrollTo().assertIsSelected()
+        openFilters()
+        intervals.assertIsSelected().performClick()
         compose.onNodeWithTag("history_period_0").assertIsSelected()
         saved.assertExists()
         compose.onNodeWithTag("history_return_current").performScrollTo().performClick()
         count.assertTextEquals("러닝 0회")
-        all.performScrollTo().performClick().assertIsSelected()
+        openFilters()
+        all.performClick()
+        openFilters()
+        all.assertIsSelected().performClick()
         compose.onNodeWithTag("history_period_0").assertIsSelected()
         count.assertTextEquals("러닝 2회")
     }
@@ -80,13 +91,17 @@ class RunHistoryFilterUiTest : RunmoniDesignTestBase() {
         compose.setContent { ViewportBox(Viewport(320, 2f)) { RunmoniApp(state.value, actions) } }
         compose.onNodeWithTag("nav_me").performClick()
         val filters = listOf("all", "goal", "interval").map { compose.onNodeWithTag("history_training_$it") }
-        filters.forEach { it.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp) }
-        filters.last().performClick().assertIsSelected()
+        openFilters()
+        filters.forEach { it.assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp) }
+        filters.last().performClick()
+        openFilters()
+        filters.last().assertIsSelected().performClick()
         compose.onNodeWithText("마지막으로 불러온 기록 기준").assertExists()
         compose.onNodeWithText("이 기간에 불러온 인터벌 러닝 기록이 없어요").assertExists()
         compose.onNodeWithTag("history_pick_day").assertDoesNotExist()
         compose.onNodeWithText("전체 기록 보기").performScrollTo().performClick()
-        filters.first().assertIsSelected()
+        openFilters()
+        filters.first().assertIsSelected().performClick()
         compose.onNodeWithTag("record_${basic.id}").assertExists()
     }
 

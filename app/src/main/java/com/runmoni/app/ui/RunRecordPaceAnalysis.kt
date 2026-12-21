@@ -157,7 +157,7 @@ private fun PaceSpreadEdge(label: String, splits: List<RunResultSplit>, tag: Str
     onSelect: (Int) -> Unit, modifier: Modifier) {
     val first = splits.first()
     val selected = first.kilometer == selectedKilometer
-    OutlinedButton(onClick = { onSelect(first.kilometer) }, shape = RunmoniShapes.Action,
+    TextButton(onClick = { onSelect(first.kilometer) }, shape = RunmoniShapes.Action,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) RunmoniColors.BlueWash else Color.Transparent),
         modifier = modifier.heightIn(min = 48.dp).testTag(tag).semantics {

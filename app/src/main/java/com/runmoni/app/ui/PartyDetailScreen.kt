@@ -91,7 +91,7 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
                                 color = RunmoniColors.Primary, modifier = Modifier.weight(1f))
                         }
                         if (party.canAddToCalendar(now)) {
-                            OutlinedButton(onClick = {
+                            TextButton(onClick = {
                                 val current = latestState.parties.firstOrNull { it.id == party.id && it.crewId == party.crewId }
                                 if (pageAlive && latestContext === interactionContext && current?.canAddToCalendar(clock()) == true) {
                                     calendarUnavailable = try {

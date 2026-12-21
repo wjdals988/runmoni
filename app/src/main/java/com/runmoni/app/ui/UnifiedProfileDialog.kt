@@ -95,7 +95,7 @@ internal fun UnifiedProfileDialog(state: AppState, actions: AppActions, onDismis
             if (identityChanged && !state.unifiedProfile.connecting) {
                 ProfileInputNotice("연결 상태가 바뀌었어요. 닫고 프로필을 다시 열어 주세요.", "profile_identity_changed")
             }
-            OutlinedTextField(name, { name = it; saveStartSerial = null; connectionStartSerial = null },
+            TextField(name, { name = it; saveStartSerial = null; connectionStartSerial = null },
                 label = { Text("닉네임") }, singleLine = true,
                 enabled = !identityChanged && !state.unifiedProfile.saving && !state.unifiedProfile.connecting && !state.busy,
                 isError = !valid,
@@ -103,7 +103,7 @@ internal fun UnifiedProfileDialog(state: AppState, actions: AppActions, onDismis
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { dismissInput() }),
                 shape = RunmoniShapes.Input,
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = RunmoniColors.Paper,
+                colors = TextFieldDefaults.colors(unfocusedContainerColor = RunmoniColors.Paper,
                     focusedContainerColor = RunmoniColors.Paper),
                 modifier = Modifier.fillMaxWidth().testTag("profile_name"))
             if (!identityChanged) operationError?.let { ProfileInputNotice(it, "profile_error") }
@@ -150,7 +150,7 @@ internal fun UnifiedProfileDialog(state: AppState, actions: AppActions, onDismis
                 Text("성인이며 크루·러너 기능을 이용할게요.", modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                     style = MaterialTheme.typography.bodyMedium)
             }
-            OutlinedButton(onClick = {
+            TextButton(onClick = {
                 dismissInput()
                 requestedName = normalizedName
                 saveStartSerial = null

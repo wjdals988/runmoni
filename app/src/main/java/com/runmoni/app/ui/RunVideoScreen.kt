@@ -444,10 +444,24 @@ private fun VideoConsent(label: String, checked: Boolean, enabled: Boolean, tag:
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun VideoTrimControls(trim: VideoTrim, enabled: Boolean, onTrim: (VideoTrim) -> Unit) {
     Column(Modifier.fillMaxWidth().testTag("run_video_trim"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("영상 구간", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         Text("선택한 길이 ${clipTime(trim.lengthMs)} / 최대 30초", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+        if (trim.totalMs <= MaxFootageMs) {
+            val end = trim.startMs + trim.lengthMs
+            Text("${clipTime(trim.startMs)} – ${clipTime(end)}", style = MaterialTheme.typography.labelLarge)
+            if (trim.totalMs > trim.minimum) RangeSlider(
+                value = trim.startMs.toFloat()..end.toFloat(),
+                onValueChange = { range ->
+                    val start = range.start.roundToLong().coerceIn(0L, end - trim.minimum)
+                    onTrim(trim.startAt(start).endAt(range.endInclusive.roundToLong()))
+                },
+                enabled = enabled, valueRange = 0f..trim.totalMs.toFloat(),
+                modifier = Modifier.fillMaxWidth().testTag("run_video_trim_range"))
+            return@Column
+        }
         Text("시작 ${clipTime(trim.startMs)}", style = MaterialTheme.typography.labelLarge)
         if (trim.maxStart > 0L) Slider(value = trim.startMs.toFloat(),
             onValueChange = { onTrim(trim.startAt(it.roundToLong())) }, valueRange = 0f..trim.maxStart.toFloat(), enabled = enabled,
@@ -473,18 +487,8 @@ private fun VideoOverlayControls(right: Boolean, enabled: Boolean, onOverlay: (B
         Text("러닝 기록은 반대쪽에 표시해요.", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(false, true).forEach { option ->
-                Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RunmoniShapes.Action)
-                    .background(if (right == option) RunmoniColors.PrimarySoft else RunmoniColors.Paper)
-                    .selectable(right == option, enabled = enabled, role = Role.RadioButton, onClick = { onOverlay(option) })
-                    .testTag(if (option) "run_video_overlay_right" else "run_video_overlay_left")
-                    .padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (right == option) {
-                        Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = RunmoniColors.OnPrimarySoft)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(if (option) "오른쪽" else "왼쪽", color = if (right == option) RunmoniColors.OnPrimarySoft else RunmoniColors.Ink)
-                }
+                InlineChoice(if (option) "오른쪽" else "왼쪽", right == option,
+                    if (option) "run_video_overlay_right" else "run_video_overlay_left", enabled) { onOverlay(option) }
             }
         }
     }

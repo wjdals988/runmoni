@@ -81,7 +81,7 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { selecting = true }, shape = RunmoniShapes.Action,
+            TextButton(onClick = { selecting = true }, shape = RunmoniShapes.Action,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("record_compare_pick")) {
                 Text(if (previous == null) "지난 기록 고르기" else "지난 기록 바꾸기")
             }

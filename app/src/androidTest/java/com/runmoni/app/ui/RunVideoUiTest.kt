@@ -161,10 +161,10 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         action("nav_me").performClick()
         action("history_period_1", scroll = true).performClick()
         action("record_${record.id}", scroll = true).performClick()
-        action("make_run_video").performClick()
+        action("share_run_record").performClick()
+        action("make_video_from_image").performClick()
         compose.onNodeWithTag("run_video_page").assertIsDisplayed()
         action("close_run_video").performClick()
-        action("share_run_record").performClick()
         compose.onNodeWithTag("run_share_page").assertIsDisplayed()
         compose.onNodeWithTag("run_share_tools").performScrollTo()
         val initial = compose.onNodeWithTag("run_share_tool_1")
@@ -181,13 +181,13 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         action("close_run_video").performClick()
         initial.assertIsSelected()
         action("close_run_share").performClick()
-        val video = compose.onNodeWithTag("make_run_video").fetchSemanticsNode().config[RecordActionSnapshot]
+        val video = compose.onNodeWithTag("share_run_record").fetchSemanticsNode().config[RecordActionSnapshot]
         compose.runOnIdle {
             state.value = state.value.copy(records = emptyList())
             video.invoke()
         }
         compose.onNodeWithTag("run_video_page").assertDoesNotExist()
-        action("make_run_video").assertIsNotEnabled()
+        action("share_run_record").assertIsNotEnabled()
     }
 
     @Test fun completedFileSuppliesThePosterAndPlaysOnlyOnRequest() {

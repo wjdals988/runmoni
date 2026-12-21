@@ -508,7 +508,7 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                 ShareNudgeControls("기록", "record", editable && ready) {
                                     latestTransform(Offset(.5f, .5f), it, 1f)
                                 }
-                                OutlinedTextField(draft.caption, { onDraft(draft.copy(caption = RunShareText.takeCodePoints(it, 60))) },
+                                TextField(draft.caption, { onDraft(draft.copy(caption = RunShareText.takeCodePoints(it, 60))) },
                                     label = { Text("한 줄 기록") }, placeholder = { Text("남기고 싶은 말이 있나요?") },
                                     singleLine = true,
                                     supportingText = { Text("${draft.caption.codePointCount(0, draft.caption.length)} / 60") },
@@ -721,7 +721,6 @@ private fun ShareToneChoices(selected: RunShareTextTone, enabled: Boolean, onSel
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         RunShareTextTone.entries.forEachIndexed { index, tone ->
             Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                .background(if (selected == tone) RunmoniColors.PrimarySoft else RunmoniColors.Paper, RunmoniShapes.Action)
                 .selectable(selected == tone, enabled, Role.RadioButton) { onSelect(tone) }
                 .testTag("run_share_tone_$index").padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -748,7 +747,12 @@ private fun SharePhotoButton(present: Boolean, enabled: Boolean, onClick: () -> 
 
 @Composable
 private fun ShareNudgeControls(label: String, tag: String, enabled: Boolean, onMove: (Offset) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    var expanded by rememberSaveable(tag) { mutableStateOf(false) }
+    if (tag != "photo") {
+        ValueRow("$label 미세 조정", if (expanded) "접기" else "펼치기", "fine_$tag") { expanded = !expanded }
+        if (!expanded) return
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         val moves = listOf(
             Triple("왼쪽", Icons.Outlined.KeyboardArrowLeft, Offset(-.04f, 0f)),
             Triple("위로", Icons.Outlined.KeyboardArrowUp, Offset(0f, -.04f)),
@@ -809,13 +813,7 @@ private fun <T> ShareChoices(options: List<T>, selected: T, label: (T) -> String
         .testTag("run_share_${tag}_choices"),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { index, option ->
-            Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).background(if (selected == option) RunmoniColors.PrimarySoft else RunmoniColors.Paper, RunmoniShapes.Action)
-                .selectable(selected == option, enabled, Role.RadioButton) { onSelect(option) }
-                .testTag("run_share_${tag}_$index").padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (selected == option) Icon(Icons.Outlined.Check, null, modifier = Modifier.size(18.dp))
-                Text(label(option), style = MaterialTheme.typography.bodyMedium)
-            }
+            InlineChoice(label(option), selected == option, "run_share_${tag}_$index", enabled) { onSelect(option) }
         }
     }
 }

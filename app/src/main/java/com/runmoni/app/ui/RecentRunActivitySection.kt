@@ -184,7 +184,7 @@ private fun RecentRunDayOption(day: RecentRunDay, selected: Boolean, cached: Boo
         "거리 ${day.distanceLabel()}킬로미터, 러닝 ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}"
     }
     Column(modifier.heightIn(min = 48.dp).clip(RunmoniShapes.Action).background(fill)
-        .then(if (selected) Modifier.border(1.dp, RunmoniColors.RouteBlue, RunmoniShapes.Action) else Modifier)
+        .then(if (selected) Modifier.background(RunmoniColors.PrimarySoft, RunmoniShapes.Action) else Modifier)
         .selectable(selected, role = Role.RadioButton, onClick = onClick)
         .semantics { contentDescription = "${day.date.format(RecentDayDescription)}, $spokenData" }
         .testTag("recent_run_day_${day.date}").padding(vertical = if (barHeight == null) 4.dp else 6.dp),

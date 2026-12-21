@@ -239,7 +239,7 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                                             .testTag("join_next_party_${nextParty.id}")) { Text("파티 참가하기") }
                                     }
                                 }
-                                if (selected.joined) OutlinedButton(shape = RunmoniShapes.Action, onClick = { newParty = true }, enabled = !state.busy,
+                                if (selected.joined) TextButton(shape = RunmoniShapes.Action, onClick = { newParty = true }, enabled = !state.busy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("create_party_${selected.id}")) {
                                     Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("파티 만들기")
                                 }
@@ -285,7 +285,7 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                                 if (state.communityBackend == CommunityBackend.HTTP) AudioPanel(state.audio, actions, "crew:${selected.id}")
                                 HorizontalDivider(color = RunmoniColors.Line)
                                 if (selected.isOwner) {
-                                    OutlinedButton(shape = RunmoniShapes.Action, onClick = { manageId = selected.id },
+                                    TextButton(shape = RunmoniShapes.Action, onClick = { manageId = selected.id },
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("manage_crew_members")) { Text("멤버 · DJ 관리") }
                                     SmallNote("현재 크루장 권한은 다른 계정으로 이전할 수 없어요.")
                                 } else LeaveCrewAction(selected, state, actions)

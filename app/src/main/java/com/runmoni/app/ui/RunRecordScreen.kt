@@ -73,7 +73,6 @@ internal fun RunRecordScreen(
     onNewlySavedMotionShown: () -> Unit = {},
     comparisonRecords: List<RunRecord> = emptyList(),
     onPrepareAgain: (() -> Unit)? = null,
-    onOpenVideo: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val scroll = key(record.id) { rememberScrollState() }
@@ -81,7 +80,7 @@ internal fun RunRecordScreen(
     // record scroll across account changes while disposing all old actions.
     key(record.id, cloud.uid) {
         RunRecordPageContent(record, actions, cloud, persistence, operationBusy, scroll, onShare,
-            showNewlySavedMotion, onNewlySavedMotionShown, comparisonRecords, onPrepareAgain, onOpenVideo, onBack)
+            showNewlySavedMotion, onNewlySavedMotionShown, comparisonRecords, onPrepareAgain, onBack)
     }
 }
 
@@ -99,7 +98,6 @@ private fun RunRecordPageContent(
     onNewlySavedMotionShown: () -> Unit,
     comparisonRecords: List<RunRecord>,
     onPrepareAgain: (() -> Unit)?,
-    onOpenVideo: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     // A confirmation never carries over to another record or account. Keep the
@@ -132,16 +130,11 @@ private fun RunRecordPageContent(
     val latestBusy by rememberUpdatedState(operationBusy)
     val latestActions by rememberUpdatedState(actions)
     val latestShare by rememberUpdatedState(onShare)
-    val latestOpenVideo by rememberUpdatedState(onOpenVideo)
     val latestPrepareAgain by rememberUpdatedState(onPrepareAgain)
     val latestTraining by rememberUpdatedState(record.goal to record.interval)
     val shareAction: () -> Unit = {
         if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId && !latestBusy &&
             latestActions.canShareRun(record)) latestShare?.invoke()
-    }
-    val videoAction: () -> Unit = {
-        if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId && !latestBusy &&
-            latestActions.canShareRun(record)) latestOpenVideo?.invoke()
     }
     val exportAction: () -> Unit = {
         val expectedId = record.id
@@ -202,34 +195,23 @@ private fun RunRecordPageContent(
                             enabled = !operationBusy && actions.canShareRun(record),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                             modifier = Modifier.heightIn(min = 48.dp).testTag("share_run_record")
-                                .semantics { contentDescription = "공유 이미지 만들기" }.recordActionSnapshot(shareAction)) {
+                                .semantics { contentDescription = "사진·영상 공유" }.recordActionSnapshot(shareAction)) {
                             Icon(Icons.Outlined.Share, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("공유", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    val videoButton: @Composable () -> Unit = {
-                        OutlinedButton(onClick = videoAction, shape = RunmoniShapes.Action,
-                            enabled = !operationBusy && actions.canShareRun(record),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("make_run_video")
-                                .semantics { contentDescription = "영상 만들기" }.recordActionSnapshot(videoAction)) {
-                            Text("영상", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     Column {
                         PageTopBar("러닝 기록", onBack, closeTag = "close_record", compact = true, trailingInset = gutter) {
                             if (!separateShare) {
                                 if (onShare != null) shareButton()
-                                if (onOpenVideo != null) videoButton()
-                            }
+                                }
                         }
-                        if ((onShare != null || onOpenVideo != null) && separateShare) FlowRow(Modifier.fillMaxWidth()
+                        if (onShare != null && separateShare) FlowRow(Modifier.fillMaxWidth()
                             .padding(start = gutter, end = gutter, bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (onShare != null) shareButton()
-                            if (onOpenVideo != null) videoButton()
                         }
                     }
                 }
@@ -285,13 +267,13 @@ private fun RunRecordPageContent(
                                     analysisRequest++
                                 }, shape = RunmoniShapes.Action,
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("record_view_splits")) { Text("구간 보기") }
-                                if (hasRoute) OutlinedButton(onClick = { openMap(0) }, shape = RunmoniShapes.Action,
+                                if (hasRoute) TextButton(onClick = { openMap(0) }, shape = RunmoniShapes.Action,
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("record_view_route")) {
                                     Icon(Icons.Outlined.Route, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("경로 보기")
                                 }
-                                if (onPrepareAgain != null) OutlinedButton(onClick = prepareAgainAction,
+                                if (onPrepareAgain != null) TextButton(onClick = prepareAgainAction,
                                     shape = RunmoniShapes.Action, enabled = !operationBusy,
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("record_prepare_again")
                                         .recordActionSnapshot(prepareAgainAction)) { Text("이 훈련 다시 준비") }
@@ -312,7 +294,7 @@ private fun RunRecordPageContent(
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.ContentGap)) {
                         RecordSectionTitle("러닝 경로", Icons.Outlined.Route)
                         if (hasRoute) {
-                            OutlinedButton(onClick = { if (mapOpen) mapOpen = false else openMap(0) }, shape = RunmoniShapes.Action,
+                            TextButton(onClick = { if (mapOpen) mapOpen = false else openMap(0) }, shape = RunmoniShapes.Action,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("record_toggle_map")) {
                                 Icon(if (mapOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -390,7 +372,7 @@ private fun RunRecordPageContent(
                         } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
                             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                         HorizontalDivider(color = RunmoniColors.Line)
-                        OutlinedButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
+                        TextButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run").recordActionSnapshot(exportAction)) {
                             Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))

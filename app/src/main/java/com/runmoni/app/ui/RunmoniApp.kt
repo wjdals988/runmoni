@@ -85,6 +85,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
         var recordOpening by remember { mutableStateOf(Any()) }
         var recordSnapshot by remember { mutableStateOf<RunRecord?>(null) }
         var deletingRecordId by rememberSaveable { mutableStateOf<String?>(null) }
+        var preferVideo by rememberSaveable(state.cloud.uid) { mutableStateOf(false) }
         var sharingRecordId by rememberSaveable { mutableStateOf<String?>(null) }
         var videoRecordId by rememberSaveable { mutableStateOf<String?>(null) }
         var requestedSaveCueId by remember { mutableStateOf<String?>(null) }
@@ -277,9 +278,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             },
             bottomBar = {
                 if (!communityDeep && !outdoorFocused) Surface(color = RunmoniColors.Paper) {
-                    val selectedContainer = RunmoniColors.PrimarySoft
-                    val selectedInk = RunmoniColors.OnPrimarySoft
-                    val selectedBorder = RunmoniColors.Primary
+                    val selectedInk = RunmoniColors.Coral
                     val runPhase = state.activeRun.phase.takeIf { state.activeRun.id.isNotBlank() && !state.runPersistence.finishing }
                     val runStatus = when (runPhase) {
                         RunPhase.RUNNING -> "기록 중"
@@ -334,8 +333,6 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                                     val tabModifier = item.fillMaxHeight()
                                         .then(if (selected && !labelsFit) Modifier.bringIntoViewRequester(selectedTab) else Modifier)
                                         .clip(RunmoniShapes.Action)
-                                        .then(if (compact && selected) Modifier.background(selectedContainer)
-                                            .border(1.dp, selectedBorder, RunmoniShapes.Action) else Modifier)
                                         .selectable(selected = selected, role = Role.Tab, onClick = {
                                             if (index == 3) { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++ }
                                             tab = index
@@ -359,9 +356,6 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                                         Column(tabModifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center) {
                                             Box(Modifier.width(56.dp).height(48.dp), contentAlignment = Alignment.Center) {
-                                                if (selected) Box(Modifier.matchParentSize().padding(vertical = 6.dp)
-                                                    .background(selectedContainer, RunmoniShapes.Action)
-                                                    .border(1.dp, selectedBorder, RunmoniShapes.Action))
                                                 Icon(painterResource(icons[index]), null, Modifier.size(24.dp), tint = iconTint)
                                                 indicator(Modifier.align(Alignment.TopEnd).padding(top = 4.dp))
                                             }
@@ -424,7 +418,10 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     RunShareAccess.allowedVideo(latestState, selectedRecord, videoAvatar) &&
                     latestActions.canShareRunVideo(selectedRecord, videoAvatar)
                 val openVideo: () -> Unit = {
-                    if (videoRecordId == null && canOpenVideo()) videoRecordId = selectedRecord.id
+                    if (videoRecordId == null && canOpenVideo()) {
+                        preferVideo = true
+                        videoRecordId = selectedRecord.id
+                    }
                 }
                 val videoDraft = remember(opening, account, selectedRecord.id) { VideoDraft() }
                 if (videoRecordId == selectedRecord.id) {
@@ -434,6 +431,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                             draft = videoDraft,
                             onOpenPhoto = {
                                 if (videoRecordId == selectedRecord.id && canOpenVideo() && latestActions.canShareRun(selectedRecord)) {
+                                    preferVideo = false
                                     sharingRecordId = selectedRecord.id
                                     videoRecordId = null
                                 }
@@ -474,8 +472,12 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     }
                     RunRecordScreen(selectedRecord, recordActions, state.cloud, state.runPersistence,
                         operationBusy = state.busy,
-                        onShare = { if (actions.canShareRun(selectedRecord)) sharingRecordId = selectedRecord.id },
-                        onOpenVideo = openVideo,
+                        onShare = {
+                            if (actions.canShareRun(selectedRecord)) {
+                                if (preferVideo && canOpenVideo()) openVideo()
+                                else sharingRecordId = selectedRecord.id
+                            }
+                        },
                         showNewlySavedMotion = newlySavedRecordId == selectedRecord.id,
                         onNewlySavedMotionShown = { if (newlySavedRecordId == selectedRecord.id) newlySavedRecordId = null },
                         comparisonRecords = state.records,
@@ -588,27 +590,9 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                 if (run.phase == RunPhase.IDLE) RunPreparationArtwork(state.profile.avatar)
                 if (run.phase == RunPhase.IDLE && !persistence.finishing) {
                     Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
-                        AdaptiveActions(
-                            first = { modifier ->
-                                OutlinedButton(onClick = { goalPickerOpen = true }, shape = RunmoniShapes.Action,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = modifier.heightIn(min = 48.dp).testTag("choose_run_goal")) {
-                                    Icon(Icons.Outlined.Flag, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(state.plannedRunGoal?.let { "목표 ${it.label}" } ?: "목표 설정")
-                                }
-                            },
-                            second = { modifier ->
-                                OutlinedButton(onClick = { intervalPickerOpen = true }, shape = RunmoniShapes.Action,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                    modifier = modifier.heightIn(min = 48.dp).testTag("choose_run_interval")) {
-                                    Icon(Icons.Outlined.Timer, null, Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (state.plannedRunInterval == null) "시간 인터벌" else "인터벌 변경")
-                                }
-                            },
-                        )
-                        state.plannedRunInterval?.let { SmallNote(runIntervalDescription(it)) }
+                        ValueRow("러닝 목표",state.plannedRunGoal?.label ?: "설정 안 함","choose_run_goal") { goalPickerOpen = true }
+                        ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
+                            ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
                         RunTrainingPresets(state, actions)
                     }
                 }
@@ -682,7 +666,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     Icon(if (optionsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
                 }
                 if (optionsExpanded) {
-                    OutlinedButton(onClick = actions::addRunWidget, shape = RunmoniShapes.Action,
+                    TextButton(onClick = actions::addRunWidget, shape = RunmoniShapes.Action,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("add_run_widget")) {
                         Icon(Icons.Outlined.Widgets, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
@@ -840,21 +824,15 @@ internal fun AudioPanel(audio: AudioUiState, actions: AppActions, roomId: String
             }
             Text(audio.sourceLabel, style = MaterialTheme.typography.bodyMedium)
             if (canBroadcast) {
-                AdaptiveActions(
-                    first = { modifier -> OutlinedButton(shape = RunmoniShapes.Action, onClick = { actions.shareExternalMusic("com.google.android.apps.youtube.music") }, modifier = modifier.heightIn(min = 56.dp).testTag("share_youtube_music")) { Text("YouTube Music") } },
-                    second = { modifier -> OutlinedButton(shape = RunmoniShapes.Action, onClick = { actions.shareExternalMusic("com.sec.android.app.music") }, modifier = modifier.heightIn(min = 56.dp).testTag("share_samsung_music")) { Text("Samsung Music") } },
-                )
-                AdaptiveActions(
-                    first = { modifier -> OutlinedButton(shape = RunmoniShapes.Action, onClick = actions::selectMusicFile, modifier = modifier.heightIn(min = 48.dp).testTag("select_music")) { Text("음악 파일 선택") } },
-                    second = { modifier -> OutlinedButton(shape = RunmoniShapes.Action, onClick = { sourcePicker = true }, modifier = modifier.heightIn(min = 48.dp).testTag("other_music_apps")) { Text("다른 음악 앱") } },
-                )
+                ValueRow("음악 소스", "앱 또는 파일 선택", "other_music_apps") { sourcePicker = true }
                 if (audio.broadcasting) TextButton(shape = RunmoniShapes.Action, onClick = actions::stopMusic, modifier = Modifier.heightIn(min = 48.dp).testTag("stop_music")) { Text("음악 공유 중지") }
                 SmallNote("외부 앱이 오디오 캡처를 허용해야 해요. 무음이거나 잠금 중 공유가 중단되면 안내 상태를 확인해 주세요.")
             } else if (thisRoom) SmallNote("음악 방송은 크루장과 DJ가 제어해요. 내 음량은 따로 바꿀 수 있어요.")
         }
     }
-    if (sourcePicker && canBroadcast) DismissibleAlertDialog(onDismissRequest = { sourcePicker = false }, title = { Text("공유할 음악 앱") }, text = { Column {
-        listOf("Spotify" to "com.spotify.music", "멜론" to "com.iloen.melon", "지니" to "com.ktmusic.geniemusic", "FLO" to "skplanet.musicmate").forEach { (name, packageName) -> TextButton(shape = RunmoniShapes.Action, onClick = { actions.shareExternalMusic(packageName); sourcePicker = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("share_music_$packageName")) { Text(name) } }
+    if (sourcePicker && canBroadcast) DismissibleAlertDialog(onDismissRequest = { sourcePicker = false }, title = { Text("음악 소스 선택") }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+        TextButton({ sourcePicker = false; actions.selectMusicFile() },Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("select_music")) { Text("음악 파일 선택") }
+        listOf("YouTube Music" to "com.google.android.apps.youtube.music","Samsung Music" to "com.sec.android.app.music","Spotify" to "com.spotify.music", "멜론" to "com.iloen.melon", "지니" to "com.ktmusic.geniemusic", "FLO" to "skplanet.musicmate").forEach { (name, packageName) -> TextButton(shape = RunmoniShapes.Action, onClick = { actions.shareExternalMusic(packageName); sourcePicker = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("share_music_$packageName")) { Text(name) } }
         SmallNote("각 앱이 캡처를 허용해야 실제 오디오가 전달돼요. 지원 여부는 기기에서 확인해 주세요.")
     } }, confirmButton = { TextButton(shape = RunmoniShapes.Action, onClick = { sourcePicker = false }) { Text("닫기") } })
 }

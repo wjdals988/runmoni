@@ -222,6 +222,7 @@ class RunShareUiTest : RunmoniDesignTestBase() {
                                 assertEquals(RunSharePlacement.TOP, draft.value.placement)
                                 assertEquals(.22f, draft.value.recordY, 0f)
                             }
+                            compose.onNodeWithTag("fine_record").performScrollTo().performClick()
                             compose.onNodeWithTag("run_share_nudge_record_0").performScrollTo()
                             action("run_share_nudge_record_0")
                         }
@@ -355,6 +356,7 @@ class RunShareUiTest : RunmoniDesignTestBase() {
                         onSave = {}, onShare = {}, onBack = {})
                 } }
             }
+            compose.onNodeWithTag("fine_record").performScrollTo().performClick()
             compose.onNodeWithTag("run_share_nudge_record_0").performScrollTo()
             fullyVisible("run_share_nudge_record_0").performClick()
             val recordX = compose.runOnIdle {
@@ -363,6 +365,7 @@ class RunShareUiTest : RunmoniDesignTestBase() {
                 draft.value.recordX
             }
             choose("run_share_tools", "run_share_tool_2")
+            compose.onNodeWithTag("fine_avatar").performScrollTo().performClick()
             compose.onNodeWithTag("run_share_nudge_avatar_0").performScrollTo()
             fullyVisible("run_share_nudge_avatar_0").performClick()
             compose.runOnIdle {
