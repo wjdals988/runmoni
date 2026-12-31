@@ -30,6 +30,7 @@ class CourseUiTest : RunmoniDesignTestBase() {
         compose.waitUntil(5000) { compose.onAllNodesWithTag("course_trace").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("course_direction_1").performScrollTo().performClick()
         compose.onNodeWithTag("course_trace").performScrollTo().assertIsDisplayed()
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("minimi_loading",useUnmergedTree=true).fetchSemanticsNodes().isEmpty() }
         captureDevice("course-preview")
         compose.onNodeWithTag("course_apply").performClick()
         compose.runOnIdle {

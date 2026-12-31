@@ -130,8 +130,11 @@ class RunRecordScreenUiTest : RunmoniDesignTestBase() {
         }
         assertTimesShareARow()
         minutes.assertTextContains("러닝 시간 20:50 · 전체 경과 21:40", substring = true)
+        // The rhythm analysis is asynchronous and now precedes the equal halves.
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("pace_explorer").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("pace_explorer").performScrollTo().assertIsDisplayed()
         val coverage = compose.onNodeWithTag("record_half_pace_coverage")
-        coverage.assertIsDisplayed().assertTextEquals("완료한 4 km 기준, 마지막 약 230m 제외")
+        coverage.performScrollTo().assertIsDisplayed().assertTextEquals("완료한 4 km 기준, 마지막 약 230m 제외")
         val front = compose.onNodeWithTag("record_front_pace")
         val back = compose.onNodeWithTag("record_back_pace")
         front.assertTextContains("전반 0–2 km").assertTextContains("5:02")
@@ -139,7 +142,9 @@ class RunRecordScreenUiTest : RunmoniDesignTestBase() {
         val change = compose.onNodeWithTag("record_half_pace_change")
         change.assertTextEquals("후반 00:14 /km 빠름")
         assertEquals(front.getUnclippedBoundsInRoot().top.value, back.getUnclippedBoundsInRoot().top.value, 1f)
+        change.performScrollTo().assertIsDisplayed()
         capture("run-result-equal-halves-411-fixture")
+        compose.onNodeWithTag("record_distance").performScrollTo()
 
         compose.runOnIdle { viewport.value = Viewport(320, 2f) }
         assertTimesShareARow()
@@ -155,7 +160,7 @@ class RunRecordScreenUiTest : RunmoniDesignTestBase() {
                 splits = full.splits.take(3) + listOf(KmSplit(4, 295_000), KmSplit(5, 311_000)))
         }
         compose.onNodeWithTag("record_distance").performScrollTo()
-        coverage.assertIsDisplayed().assertTextEquals("완료한 5 km 기준, 가운데 1 km와 마지막 약 230m 제외")
+        coverage.performScrollTo().assertIsDisplayed().assertTextEquals("완료한 5 km 기준, 가운데 1 km와 마지막 약 230m 제외")
         front.assertTextContains("처음 0–2 km")
         back.assertTextContains("마지막 3–5 km")
         change.assertTextEquals("마지막 00:01 /km 느림")
