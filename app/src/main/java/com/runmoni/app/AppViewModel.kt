@@ -34,6 +34,7 @@ sealed interface UiRequest {
         val goal: RunGoal? = null,
         val interval: RunIntervalPlan? = null,
         val training: OutdoorTraining? = null,
+        val turn: String? = null,
     ) : UiRequest
     data class PreviewLocation(val weather: Boolean) : UiRequest
     data object ResumeRunPermission : UiRequest
@@ -131,6 +132,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
                 previous.copy(activeRun = active,
                     singleRunSharing = app.sharingPreference.onceFor(previous.communityUid),
                     sharingPreferenceEnabled = if (previous.singleRunSharing) app.sharingPreference.onceFor(previous.communityUid) else previous.sharingPreferenceEnabled,
+                    turnPlan = previous.turnPlan.takeUnless { startedNewRun },
                     preParty = previous.preParty.takeUnless { startedNewRun },
                     trainingDraft = previous.trainingDraft.takeUnless { startedNewRun },
                     plannedRunGoal = previous.plannedRunGoal.takeUnless { startedNewRun && it == active.goal },
@@ -299,15 +301,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun openRunNotificationSettings() { requests.tryEmit(UiRequest.RunNotificationSettings) }
     override fun addRunWidget() { requests.tryEmit(UiRequest.PinRunWidget) }
     private fun commandRun(action: String, expectedRunId: String? = null, goal: RunGoal? = null,
-        interval: RunIntervalPlan? = null, training: OutdoorTraining? = null) {
+        interval: RunIntervalPlan? = null, training: OutdoorTraining? = null, turn: String? = null) {
         val lesson = training?.takeIf { action == RunTrackingService.START && it.goal == goal && interval == null }
-        if (!RunTrackingService.command(app, action, expectedRunId, goal, interval, lesson))
+        if (!RunTrackingService.command(app, action, expectedRunId, goal, interval, lesson, turn))
             permissionDenied("러닝 화면을 열고 위치 권한을 확인한 뒤 다시 시도해 주세요.")
     }
     fun beginWithPermission(recover: Boolean, goal: RunGoal? = null, interval: RunIntervalPlan? = null,
-        training: OutdoorTraining? = null) {
+        training: OutdoorTraining? = null, turn: String? = null) {
         commandRun(if (recover) RunTrackingService.RECOVER else RunTrackingService.START,
-            goal = goal.takeUnless { recover }, interval = interval.takeUnless { recover }, training = training)
+            goal = goal.takeUnless { recover }, interval = interval.takeUnless { recover }, training = training, turn = turn)
     }
     fun resumeWithPermission() { commandRun(RunTrackingService.RESUME) }
     override fun planIndoor(goal: RunGoal?, interval: RunIntervalPlan?, open: Boolean) {
@@ -322,11 +324,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         return app.runs.indoor(command, boot)
     }
 
+    override suspend fun turnRoute(id: String) = app.runs.record(id)
+    override fun planTurn(plan: TurnPlan?) {
+        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE && plan?.valid() != false)
+            it.copy(turnPlan = plan, prepareIndoor = false) else it }
+    }
+
     override fun startRun() {
         if (app.runs.indoorTimer.value != null) return
         val current = state.value
         if (!current.runPersistence.blocksNewRun)
-            requests.tryEmit(UiRequest.RunPermission(false, current.plannedRunGoal, current.plannedRunInterval, current.trainingDraft))
+            requests.tryEmit(UiRequest.RunPermission(false, current.plannedRunGoal, current.plannedRunInterval, current.trainingDraft,
+                current.turnPlan?.takeIf { current.preParty == null && !current.prepareIndoor }?.encode()))
     }
     override fun recoverRun() { if (!state.value.runPersistence.blocksNewRun) requests.tryEmit(UiRequest.RunPermission(true)) }
     override fun openLocationSettings() { requests.tryEmit(UiRequest.LocationSettings) }
@@ -368,10 +377,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun prepareParty(goal: RunGoal) { mutableState.update { PartyDraft.prepare(it, goal) } }
     override fun restorePreParty() { mutableState.update { PartyDraft.restore(it) } }
     override fun setRunGoal(goal: RunGoal?) {
-        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunGoal = goal, trainingDraft = null) else it }
+        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE && it.plannedRunGoal != goal) it.copy(plannedRunGoal = goal, trainingDraft = null) else it }
     }
     override fun setRunInterval(interval: RunIntervalPlan?) {
-        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunInterval = interval, trainingDraft = null) else it }
+        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE && it.plannedRunInterval != interval) it.copy(plannedRunInterval = interval, trainingDraft = null) else it }
     }
     override fun saveRunTraining(preset: RunTrainingPreset) = changeRunTrainings { current ->
         val saved = current.savedRunTrainings
@@ -805,6 +814,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         if (!id.startsWith("restored-") && record != null && record.indoor == null && record.watchSource == null && !firebaseMode && api.token.isNotBlank()) try { api.request("DELETE", "/v1/runs/$id") } catch (failure: PilotException) { if (failure.status != 404 || record?.synced == true) throw failure }
         app.runs.delete(id)
         TrainingJournal(app).forget(id)
+        TurnStore(app).forget(id)
+        mutableState.update { it.copy(turnPlan = it.turnPlan?.takeUnless { p -> p.source == id }) }
+        com.runmoni.app.widget.RunWidgetPublisher.updateWidgets(app)
         if (record != null) withContext(Dispatchers.IO) { GpxCache.prune(app.cacheDir, record.startedAtMillis, deletedId = id) }
     })
     override suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean =

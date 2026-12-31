@@ -36,6 +36,32 @@ class TrainingJournalTest {
         assertEquals(4, journal.prefs.getInt("shoe.new", 0))
     }
 
+    @Test fun oneRunShoeOverrideSurvivesRepeatBeginButDoesNotChangeTheDefault() = withJournal { journal ->
+        journal.prefs.edit().putInt("defaultShoe",1).apply()
+        journal.chooseNextShoe(2)
+        journal.begin(ActiveRun("a",RunPhase.RUNNING),null)
+        journal.begin(ActiveRun("a",RunPhase.RUNNING),null)
+        assertEquals(2,journal.prefs.getInt("shoe.a",0))
+        assertEquals(1,journal.nextShoe())
+        journal.begin(ActiveRun("b",RunPhase.RUNNING),null)
+        assertEquals(1,journal.prefs.getInt("shoe.b",0))
+        journal.chooseNextShoe(3)
+        journal.replaceShoe(3,3,"신발")
+        assertEquals(1,journal.nextShoe())
+    }
+
+    @Test fun missedSessionRetainsWeekWhenRescheduledAndCanBeUndone() = withJournal { journal ->
+        val today = LocalDate.now()
+        journal.beginPlan(today.minusDays(15),OutdoorLesson.REPEATS)
+        val missed = journal.calendar()!!.slots.first()
+        assertTrue(journal.move(missed, today, emptyList()))
+        assertEquals(4,journal.todayPlan(today, emptyList())!!.repeats)
+        assertFalse(journal.move(missed,today.plusDays(2),emptyList()))
+        assertTrue(journal.undoMove(missed,today,emptyList()))
+        assertEquals(missed,journal.calendar()!!.slots.first())
+        assertFalse(journal.undoMove(missed,today,emptyList()))
+    }
+
     @Test fun rerunningAndDeletingABoundaryKeepsOneHistoryPerRun() = withJournal { journal ->
         val plan = OutdoorTraining(OutdoorLesson.REPEATS, 1, 26)
         val record = RunRecord("record", 200, 211_000, 550.0, 210_000)

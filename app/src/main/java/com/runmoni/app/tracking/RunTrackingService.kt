@@ -38,6 +38,8 @@ class RunTrackingService : Service(), LocationListener {
     private var lastGnssAt = -60000L
     private var distancePlan: OutdoorTraining? = null
     private var boundary = RepBoundary()
+    private val turns by lazy { com.runmoni.app.data.TurnStore(this) }
+    private var turnRoute: TurnRoute? = null
     private data class Command(
         val action: String,
         val expectedRunId: String?,
@@ -45,6 +47,7 @@ class RunTrackingService : Service(), LocationListener {
         val intervalPlan: RunIntervalPlan? = null,
         val widget: RunWidgetTap? = null,
         val lesson: OutdoorTraining? = null,
+        val turn: TurnPlan? = null,
     )
     private data class LapSpeech(val utteranceId: String, val focus: AudioFocusRequest)
     private val commands = Channel<Command>(Channel.UNLIMITED)
@@ -56,6 +59,7 @@ class RunTrackingService : Service(), LocationListener {
     private var ttsReady = false
     private var lapSpeech: LapSpeech? = null
     private var lapSpeechTimeout: Job? = null
+    private var afterTurnSpeech: String? = null
     private var lapVibrationEnd = 0L
     private var lastIntervalVibrationAt: Long? = null
     private var ticker: Job? = null
@@ -164,6 +168,7 @@ class RunTrackingService : Service(), LocationListener {
         } else null
         if (commands.trySend(Command(action!!, widget?.runId ?: intent?.getStringExtra(RunNotifications.RUN_ID), goal,
                 intervalPlan = if (action == START && widget == null) readIntervalPlan(intent) else null, widget = widget,
+                turn = if (action == START && widget == null) TurnPlan.decode(intent?.getStringExtra(TURN)) else null,
                 lesson = if (action == START && widget == null) OutdoorTraining.decode(intent?.getStringExtra(LESSON)) else null)).isFailure) {
             pendingCommands--
             if (widgetStart) RunWidgetPublisher.startSettled(this, false)
@@ -203,7 +208,14 @@ class RunTrackingService : Service(), LocationListener {
                 if (recordingRunId == repository.active.value.id && recordingRunId != null) {
                     updateNotification(true); return
                 }
-                val lesson = if (widget?.training != null) {
+                val turnWidget = widget?.training?.contains("|turn|") == true
+                val turnPlan = if (turnWidget) {
+                    val token = widget?.training ?: return
+                    val id = token.substringBefore('|').toIntOrNull() ?: return
+                    if (RunWidgetPublisher.scheduled(this,id) != token) return
+                    turns.favorite() ?: return
+                } else command.turn
+                val lesson = if (widget?.training != null && !turnWidget) {
                     val id = widget.training.substringBefore('|').toIntOrNull() ?: return
                     val records = repository.widgetRecords()
                     if (RunWidgetPublisher.scheduled(this,id) != widget.training) return
@@ -214,7 +226,14 @@ class RunTrackingService : Service(), LocationListener {
                 repository.begin(command.action == RECOVER, lesson?.goal ?: command.goal, command.intervalPlan)
                 val run = repository.active.value
                 recordingRunId = run.id
-                if (command.action == START) journal.begin(run, lesson)
+                if (command.action == START) {
+                    journal.begin(run, lesson)
+                    turnPlan?.let { turns.begin(run,it) }
+                }
+                turnRoute = null
+                turns.plan(run.id)?.source?.takeIf { it.isNotEmpty() }?.let { id ->
+                    turnRoute = withContext(Dispatchers.IO) { repository.record(id)?.let { TurnRoute.from(it) } }
+                }
                 distancePlan = journal.lesson(run.id)?.takeIf { it.lesson == OutdoorLesson.REPEATS && run.interval == null }
                 boundary = journal.boundary(run.id)
                 autoPause.reset()
@@ -345,7 +364,13 @@ class RunTrackingService : Service(), LocationListener {
 
     private fun releaseFinishedLapSpeech(utteranceId: String) {
         scope.launch {
-            if (lapSpeech?.utteranceId == utteranceId) stopLapSpeech(stopEngine = false)
+            if (lapSpeech?.utteranceId == utteranceId) {
+                val queued = afterTurnSpeech
+                stopLapSpeech(stopEngine = false)
+                if (queued != null && preferences.getBoolean("voiceGuidance",true) &&
+                    repository.active.value.phase == RunPhase.RUNNING)
+                    deliverLapSpeech("interval:queued",queued)
+            }
         }
     }
 
@@ -372,32 +397,39 @@ class RunTrackingService : Service(), LocationListener {
         } ?: intervalCueTracker.observe(run, live, repository.checkpointedIntervalMillis(run.id))
         val reminder = if (live && run.id == recordingRunId) reminders.observe(run,distancePlan,boundary,
             journal.prefs.getInt("fuelMinutes",0),journal.prefs.getBoolean("fuelSnack",false)) else null
-        if (lap == null && reminder == null && (interval == null || (!voice && !intervalVibration))) return
+        val turn = if (live && run.id == recordingRunId) turns.observe(run,turnRoute) else null
+        if (turn == null && lap == null && reminder == null && (interval == null || (!voice && !intervalVibration))) return
         val interruptionFilter = runCatching {
             getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
         }.getOrNull()
         if (interruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE ||
             interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS) return
         val now = SystemClock.elapsedRealtime()
-        if ((interval != null && intervalVibration) || (reminder != null && lapVibration)) {
-            deliverLapVibration()
+        if ((interval != null && intervalVibration) || ((turn != null || reminder != null) && lapVibration)) {
+            deliverLapVibration(turn?.takeIf { lapVibration })
             lastIntervalVibrationAt = now
         } else if (lap?.vibrate == true &&
             lastIntervalVibrationAt?.let { now - it in 0..1_000 } != true) {
             deliverLapVibration()
         }
 
-        if (interval != null && voice) {
-            val stageMessage = when (interval.stage) {
-                RunIntervalStage.RUN -> "${interval.repeat}번째 달리기를 시작해요."
-                RunIntervalStage.RECOVERY -> "${interval.repeat}번째 회복을 시작해요."
-                RunIntervalStage.COMPLETE -> if (distancePlan?.bookends == true) "5분 동안 천천히 정리 운동을 해요." else "인터벌 훈련을 마쳤어요."
+        if (voice) {
+            val stageMessage = interval?.let {
+                when (it.stage) {
+                    RunIntervalStage.RUN -> "${it.repeat}번째 달리기를 시작해요."
+                    RunIntervalStage.RECOVERY -> "${it.repeat}번째 회복을 시작해요."
+                    RunIntervalStage.COMPLETE -> if (distancePlan?.bookends == true) "5분 동안 천천히 정리 운동을 해요." else "인터벌 훈련을 마쳤어요."
+                }
             }
-            deliverLapSpeech("interval:${interval.index}", listOfNotNull(stageMessage, lap?.speech).joinToString(" "))
-        } else if (reminder != null && voice) {
-            deliverLapSpeech("interval:reminder", reminder)
-        } else if (lapSpeech?.utteranceId?.startsWith("interval:") != true) {
-            lap?.speech?.let { deliverLapSpeech("lap:${lap.kilometer}", it) }
+            val speech = listOfNotNull(turn?.speech, stageMessage, reminder, lap?.speech).joinToString(" ")
+            if (speech.isNotEmpty()) {
+                if (turn == null && lapSpeech?.utteranceId?.startsWith("turn:")==true) {
+                    afterTurnSpeech = listOfNotNull(afterTurnSpeech,speech).joinToString(" ")
+                    return
+                }
+                val key = if (turn != null) "turn:cue" else if (interval != null || reminder != null) "interval:guidance" else "lap:${lap?.kilometer}"
+                deliverLapSpeech(key,speech)
+            }
         }
     }
 
@@ -407,7 +439,7 @@ class RunTrackingService : Service(), LocationListener {
         val utteranceId = "$cueKey:${SystemClock.elapsedRealtimeNanos()}"
         try {
             val audio = audioManager ?: return
-            if (audio.isStreamMute(AudioManager.STREAM_MUSIC) || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) return
+            if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT || audio.isStreamMute(AudioManager.STREAM_MUSIC) || audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) return
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(lapSpeechAttributes)
                 .setOnAudioFocusChangeListener({ change ->
@@ -430,6 +462,7 @@ class RunTrackingService : Service(), LocationListener {
     private fun stopLapSpeech(stopEngine: Boolean = true) {
         val speech = lapSpeech ?: return
         lapSpeech = null
+        afterTurnSpeech = null
         lapSpeechTimeout?.cancel()
         lapSpeechTimeout = null
         if (stopEngine) runCatching { tts?.stop() }
@@ -437,19 +470,23 @@ class RunTrackingService : Service(), LocationListener {
     }
 
     @Suppress("DEPRECATION")
-    private fun deliverLapVibration() {
+    private fun deliverLapVibration(turn: TurnCue? = null) {
         runCatching {
             val audio = audioManager ?: return
             if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return
             val vibrator = lapVibrator?.takeIf { it.hasVibrator() } ?: return
-            val effect = VibrationEffect.createOneShot(LAP_VIBRATION_MILLIS, VibrationEffect.DEFAULT_AMPLITUDE)
+            val effect = when {
+                turn?.main == true -> VibrationEffect.createWaveform(longArrayOf(0,360,180,360),-1)
+                turn != null -> VibrationEffect.createOneShot(120L,VibrationEffect.DEFAULT_AMPLITUDE)
+                else -> VibrationEffect.createOneShot(LAP_VIBRATION_MILLIS, VibrationEffect.DEFAULT_AMPLITUDE)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
             } else {
                 val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
                 vibrator.vibrate(effect, attributes)
             }
-            lapVibrationEnd = SystemClock.elapsedRealtime() + LAP_VIBRATION_MILLIS
+            lapVibrationEnd = SystemClock.elapsedRealtime() + (if (turn?.main == true) 900L else LAP_VIBRATION_MILLIS)
         }
     }
 
@@ -624,6 +661,7 @@ class RunTrackingService : Service(), LocationListener {
         private const val INTERVAL_RECOVERY = "runmoni.interval.recoverySeconds"
         private const val INTERVAL_REPEATS = "runmoni.interval.repeats"
         private const val INTERVAL_VIBRATION = "runmoni.interval.vibration"
+        private const val TURN = "runmoni.turn"
         private const val LESSON = "runmoni.lesson"
         const val START = "runmoni.START"; const val RECOVER = "runmoni.RECOVER"
         const val PAUSE = "runmoni.PAUSE"; const val RESUME = "runmoni.RESUME"; const val FINISH = "runmoni.FINISH"
@@ -633,10 +671,11 @@ class RunTrackingService : Service(), LocationListener {
                 it.getIntExtra(INTERVAL_REPEATS, 0), it.getBooleanExtra(INTERVAL_VIBRATION, false))
         }
         fun command(context: Context, action: String, expectedRunId: String? = null, goal: RunGoal? = null,
-            interval: RunIntervalPlan? = null, lesson: OutdoorTraining? = null): Boolean {
+            interval: RunIntervalPlan? = null, lesson: OutdoorTraining? = null, turn: String? = null): Boolean {
             val id = expectedRunId ?: (context.applicationContext as RunmoniApplication).runs.active.value.id
             val intent = Intent(context, RunTrackingService::class.java).setAction(action).putExtra(RunNotifications.RUN_ID, id)
             if (action == START && goal != null) intent.putExtra(GOAL_KIND, goal.kind.name).putExtra(GOAL_TARGET, goal.target)
+            if (action == START && turn != null) intent.putExtra(TURN,turn)
             if (action == START && lesson != null) intent.putExtra(LESSON, lesson.encode())
             if (action == START && interval != null) intent.putExtra(INTERVAL_RUN, interval.runSeconds)
                 .putExtra(INTERVAL_RECOVERY, interval.recoverySeconds).putExtra(INTERVAL_REPEATS, interval.repeats)

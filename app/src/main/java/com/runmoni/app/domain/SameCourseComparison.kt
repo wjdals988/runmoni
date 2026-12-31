@@ -20,19 +20,23 @@ internal object SameCourseComparison {
     private const val MAX_AVERAGE_POINT_STEP_METERS = 30.0
     private const val MAX_PROGRESS_DRIFT_METERS = 28.0
     private const val MAX_ROUTE_OFFSET_METERS = 38.0
-    private const val MAX_AVERAGE_OFFSET_METERS = 12.0
+    // A persistent lateral shift can indicate an adjacent trail even with nearby endpoints.
+    private const val MAX_AVERAGE_OFFSET_METERS = 7.5
     private const val NEAR_ROUTE_METERS = 22.0
 
-    suspend fun find(current: RunRecord, priorRecordsNewestFirst: List<RunRecord>): List<CoursePaceEntry> {
+    suspend fun find(current: RunRecord, priorRecordsNewestFirst: List<RunRecord>,
+        resolve: suspend (RunRecord) -> RunRecord = { it }): List<CoursePaceEntry> {
         val reference = validatedTrack(current) ?: return emptyList()
         val seenIds = mutableSetOf(current.id)
         val matches = mutableListOf<CoursePaceEntry>()
         var tracksChecked = 0
-        for (candidate in priorRecordsNewestFirst.asSequence().take(MAX_HISTORY_ROWS)) {
+        for (summary in priorRecordsNewestFirst.asSequence().take(MAX_HISTORY_ROWS)) {
             currentCoroutineContext().ensureActive()
-            if (!seenIds.add(candidate.id) || candidate.finishedAtMillis > current.startedAtMillis || !eligible(candidate)) continue
-            val maxLengthDifference = (maxOf(current.distanceMeters, candidate.distanceMeters) * 0.04).coerceIn(30.0, 125.0)
-            if (abs(candidate.distanceMeters - current.distanceMeters) > maxLengthDifference ||
+            if (!seenIds.add(summary.id) || summary.finishedAtMillis > current.startedAtMillis || !summary.hasRoute) continue
+            val maxLengthDifference = (maxOf(current.distanceMeters, summary.distanceMeters) * 0.04).coerceIn(30.0, 125.0)
+            if (abs(summary.distanceMeters - current.distanceMeters) > maxLengthDifference) continue
+            val candidate = resolve(summary)
+            if (!eligible(candidate) ||
                 !nearEndpoint(reference.points.first(), candidate.points.first()) ||
                 !nearEndpoint(reference.points.last(), candidate.points.last())) continue
 
@@ -45,6 +49,7 @@ internal object SameCourseComparison {
     }
 
     private fun eligible(record: RunRecord): Boolean = record.id.isNotBlank() && !record.interrupted &&
+        record.timingEvidence !in setOf("gap", "paused") &&
         record.startedAtMillis > 0 && record.finishedAtMillis > record.startedAtMillis &&
         record.distanceMeters.isFinite() && record.distanceMeters >= MIN_DISTANCE_METERS &&
         record.activeDurationMillis >= record.distanceMeters && record.points.size in MIN_POINTS..MAX_POINTS
@@ -62,7 +67,7 @@ internal object SameCourseComparison {
             first.recordedAtMillis - record.startedAtMillis > edgeWindow || record.finishedAtMillis - last.recordedAtMillis > edgeWindow ||
             last.recordedAtMillis - first.recordedAtMillis < record.activeDurationMillis * 0.7) return null
 
-        val cumulative = DoubleArray(points.size)
+        var totalRaw = 0.0
         var accurateCount = 0
         for ((index, point) in points.withIndex()) {
             if (!point.validForMap() || point.segment != first.segment || point.sequence != index) return null
@@ -74,12 +79,10 @@ internal object SameCourseComparison {
             if (gap <= 0 || gap >= GpsSignalFreshness.STALE_AFTER_MILLIS) return null
             val step = distance(before.latitude, before.longitude, point.latitude, point.longitude)
             if (step > MAX_POINT_STEP_METERS || step > 8.0 * gap / 1_000.0) return null
-            cumulative[index] = cumulative[index - 1] + step
+            totalRaw += step
         }
-        val length = cumulative.last()
-        if (accurateCount * 10 < points.size * 9 || length / (points.size - 1) > MAX_AVERAGE_POINT_STEP_METERS ||
-            abs(length - record.distanceMeters) > maxOf(25.0, record.distanceMeters * 0.035)) return null
-        return Track(points, cumulative)
+        if (accurateCount * 10 < points.size * 9 || totalRaw / (points.size - 1) > MAX_AVERAGE_POINT_STEP_METERS) return null
+        return Track(points, CourseDistances.from(record) ?: return null)
     }
 
     private fun matchingShape(reference: Track, candidate: Track): Boolean {

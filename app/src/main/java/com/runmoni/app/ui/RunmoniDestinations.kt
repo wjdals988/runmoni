@@ -82,7 +82,8 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                 HomeHeading(homeClock, compact = false, modifier = Modifier.weight(1.12f))
                 HomeDepartureWeather(state.weather, homeClock, onWeather, Modifier.weight(1f))
             }
-            if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }), actions, today)
+            if (activeRun == null && actions != null && state.preParty == null) TurnHome(state,actions,onRun)
+            if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }), actions, today, onRecord)
             if (largeText) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")) {
                 HomeDepartureWeather(state.weather, homeClock, onWeather)
             }
@@ -164,7 +165,8 @@ private fun HomeTodaySummary(activity: RecentRunDay) {
         horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.Route, null, Modifier.size(20.dp), tint = RunmoniColors.Primary)
-            Text(if (activity.timeOnly) "오늘 ${duration(activity.activeDurationMillis)}" else "오늘 ${distance(activity.distanceMeters)} km", style = MaterialTheme.typography.titleMedium,
+            Text(if (activity.timeOnly && activity.activeDurationMillis == 0L && activity.watchElapsed > 0) "워치 경과 ${duration(activity.watchElapsed)}"
+                else if (activity.timeOnly) "오늘 ${duration(activity.activeDurationMillis)}" else "오늘 ${distance(activity.distanceMeters)} km", style = MaterialTheme.typography.titleMedium,
                 color = RunmoniColors.Ink)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -331,9 +333,13 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (unavailable) "러닝 —회" else "러닝 ${records.size}회", style = MaterialTheme.typography.titleMedium,
                         color = RunmoniColors.Ink, modifier = Modifier.testTag("history_run_count"))
-                    Text(if (unavailable) "시간 —" else "시간 ${duration(records.sumOf { it.activeDurationMillis })}",
+                    val watch = records.filter { it.watchSource != null }
+                    val active = records.filter { it.watchSource == null }
+                    Text(if (unavailable || watch.isNotEmpty() && active.isEmpty()) "시간 —" else "시간 ${duration(active.sumOf { it.activeDurationMillis })}",
                         style = MaterialTheme.typography.titleMedium, color = RunmoniColors.Ink,
                         modifier = Modifier.testTag("history_active_duration"))
+                    if (watch.isNotEmpty()) Text("워치 경과 ${duration(watch.sumOf { it.elapsedDurationMillis })} · 휴식 포함 가능",
+                        style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                 }
                 if (period != 0 && records.any { it.distanceMeters > 0 }) PeriodBars(records,reference,zone,period == 2) {
                     referenceEpoch = it.toEpochDay()
@@ -361,7 +367,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 }
             }
             val favorites = remember(state.records, trainingJournal) {
-                state.records.filter { it.points.isNotEmpty() && trainingJournal.prefs.getBoolean("savedCourse.${it.id}",false) }
+                state.records.filter { it.hasRoute && trainingJournal.prefs.getBoolean("savedCourse.${it.id}",false) }
             }
             if (favorites.isNotEmpty()) {
                 var expanded by rememberSaveable { mutableStateOf(false) }

@@ -228,11 +228,13 @@ private fun RunRecordPageContent(
                     Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = RunmoniLayout.ContentGap),
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         RunRecordSummary(record, analysis.elapsedMillis, showNewlySavedMotion, onNewlySavedMotionShown)
+                        TurnReview(record)
                         ManualLapSummary(record)
                         TrainingReview(record, comparisonRecords, onPrepareAgain?.let { if (operationBusy) null else prepareAgainAction })
                         if (record.watchSource != null) Text("Health Connect · 휴식이 포함될 수 있어요. 시간과 페이스는 전체 경과 기준이에요.",color = RunmoniColors.Muted)
                         MergedOriginals(record.id)
-                        if (hasRoute) ResultRouteFocus(record, comparisonRecords, geometry, selectedRoute, onReplay, openMap)
+                        if (hasRoute) ResultRouteFocus(record, comparisonRecords, geometry, selectedRoute, onReplay,
+                            openMap, selectedKilometer)
                         if (record.interrupted) Surface(color = RunmoniColors.EnvironmentCautionWash,
                             shape = RunmoniShapes.Action) {
                             RecordStatusLine(Icons.Outlined.WarningAmber,
@@ -274,7 +276,7 @@ private fun RunRecordPageContent(
                                     analysisRequest++
                                 }, shape = RunmoniShapes.Action,
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("record_view_splits")) { Text("구간 보기") }
-                                if (hasRoute) TextButton(onClick = { openMap(0) }, shape = RunmoniShapes.Action,
+                                if (hasRoute) TextButton(onClick = { openMap(selectedKilometer) }, shape = RunmoniShapes.Action,
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("record_view_route")) {
                                     Icon(Icons.Outlined.Route, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
@@ -314,7 +316,13 @@ private fun RunRecordPageContent(
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.ContentGap)) {
                         RecordSectionTitle("러닝 경로", Icons.Outlined.Route)
                         if (hasRoute) {
-                            TextButton(onClick = { if (mapOpen) mapOpen = false else openMap(0) }, shape = RunmoniShapes.Action,
+                            TextButton(onClick = {
+                                if (!mapOpen) openMap(selectedKilometer) else {
+                                    mapOpen = false
+                                    val origin = lapMapOrigin
+                                    if (origin >= 0) scope.launch { scroll.scrollTo(origin) }
+                                }
+                            }, shape = RunmoniShapes.Action,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("record_toggle_map")) {
                                 Icon(if (mapOpen) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -454,8 +462,21 @@ private fun RunRecordPageContent(
     if (deleteId != null && deleteId == record.id) {
         val expectedUid = cloud.uid
         val expectedRequest = deleteRequest
+        val database = (androidx.compose.ui.platform.LocalContext.current.applicationContext as?
+            com.runmoni.app.RunmoniApplication)?.runDatabase
+        val alternatives by produceState<List<com.runmoni.app.data.StoredRun>?>(null, deleteId, database) {
+            if (database == null) value = emptyList()
+            else database.runs().alternatives(deleteId).collect { value = it }
+        }
+        val originals = alternatives.orEmpty()
+        val deletion = if (originals.isEmpty()) "" else {
+            val before = comparisonRecords.sumOf { it.distanceMeters }.takeIf { comparisonRecords.any { it.id == deleteId } }
+                ?: record.distanceMeters
+            val after = before - record.distanceMeters + originals.sumOf { it.distanceMeters }
+            "숨긴 원본 ${originals.size}건이 다시 집계돼요. 거리 합계 ${distance(before)} → ${distance(after)} km.\n\n"
+        }
         val confirmDelete: () -> Unit = {
-            if (pageAlive && expectedRequest != null && deleteRequest === expectedRequest && deleteFor == deleteId && deleteId.isNotBlank() && latestContext === confirmationContext &&
+            if (alternatives != null && pageAlive && expectedRequest != null && deleteRequest === expectedRequest && deleteFor == deleteId && deleteId.isNotBlank() && latestContext === confirmationContext &&
                 latestRecordId == deleteId && latestUid == expectedUid && !latestBusy) {
                 deleteFor = null
                 deleteRequest = null
@@ -465,9 +486,9 @@ private fun RunRecordPageContent(
         }
         DismissibleAlertDialog(shape = RunmoniShapes.Dialog, onDismissRequest = { if (deleteRequest === expectedRequest) { deleteFor = null; deleteRequest = null } },
             title = { Text("이 기록을 삭제할까요?") },
-            text = { DialogMessage("삭제한 기기 기록은 복구할 수 없어요. 클라우드에 백업한 요약은 계정 설정에서 별도로 삭제해 주세요.") },
+            text = { DialogMessage(deletion + "삭제한 기기 기록은 복구할 수 없어요. 클라우드에 백업한 요약은 계정 설정에서 별도로 삭제해 주세요.") },
             confirmButton = {
-                TextButton(shape = RunmoniShapes.Action, onClick = confirmDelete, enabled = !operationBusy,
+                TextButton(shape = RunmoniShapes.Action, onClick = confirmDelete, enabled = !operationBusy && alternatives != null,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_delete_run").recordActionSnapshot(confirmDelete)) { Text("삭제") }
             }, dismissButton = {
                 TextButton(shape = RunmoniShapes.Action, onClick = { if (deleteRequest === expectedRequest) { deleteFor = null; deleteRequest = null } },
@@ -503,7 +524,7 @@ private fun RunRecordSummary(record: RunRecord, elapsedMillis: Long?, showNewlyS
         } else RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         val time = duration(record.activeDurationMillis)
-        val elapsed = elapsedMillis?.takeIf { record.watchSource == null }?.let(::duration)
+        val elapsed = elapsedMillis?.takeIf { record.watchSource == null }?.let(::duration)?.takeUnless { it == time }
         val timeLabel = if (record.watchSource != null) "전체 경과" else "러닝 시간"
         val elapsedLabel = if (record.interrupted) "저장 경과" else "전체 경과"
         val pace = averagePace(record.distanceMeters, record.activeDurationMillis)

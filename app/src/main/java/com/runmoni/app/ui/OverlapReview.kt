@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun OverlapReview(peers: List<RunRecord>, incoming: String, meters: Double, millis: Long,
-    incomingWatch: Boolean, close: () -> Unit, onDecision: (OverlapDecision) -> Unit) {
+    incomingWatch: Boolean, close: () -> Unit, beforeMeters: Double? = null, onDecision: (OverlapDecision) -> Unit) {
     val peer = peers.first()
     val multiple = peers.size > 1
     val other = if (peer.watchSource != null) "워치" else peer.indoor?.source?.label ?: "야외"
@@ -47,6 +47,7 @@ internal fun OverlapReview(peers: List<RunRecord>, incoming: String, meters: Dou
                 if (incomingWatch) "전체 경과" else "운동 시간")
         }
         Spacer(Modifier.height(16.dp))
+        if (beforeMeters != null) SmallNote("수정 전 합계  ${peers.size + 1}회 · ${kmOrNone(beforeMeters)}")
         Text("남길 기록", style = MaterialTheme.typography.titleLarge)
         Column(Modifier.selectableGroup()) {
             val choices = buildList {

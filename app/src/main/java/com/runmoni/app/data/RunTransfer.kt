@@ -66,6 +66,18 @@ internal data class TransferPreview(val rows: List<TransferRow>, val journal: Ma
     val routeCount get() = rows.count { it.points.isNotEmpty() }
     val setCount get() = rows.count { it.steps.isNotEmpty() }
     val shoeCount get() = rows.mapNotNull { it.shoe.takeIf { id -> id > 0 } }.distinct().size
+    fun missingRoutes(existing: List<RunRecord>): Set<String> {
+        val known = existing.associateBy { it.id }
+        return rows.mapNotNullTo(linkedSetOf()) { item ->
+            val local = known[item.run.id] ?: return@mapNotNullTo null
+            item.run.id.takeIf {
+                item.points.isNotEmpty() && !local.hasRoute && local.timingEvidence == "transferred" &&
+                    local.startedAtMillis == item.run.startedAtMillis && local.finishedAtMillis == item.run.finishedAtMillis &&
+                    local.activeDurationMillis == item.run.activeDurationMillis && local.distanceMeters == item.run.distanceMeters &&
+                    local.watchSource == null && local.indoor == null && local.interrupted == item.run.interrupted
+            }
+        }
+    }
     fun fresh(existing: Set<String>) = rows.filter {
         it.run.id !in existing && it.run.id.removePrefix("restored-") !in existing
     }

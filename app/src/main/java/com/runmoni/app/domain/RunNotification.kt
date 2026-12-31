@@ -51,6 +51,7 @@ internal data class RunNotificationContent(
                 saving || blocked -> "앱을 열어 저장 상태를 확인해 주세요"
                 run.phase == RunPhase.RECOVERY -> "저장한 지점에서 이어갈 수 있어요"
                 run.phase == RunPhase.PAUSED -> "러닝 시간과 거리를 잠시 멈췄어요"
+                run.alternativeFix -> "대체 위치 · 현재 속도 —"
                 speed == null -> "GPS 신호 확인 중 · 현재 속도 —"
                 else -> String.format(Locale.KOREA, "현재 %.1f km/h · 페이스 %s /km", speed * 3.6,
                     pace?.let { "%d:%02d".format(Locale.KOREA, it / 60, it % 60) } ?: "—")

@@ -27,7 +27,7 @@ internal object TreadmillReader {
         }
     }
 
-    data class Detection(val result: Treadmill.Reading, val regions: Map<String, Rect>)
+    data class Detection(val result: Treadmill.Reading, val regions: Map<String, Rect>, val rawTime: String? = null)
 
     suspend fun recognize(photo: Bitmap): Treadmill.Reading = detect(photo).result
 
@@ -68,7 +68,7 @@ internal object TreadmillReader {
                 }
                 matches.singleOrNull()?.boundingBox?.let { regions[key] = Rect(it) }
             }
-            return Detection(reading, regions)
+            return Detection(reading, regions, Treadmill.sourceTime(lines, reading.time))
         }
         try {
             val original = parse(photo)
@@ -87,7 +87,9 @@ internal object TreadmillReader {
                 mono.setPixels(row,0,row.size,0,y,row.size,1)
             }
             val contrasted = parse(mono)
-            Detection(Treadmill.reconcile(original.result, contrasted.result), contrasted.regions + original.regions)
+            val result = Treadmill.reconcile(original.result, contrasted.result)
+            Detection(result, contrasted.regions + original.regions,
+                (original.rawTime ?: contrasted.rawTime).takeIf { result.time != null })
         } finally {
             client.close()
         }

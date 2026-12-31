@@ -21,7 +21,7 @@ internal class TrainingCalendar(
     }.sortedBy { it.date }
 
     fun destinations(slot: TrainingSlot, today: LocalDate): List<LocalDate> {
-        if (slot.date < today || slot !in slots) return emptyList()
+        if (slot !in slots) return emptyList()
         return (0L..41L).map { start.plusDays(it) }.filter { d -> d >= today && slots.none { it.date == d } }
     }
 }
@@ -72,6 +72,32 @@ internal data class TrainingReviewData(
             val done = previous.done(plan.repeats)
             val cool = if (done && plan.bookends) TrainingSegment(0, meters - previous.meters, millis - previous.millis) else null
             return TrainingReviewData(warmup, sets, cool, done && (cool == null || cool.millis >= 300_000L))
+        }
+    }
+}
+
+/** Compare full workouts only when they both reached the requested scope.
+ * On unequal repeats, use just the first N recorded fast segments from each run. */
+internal data class TrainingComparison(val currentMillis: Long, val previousMillis: Long, val fastSets: Int? = null) {
+    companion object {
+        fun between(current: RunRecord, plan: OutdoorTraining, review: TrainingReviewData,
+                    previous: RunRecord, prior: OutdoorTraining, earlier: TrainingReviewData): TrainingComparison? {
+            if (current.interrupted || previous.interrupted || current.activeDurationMillis <= 0 ||
+                previous.activeDurationMillis <= 0 || plan.lesson != prior.lesson) return null
+            if (plan.lesson == OutdoorLesson.REPEATS) {
+                val n = minOf(review.sets.size, earlier.sets.size)
+                if (n == 0) return null
+                if (!review.completed || !earlier.completed || plan.repeats != prior.repeats ||
+                    plan.bookends != prior.bookends || plan.skipLast != prior.skipLast) {
+                    return TrainingComparison(review.sets.take(n).sumOf { it.run.millis },
+                        earlier.sets.take(n).sumOf { it.run.millis }, n)
+                }
+            } else {
+                if (plan.lesson == OutdoorLesson.PACE && plan.minutes != prior.minutes) return null
+                if (plan.goal?.progress(current.distanceMeters, current.activeDurationMillis)?.reached != true ||
+                    prior.goal?.progress(previous.distanceMeters, previous.activeDurationMillis)?.reached != true) return null
+            }
+            return TrainingComparison(current.activeDurationMillis, previous.activeDurationMillis)
         }
     }
 }

@@ -36,6 +36,8 @@ internal fun DeviceTransfer(records: List<RunRecord>) {
     val ids = remember(records,hidden) { records.mapTo(mutableSetOf()) { it.id } + hidden }
     val archive = preview
     val fresh = remember(archive,ids) { archive?.fresh(ids).orEmpty() }
+    val missing = remember(archive, records) { archive?.missingRoutes(records).orEmpty() }
+    val supplemental = if (includeRoutes) missing else emptySet()
     val count = records.count { it.watchSource == null && it.activeDurationMillis > 0 }
     fun clearSecrets() {
         password = ""
@@ -59,7 +61,14 @@ internal fun DeviceTransfer(records: List<RunRecord>) {
             perform("저장하지 못했어요. 공간과 기록 수를 확인하고 경로를 빼고 다시 시도하세요.") {
                 withContext(Dispatchers.IO) {
                     try {
-                        val bytes = RunTransfer.encode(records, TrainingJournal(context).prefs.all, routes)
+                        var remainingPoints = 300000
+                        val snapshot = if (!routes) records else records.map { row ->
+                            if (row.watchSource != null || row.indoor != null) row else {
+                                if (row.routePending) require(repository.dao.pointCount(row.id) <= remainingPoints)
+                                repository.hydrate(row).also { remainingPoints -= it.points.size; require(remainingPoints >= 0) }
+                            }
+                        }
+                        val bytes = RunTransfer.encode(snapshot, TrainingJournal(context).prefs.all, routes)
                         try {
                             requireNotNull(context.contentResolver.openOutputStream(uri,"wt")).use { TransferCipher.write(it, bytes, key) }
                         } finally { bytes.fill(0) }
@@ -91,17 +100,20 @@ internal fun DeviceTransfer(records: List<RunRecord>) {
         Button({
             when {
                 archive != null -> perform("복원하지 못했어요. 운동을 마친 뒤 파일을 다시 확인하세요.") {
-                    val n = repository.restoreArchive(context,archive,fresh.map { it.run.id }.toSet(),includeRoutes)
+                    val n = repository.restoreArchive(context,archive,fresh.map { it.run.id }.toSet(),includeRoutes, supplemental)
                     preview = null
-                    "기록 ${n}건을 추가했어요. 기존 기록은 유지했어요."
+                    includeRoutes = false
+                    if (supplemental.isEmpty()) "기록 ${n}건을 추가했어요. 기존 기록은 유지했어요."
+                    else "새 운동 ${n}건 · 기존 운동에 경로 ${supplemental.size}건을 추가했어요."
                 }
                 exporting -> create.launch("runmoni.rmove")
                 else -> open.launch(arrayOf("*/*"))
             }
         }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            enabled = !busy && if (archive != null) fresh.isNotEmpty()
+            enabled = !busy && if (archive != null) fresh.isNotEmpty() || supplemental.isNotEmpty()
             else password.length >= 12 && (!exporting || password == confirm && count > 0)) {
             Text(when {
+                archive != null && supplemental.isNotEmpty() -> "운동 ${fresh.size}건 복원 · 경로 ${supplemental.size}건 추가"
                 archive != null -> "${fresh.size}건 복원"
                 exporting -> "저장 위치 선택"
                 else -> "파일 열고 미리보기"
@@ -124,7 +136,10 @@ internal fun DeviceTransfer(records: List<RunRecord>) {
             Text("${fresh.size}회 · ${distance(fresh.sumOf { it.run.distanceMeters })} km",style = MaterialTheme.typography.headlineMedium)
             SmallNote("세트 기록 ${fresh.count { it.steps.isNotEmpty() }}건 · 사용한 신발 ${fresh.map { it.shoe }.filter { it > 0 }.distinct().size}켤레")
             fresh.take(3).forEach { Text("${dateTime(it.run.startedAtMillis)} · ${duration(it.run.activeDurationMillis)}") }
-            if (archive.routeCount > 0) ToggleRow("GPS 경로 복원", "위치 정보는 이 기기에만 저장해요.", includeRoutes, { includeRoutes = it }, !busy)
+            if (fresh.any { it.points.isNotEmpty() } || missing.isNotEmpty()) {
+                ToggleRow("GPS 경로 복원", "위치 정보는 이 기기에만 저장해요.", includeRoutes, { includeRoutes = it }, !busy)
+                if (missing.isNotEmpty()) SmallNote("경로 없이 옮겼던 운동 ${missing.size}건에 GPS만 추가할 수 있어요. 거리·시간과 합계는 유지돼요.")
+            }
             SmallNote("이미 운동이나 신발이 있으면 가져온 신발은 보관함에서 확인하세요. 복원 기록에는 포인트를 지급하지 않아요.")
         } else {
             if (exporting) {

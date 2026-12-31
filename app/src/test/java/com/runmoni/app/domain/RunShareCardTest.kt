@@ -22,7 +22,11 @@ class RunShareCardTest {
         assertEquals("2026.11.11 (수)", content.date)
         val fields = RunShareContent::class.java.declaredFields
             .filterNot { it.isSynthetic || Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
-        assertEquals(setOf("date", "distance", "duration", "pace", "interrupted", "indoor", "timeOnly"), fields)
+        assertEquals(setOf("date", "distance", "duration", "pace", "interrupted", "indoor", "timeOnly", "watchElapsed"), fields)
+        val watch = RunShareContent.from(record().copy(watchSource="private-watch", elapsedDurationMillis=2100000))!!
+        assertEquals("전체 경과",watch.timeLabel)
+        assertEquals("35:00",watch.duration)
+        assertFalse(watch.toString().contains("private-watch"))
         assertFalse(content.toString().contains("private-run-id"))
         assertFalse(content.toString().contains("127.0"))
         assertFalse(content.toString().contains("777"))

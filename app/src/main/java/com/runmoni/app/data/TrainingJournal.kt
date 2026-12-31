@@ -31,8 +31,11 @@ internal class TrainingJournal(context: Context) {
             edit.putString("lesson.${run.id}", it.encode())
             edit.putLong("lessonDay.${run.id}", dayOf(run.startedAtMillis))
         }
-        val shoe = prefs.getInt("defaultShoe", 0)
-        if (shoe != 0) edit.putInt("shoe.${run.id}", shoe)
+        if (prefs.getString("lastShoeRun", null) != run.id) {
+            val shoe = nextShoe()
+            edit.remove("nextShoe").remove("nextShoeDay").putString("lastShoeRun", run.id)
+            if (shoe != 0 && !prefs.contains("shoe.${run.id}")) edit.putInt("shoe.${run.id}", shoe)
+        }
         edit.apply()
     }
     fun forget(id: String) {
@@ -71,6 +74,31 @@ internal class TrainingJournal(context: Context) {
         return true
     }
 
+    /** Undo only the last move visible to this sheet. Never replace another session. */
+    fun undoMove(original: TrainingSlot, movedTo: LocalDate, records: List<RunRecord>): Boolean {
+        val calendar = calendar() ?: return false
+        val moved = original.copy(date = movedTo)
+        if (moved !in calendar.slots || calendar.slots.any { it.date == original.date } ||
+            completed(moved, records) != null || completed(original, records) != null) return false
+        val offset = ChronoUnit.DAYS.between(calendar.start, original.date)
+        if (offset !in 0L..41L) return false
+        prefs.edit().putInt("offset.${original.key}", offset.toInt()).apply()
+        return true
+    }
+
+    fun nextShoe(): Int {
+        val id = prefs.getInt("nextShoe", -1)
+        if (prefs.getLong("nextShoeDay", -1) == LocalDate.now().toEpochDay() &&
+            (id == 0 || id in activeShoes())) return id
+        return prefs.getInt("defaultShoe", 0)
+    }
+
+    fun chooseNextShoe(id: Int) {
+        if (id != 0 && id !in activeShoes()) return
+        if (id == prefs.getInt("defaultShoe", 0)) prefs.edit().remove("nextShoe").remove("nextShoeDay").apply()
+        else prefs.edit().putInt("nextShoe", id).putLong("nextShoeDay", LocalDate.now().toEpochDay()).apply()
+    }
+
     // 1..3 were the original fixed IDs. Moving the slot pointer preserves all old assignments.
     fun activeShoes() = (1..3).map { prefs.getInt("slot.$it", it) }
     fun archivedShoes(): List<Int> {
@@ -83,6 +111,7 @@ internal class TrainingJournal(context: Context) {
         if (newId !in 4..MAX_SHOES) return
         val edit = prefs.edit().putInt("lastShoe", newId).putInt("slot.$slot", newId)
             .putString("name.$newId", name.trim())
+        if (prefs.getInt("nextShoe", -1) == expectedId) edit.remove("nextShoe").remove("nextShoeDay")
         if (prefs.getInt("defaultShoe", 0) == expectedId) edit.putInt("defaultShoe", newId)
         edit.apply()
     }

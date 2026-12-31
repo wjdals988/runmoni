@@ -24,7 +24,7 @@ import kotlin.math.abs
 
 @Composable
 internal fun ResultRouteFocus(record: RunRecord, history: List<RunRecord>, route: RouteGeometry,
-    selected: RouteGeometry?, onReplay: (() -> Unit)?, openMap: (Int) -> Unit) {
+    selected: RouteGeometry?, onReplay: (() -> Unit)?, openMap: (Int) -> Unit, selectedKilometer: Int = 0) {
     var prior by remember(record,history) { mutableStateOf<RunRecord?>(null) }
     LaunchedEffect(record,history) {
         prior = withContext(Dispatchers.Default) {
@@ -47,7 +47,7 @@ internal fun ResultRouteFocus(record: RunRecord, history: List<RunRecord>, route
     val points = remember(route) { route.points }
     val emphasis = selected ?: marked
     Box(Modifier.fillMaxWidth().height(182.dp).clip(RunmoniShapes.Surface).background(Color(0xFF1A1D22))
-        .clickable(onClickLabel = "지도 보기") { openMap(if (selected == null && marked != null) change?.first ?: 0 else 0) }) {
+        .clickable(onClickLabel = "지도 보기") { openMap(if (selected != null) selectedKilometer else if (marked != null) change?.first ?: 0 else 0) }) {
         Canvas(Modifier.fillMaxSize()) {
             val view = RouteViewport.fit(points,size.width.toDouble(),size.height.toDouble(),24.dp.toPx().toDouble()) ?: return@Canvas
             fun point(p: RouteMapPoint): Offset {
@@ -72,7 +72,7 @@ internal fun ResultRouteFocus(record: RunRecord, history: List<RunRecord>, route
             drawCircle(Color.White,6.dp.toPx(),start)
             drawCircle(Color.Black,3.dp.toPx(),start)
         }
-        Text("지도 보기  ›",Modifier.align(Alignment.BottomEnd).padding(10.dp)
+        Text(if (selected != null) "이 구간 지도  ›" else "지도 보기  ›",Modifier.align(Alignment.BottomEnd).padding(10.dp)
             .background(Color.Black.copy(alpha=.72f),RunmoniShapes.Action).padding(horizontal=12.dp,vertical=7.dp),
             style = MaterialTheme.typography.labelMedium,color=Color.White)
     }

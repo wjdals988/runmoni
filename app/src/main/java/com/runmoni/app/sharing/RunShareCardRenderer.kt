@@ -134,19 +134,21 @@ object RunShareCardRenderer {
                 if (caption != null) y = captionY + caption.height + 12f
                 y += 8f
                 if (content.indoor) line("실내 러닝", 30f, true)
+                if (content.watchElapsed && !content.timeOnly && config.style != RunShareStyle.RECORD)
+                    line("워치 · 전체 경과 기준", 28f)
                 if (content.timeOnly) {
                     line(content.duration, when (config.style) {
                         RunShareStyle.CLEAN -> 124f
                         RunShareStyle.RECORD -> 180f
                         RunShareStyle.STAMP -> 104f
                     }, true)
-                    line("러닝 시간", 32f)
+                    line(content.timeLabel, 32f)
                 } else {
                     line(content.distance, when (config.style) { RunShareStyle.CLEAN -> 124f; RunShareStyle.RECORD -> 180f; RunShareStyle.STAMP -> 104f }, true, true)
                     if (config.style == RunShareStyle.RECORD) {
                         val column = (width - 40f) / 2
                         y += 26f
-                        lines += Line("러닝 시간", 0f, y, column, 26f)
+                        lines += Line(content.timeLabel, 0f, y, column, 26f)
                         lines += Line("평균 페이스 /km", column + 40f, y, column, 26f)
                         y += 66f
                         lines += Line(content.duration, 0f, y, column, 58f, true)

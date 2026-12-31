@@ -3,6 +3,7 @@ package com.runmoni.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -59,6 +60,8 @@ internal fun RouteTileMap(
     recenterRequest: MapRecenterRequest? = null,
     onRecenterApplied: (MapRecenterRequest) -> Unit = {},
     highlightedRoute: RouteGeometry? = null,
+    coursePin: TrackPoint? = null,
+    selectPin: ((TrackPoint) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val source = LocalMapTileSource.current ?: remember(context) { MapTileRepository.get(context) }
@@ -167,6 +170,21 @@ internal fun RouteTileMap(
     val failed = requested.isNotEmpty() && !loading && requested.any { images[it]?.bitmap == null || images[it]?.stale == true }
     Column(modifier.background(RunmoniColors.Paper).testTag("route_canvas")) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { canvasSize = it }
+            .pointerInput(route,selectPin != null,tileSize) {
+                if (selectPin != null) {
+                    detectTapGestures(onLongPress = { press ->
+                        val view = viewport ?: return@detectTapGestures
+                        var radius = 28.dp.toPx().toDouble()
+                        var nearest: TrackPoint? = null
+                        for (point in route) {
+                            val xy = view.screen(point.x,point.y,size.width.toDouble(),size.height.toDouble(),tileSize)
+                            val distance = kotlin.math.hypot(xy.x-press.x,xy.y-press.y)
+                            if (distance < radius) { radius = distance; nearest = point.point }
+                        }
+                        nearest?.let(selectPin)
+                    })
+                }
+            }
             .pointerInput(tileSize, fitRoute, interactiveMap, viewport != null) {
                 if (viewport == null) return@pointerInput
                 detectTransformGestures { centroid, pan, zoom, _ ->
@@ -241,6 +259,11 @@ internal fun RouteTileMap(
                     drawCircle(routeInk, 6.dp.toPx(), at(last.x, last.y))
                     drawCircle(routeHalo, 2.dp.toPx(), at(last.x, last.y))
                     caption("도착", at(last.x, last.y), below = false)
+                }
+                if (coursePin != null) route.find { it.point == coursePin }?.let {
+                    drawCircle(Color.White, 10.dp.toPx(), at(it.x,it.y))
+                    drawCircle(RunCoral, 7.dp.toPx(), at(it.x,it.y))
+                    drawCircle(Color.Black, 3.dp.toPx(), at(it.x,it.y))
                 }
                 validRunners.forEach { runner ->
                     val image = avatars[runner.id] ?: return@forEach

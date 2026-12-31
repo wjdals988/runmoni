@@ -61,10 +61,14 @@ internal data class RepBoundary(val index: Int = 0, val meters: Double = 0.0, va
 internal data class TrainingWeek(val monday: LocalDate, val records: List<RunRecord>, val previousMeters: Double) {
     val meters = records.sumOf { it.distanceMeters }
     val timeOnly = records.isNotEmpty() && records.all { it.lacksMeasuredDistance() }
-    val duration = records.sumOf { it.activeDurationMillis }
+    val duration = records.filter { it.watchSource == null }.sumOf { it.activeDurationMillis }
+    val watchElapsed = records.filter { it.watchSource != null }.sumOf {
+        it.elapsedDurationMillis.takeIf { elapsed -> elapsed > 0 } ?: it.activeDurationMillis
+    }
+    val hasActiveTime = duration > 0
     fun dailyDuration(zone: ZoneId): List<Long> {
         val totals = LongArray(7)
-        records.forEach { totals[Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).dayOfWeek.value - 1] += it.activeDurationMillis }
+        records.filter { it.watchSource == null }.forEach { totals[Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).dayOfWeek.value - 1] += it.activeDurationMillis }
         return totals.toList()
     }
     fun dailyMeters(zone: ZoneId): List<Double> {

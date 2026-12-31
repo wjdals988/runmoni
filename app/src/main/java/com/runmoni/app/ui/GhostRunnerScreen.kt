@@ -48,7 +48,13 @@ internal fun GhostRunnerScreen(record: RunRecord, replay: GhostReplay, avatar: A
     val window = remember(replay, protected) { protected?.let { replay.window(it.segments) } }
     var playing by remember(replay) { mutableStateOf(false) }
     var preview by remember(replay,radius) { mutableStateOf(true) }
-    var progress by remember(replay, radius) { mutableFloatStateOf(.5f) }
+    val context = LocalContext.current.applicationContext
+    val turn = remember(record.id, record.distanceMeters) {
+        com.runmoni.app.data.TurnStore(context).mark(record.id)?.meters
+            ?.takeIf { it > 0 && it < record.distanceMeters }
+            ?.let { (it / record.distanceMeters).toFloat() }
+    }
+    var progress by remember(replay, radius) { mutableFloatStateOf(turn ?: .5f) }
     LaunchedEffect(playing, radius, replay) {
         if (playing) {
             var last = withFrameNanos { it }
@@ -85,9 +91,10 @@ internal fun GhostRunnerScreen(record: RunRecord, replay: GhostReplay, avatar: A
                     }
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        TextButton({menu=true},enabled=ghosts.size>1) {
-                            Text("같은 코스 · ${dateTime(replay.previous.startedAtMillis)}" + if (ghosts.size>1) "  ▾" else "와 비교")
-                        }
+                        val priorDate = dateTime(replay.previous.startedAtMillis)
+                        if (ghosts.size > 1) TextButton({ menu = true }) {
+                            Text("같은 코스 · $priorDate  ▾")
+                        } else Text("같은 코스 · ${priorDate}와 비교", style = MaterialTheme.typography.titleMedium)
                         DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
                             ghosts.forEach { choice ->
                                 DropdownMenuItem(text={Text("${dateTime(choice.previous.startedAtMillis)} · ${duration(choice.previous.activeDurationMillis)}")},
@@ -95,9 +102,13 @@ internal fun GhostRunnerScreen(record: RunRecord, replay: GhostReplay, avatar: A
                             }
                         }
                     }
-                    Text("${distance(record.distanceMeters*progress)} km 지점", style=MaterialTheme.typography.labelMedium)
-                    Slider(progress, {playing=false;progress=it;preview=false},
-                        modifier=Modifier.semantics { contentDescription="비교 거리" })
+                    val leg = when {
+                        turn == null -> "비교 지점"
+                        abs(progress - turn) * record.distanceMeters < 5 -> "반환점"
+                        progress < turn -> "가는 길"
+                        else -> "오는 길"
+                    }
+                    Text("$leg · ${distance(record.distanceMeters * progress)} km", style=MaterialTheme.typography.labelMedium)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(abs(frame.gapSeconds).toString(), color = if (frame.gapSeconds >= 0) RunCoral else RunmoniColors.Ink,
                             fontFamily = RunNumberFont, fontSize = 50.sp)
@@ -107,24 +118,41 @@ internal fun GhostRunnerScreen(record: RunRecord, replay: GhostReplay, avatar: A
                             else -> " 초 · 나란히"
                         }, style = MaterialTheme.typography.titleMedium)
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        for (prior in listOf(false, true)) Column(Modifier.weight(1f)) {
+                            Text(if (prior) "지난 러닝" else "이번 러닝", style = MaterialTheme.typography.labelMedium,
+                                color = if (prior) RunmoniColors.Muted else RunmoniColors.Coral)
+                            Text(duration(if (prior) frame.previousMillis else frame.currentMillis),
+                                fontFamily = RunNumberFont, fontSize = 29.sp)
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = {
                             if (preview || progress >= 1f) progress = 0f
                             preview = false
                             playing = !playing
                         }) { Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "멈춤" else "재생") }
-                        Slider(progress, { preview = false; playing = false; progress = it }, Modifier.weight(1f).semantics { contentDescription = "코스 진행률" },
-                            colors = SliderDefaults.colors(thumbColor = RunCoral, activeTrackColor = RunCoral))
+                        Column(Modifier.weight(1f)) {
+                            Box(Modifier.fillMaxWidth()) {
+                                Slider(progress, { preview = false; playing = false; progress = it },
+                                    Modifier.fillMaxWidth().testTag("ghost_distance").semantics {
+                                        contentDescription = "비교 거리, $leg, ${distance(record.distanceMeters * progress)} km"
+                                    },
+                                    colors = SliderDefaults.colors(thumbColor = RunCoral, activeTrackColor = RunCoral))
+                                if (turn != null) Canvas(Modifier.matchParentSize()) {
+                                    val x = 5.dp.toPx() + (size.width - 10.dp.toPx()) * turn
+                                    drawLine(pastColor, Offset(x, 3.dp.toPx()), Offset(x, 14.dp.toPx()), 3.dp.toPx(), StrokeCap.Round)
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("출발", style = MaterialTheme.typography.labelSmall)
+                                if (turn != null) Text("반환 ${distance(record.distanceMeters * turn)}", style = MaterialTheme.typography.labelSmall)
+                                Text("${distance(record.distanceMeters)} km", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                         TextButton(onClick = { playing = false; progress = 0f }) { Text("처음") }
                     }
-                    Text(String.format(Locale.ROOT, "%.2f / %.2f km", record.distanceMeters * progress / 1000,
-                        record.distanceMeters / 1000), color = RunmoniColors.Muted)
                     HorizontalDivider(color = RunmoniColors.Line)
-                    for (prior in listOf(false, true)) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("●  ", color = if (prior) pastColor else RunCoral)
-                        Text(if (prior) "지난 러닝" else "이번 러닝", Modifier.weight(1f))
-                        Text(duration(if (prior) frame.previousMillis else frame.currentMillis), style = MaterialTheme.typography.titleMedium)
-                    }
                     Text("같은 진행률에서 GPS 시각을 보간한 비교예요. 지난 나의 위치는 이번 경로에 맞춰 표시해요. 보호 반경 ${radius}m 안에선 미니미를 숨겨요.",
                         style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
                     LookPicker(record, session, true)

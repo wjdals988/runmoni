@@ -30,6 +30,36 @@ class RunSpeedPersistenceTest {
         withTimeout(5000) { repository.persistence.first { it.initialized && !it.saving } }
     }
 
+    @Test fun firstWeakFixIsAcquisitionAndNetworkFixCannotClaimSatelliteReception() = runBlocking {
+        val db = database()
+        val repository = RunRepository(db, credit = { _, _ -> })
+        try {
+            ready(repository)
+            repository.begin()
+            val time = System.currentTimeMillis()
+            val id = repository.active.value.id
+            repository.location(fix(time, 127.0).apply { accuracy = 65f })
+            repository.location(fix(time + 1_000, 127.0))
+            assertEquals("continuous", db.runs().get(id)!!.timingEvidence)
+            repository.location(fix(time + 2_000, 127.00005).apply {
+                provider = android.location.LocationManager.NETWORK_PROVIDER
+            })
+            val fallback = repository.active.value
+            assertTrue(fallback.alternativeFix)
+            assertTrue(fallback.gpsStatus.contains("대체 위치"))
+            assertNull(fallback.currentSpeedMetersPerSecond)
+            assertNull(fallback.currentPaceSecondsPerKm)
+            repository.location(fix(time + 3_000, 127.00010))
+            assertFalse(repository.active.value.alternativeFix)
+            repository.interruptLocation("GPS 확인 중")
+            assertNull(repository.active.value.accuracyMeters)
+            repository.tick()
+            assertEquals("gap", db.runs().get(id)!!.timingEvidence)
+            repository.pause()
+            assertEquals("paused", db.runs().get(id)!!.timingEvidence)
+        } finally { repository.close(); db.close() }
+    }
+
     @Test fun missingRecoveryCannotCreateANewRunOrCredit() = runBlocking {
         val db = database()
         val credits = mutableListOf<String>()
@@ -253,7 +283,7 @@ class RunSpeedPersistenceTest {
         } finally { release.complete(Unit); repository.close(); db.close() }
     }
 
-    private fun fix(timeMillis: Long, longitude: Double) = Location("test").apply {
+    private fun fix(timeMillis: Long, longitude: Double) = Location(android.location.LocationManager.GPS_PROVIDER).apply {
         latitude = 37.0
         this.longitude = longitude
         accuracy = 5f

@@ -25,6 +25,12 @@ class RunmoniApplication : Application() {
             val name = community.currentNickname() ?: error("프로필 연결을 확인해 주세요")
             name to com.runmoni.app.data.LocalWallet(this).read().avatar
         }, preferredUid = { sharingPreference.uidForRun(runs.active.value.id) }) }
+    // Keep the listener alive. Only intentional plan edits trigger a widget refresh.
+    private val scheduleListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "turn.rev") com.runmoni.app.widget.RunWidgetPublisher.updateWidgets(this)
+        if (key == "start" || key == "first" || key == "target" || key?.startsWith("offset.") == true)
+            com.runmoni.app.widget.RunWidgetPublisher.trainingChanged(this, runs.records.value)
+    }
     override fun onCreate() {
         super.onCreate()
         java.util.concurrent.ForkJoinPool.commonPool().execute {
@@ -33,6 +39,7 @@ class RunmoniApplication : Application() {
         // A saved choice is UID-bound; only a new live recorder may publish it.
         getSharedPreferences("runmoni", MODE_PRIVATE).edit().putBoolean("publicLocation", false).apply()
         // A new process has no live recorder. Old widget controls must be stale.
+        getSharedPreferences("training_journal", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(scheduleListener)
         com.runmoni.app.widget.RunWidgetPublisher.processStarted(this)
         // WorkManager retains this reconciliation across normal process restarts.
         // No account is created or signed in by scheduling it.

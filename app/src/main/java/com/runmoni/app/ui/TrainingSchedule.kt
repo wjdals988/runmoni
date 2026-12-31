@@ -69,30 +69,65 @@ internal fun TrainingDates(
 }
 
 @Composable
-internal fun UpcomingTraining(today: LocalDate, journal: TrainingJournal, records: List<RunRecord>, canEdit: Boolean, onMoved: (TrainingSlot) -> Unit) {
+internal fun UpcomingTraining(today: LocalDate, journal: TrainingJournal, records: List<RunRecord>, avatar: AvatarStyle, canEdit: Boolean, onMoved: (TrainingSlot) -> Unit) {
     val calendar = remember(journal) { journal.calendar() } ?: return
     val slots = remember(calendar, today, records) {
-        calendar.slots.filter { it.date >= today && journal.completed(it, records) == null }
+        calendar.slots.filter { journal.completed(it, records) == null &&
+            (it.date >= today || calendar.destinations(it,today).isNotEmpty()) }
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var editKey by rememberSaveable { mutableIntStateOf(-1) }
     var target by rememberSaveable { mutableLongStateOf(-1L) }
+    var undo by remember(calendar.start) { mutableStateOf<Pair<TrainingSlot, LocalDate>?>(null) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+    fun move(slot: TrainingSlot, date: LocalDate) {
+        if (journal.move(slot, date, records)) {
+            editKey = -1
+            undo = slot to date
+            feedback = null
+            onMoved(slot)
+        } else {
+            editKey = -1
+            feedback = "일정이 바뀌었어요. 원하는 날짜를 다시 선택해 주세요."
+        }
+    }
+    feedback?.let { SmallNote(it) }
+    if (canEdit) undo?.let { (before, after) ->
+        ValueRow("${after.shortDate}로 이동 완료", "이동 취소", "schedule_undo") {
+            if (journal.undoMove(before, after, records)) onMoved(before.copy(date = after))
+            else feedback = "이미 진행한 훈련이 있거나 일정이 바뀌어 되돌릴 수 없어요."
+            undo = null
+        }
+    }
     if (slots.isEmpty()) return
-    Text("다음 훈련", Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
-    slots.take(if (expanded) slots.size else 1).forEach { slot ->
+    val missed = slots.filter { it.date < today }.asReversed()
+    val next = slots.filter { it.date >= today }
+    val visible = if (expanded) missed + next else missed.take(1) + next.take(1)
+    visible.forEach { slot ->
+        if (slot == missed.firstOrNull() || slot == next.firstOrNull())
+            Text(if (slot.date < today) "놓친 훈련" else "다음 훈련", Modifier.padding(top = 12.dp, bottom = 6.dp),
+                style = MaterialTheme.typography.titleMedium)
         Column(Modifier.fillMaxWidth().background(RunmoniColors.PrimarySoft, RunmoniShapes.Surface).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${slot.date.shortDate}  ·  ${slot.plan.week}주차", style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Coral)
-            Text(slot.plan.lesson.title, style = MaterialTheme.typography.titleMedium)
-            SmallNote(slot.plan.summary())
-            if (canEdit && calendar.destinations(slot, today).isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${slot.date.shortDate}  ·  ${slot.plan.week}주차", style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Coral)
+                    Text(slot.plan.lesson.title, style = MaterialTheme.typography.titleMedium)
+                    SmallNote(slot.plan.summary())
+                }
+                if (slot == missed.firstOrNull()) AvatarMini(avatar, Modifier.size(66.dp,99.dp), decorative = true)
+            }
+            val firstFree = calendar.destinations(slot, today).firstOrNull()
+            if (canEdit && firstFree != null) {
+                if (slot == missed.firstOrNull()) ValueRow("가장 빠른 빈 일정", "${firstFree.shortDate}로 이동",
+                    "move_next_${slot.key}") { move(slot, firstFree) }
                 TextButton(onClick = { editKey = slot.key; target = -1L }, modifier = Modifier.testTag("move_session_${slot.key}"),
                     contentPadding = PaddingValues(0.dp)) { Text("다른 날로 옮기기  ›") }
             }
         }
         Spacer(Modifier.height(6.dp))
     }
-    if (slots.size > 1) TextButton(onClick = { expanded = !expanded }) {
+    if (expanded || slots.size > visible.size) TextButton(onClick = { expanded = !expanded }) {
         Text(if (expanded) "일정 접기" else "남은 일정 ${slots.size}건 보기")
     }
     val editing = slots.singleOrNull { it.key == editKey } ?: return
@@ -101,10 +136,7 @@ internal fun UpcomingTraining(today: LocalDate, journal: TrainingJournal, record
     val date = options.singleOrNull { it.toEpochDay() == target }
     TrainingSheet("훈련 날짜 변경", { editKey = -1 }, footer = {
         Button(onClick = {
-            if (date != null && journal.move(editing, date, records)) {
-                editKey = -1
-                onMoved(editing)
-            }
+            if (date != null) move(editing, date)
         }, enabled = date != null, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("move_confirm")) {
             Text(date?.let { "${it.shortDate}로 이동" } ?: "날짜를 선택하세요")
         }

@@ -14,7 +14,7 @@ import com.runmoni.app.domain.RunPersistenceState
 
 /** Local durability and wallet processing are separate from Google summary backup. */
 @Composable
-internal fun RunPersistenceNotice(state: RunPersistenceState, onRetry: () -> Unit) {
+internal fun RunPersistenceNotice(state: RunPersistenceState, onRetry: (() -> Unit)?) {
     if (state.initialized && state.issue == null && !state.finishing && !state.creditPending && !state.historyUnavailable) return
     val title = when {
         state.issue == RunPersistenceIssue.FINISH -> "마치기 저장을 다시 확인해 주세요"
@@ -35,10 +35,10 @@ internal fun RunPersistenceNotice(state: RunPersistenceState, onRetry: () -> Uni
                 "기기에 기록을 저장하고 있어요. 완료될 때까지 이 화면에서 기다려 주세요."
             else "중단된 러닝이 있는지 확인한 뒤 시작할 수 있어요."
             Text(description, style = MaterialTheme.typography.bodyMedium)
-            if (state.canRetry) OutlinedButton(shape = RunmoniShapes.Action, onClick = onRetry,
+            if (state.canRetry && onRetry != null) OutlinedButton(shape = RunmoniShapes.Action, onClick = onRetry,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("retry_run_save")) {
                 Text(if (state.issue == RunPersistenceIssue.CREDIT) "포인트 처리 다시 시도" else "저장 다시 시도")
-            } else if (state.saving || !state.initialized || state.finishing)
+            } else if (state.saving || !state.initialized || state.finishing && !state.canRetry)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }

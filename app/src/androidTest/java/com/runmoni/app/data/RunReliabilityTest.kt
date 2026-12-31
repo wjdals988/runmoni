@@ -304,7 +304,7 @@ class RunReliabilityTest {
         } finally { repository.close(); db.close() }
     }
 
-    private fun fix(timeMillis: Long, longitude: Double) = Location("test").apply {
+    private fun fix(timeMillis: Long, longitude: Double) = Location(android.location.LocationManager.GPS_PROVIDER).apply {
         latitude = 37.0
         this.longitude = longitude
         accuracy = 5f

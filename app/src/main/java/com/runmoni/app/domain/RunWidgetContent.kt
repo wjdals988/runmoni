@@ -22,7 +22,26 @@ internal data class RunWidgetActions(
     val indoorToken: String? = null,
     val training: String? = null,
     val stage: String? = null,
+    val planStatus: String? = null,
 )
+
+/** Dynamic distance and countdown text should not bypass the launcher's update interval. */
+internal class WidgetRenderGate {
+    private var lastElapsed: Long? = null
+    private var lastState: List<Any?>? = null
+
+    fun reset() { lastState = null; lastElapsed = null }
+
+    fun accept(snapshot: RunWidgetSnapshot, live: Boolean, retryable: Boolean, phaseKey: String?, elapsed: Long): Boolean {
+        val key = listOf(phaseKey, snapshot.runId, snapshot.phase, snapshot.automaticPause, snapshot.blocked,
+            snapshot.finishing, live, retryable)
+        val previous = lastElapsed
+        if (key == lastState && previous != null && elapsed - previous in 0L until 5_000L) return false
+        lastElapsed = elapsed
+        lastState = key
+        return true
+    }
+}
 
 internal data class IndoorWidgetTime(val accumulated: Long, val since: Long?, val boot: Int) {
     fun current(bootCount: Int, elapsed: Long): Boolean =

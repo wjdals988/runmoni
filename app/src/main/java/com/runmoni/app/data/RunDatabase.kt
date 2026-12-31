@@ -54,6 +54,9 @@ interface RunDao {
     suspend fun recentEndpoints(): List<StoredPoint>
 
     @Query("SELECT * FROM runs WHERE finishedAtMillis > 0 AND hiddenBy IS NULL ORDER BY startedAtMillis DESC") fun records(): Flow<List<StoredRun>>
+    @Query("""SELECT id FROM runs WHERE finishedAtMillis > 0 AND hiddenBy IS NULL
+        AND EXISTS (SELECT 1 FROM track_points WHERE runId = runs.id)""")
+    suspend fun routeIds(): List<String>
     @Query("SELECT * FROM runs WHERE hiddenBy = :id") fun alternatives(id: String): Flow<List<StoredRun>>
     @Query("SELECT id FROM runs WHERE hiddenBy IS NOT NULL") fun hiddenIds(): Flow<List<String>>
     @Query("UPDATE runs SET hiddenBy = NULL WHERE hiddenBy = :id") suspend fun separate(id: String)

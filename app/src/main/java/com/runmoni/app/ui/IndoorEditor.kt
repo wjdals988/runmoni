@@ -41,7 +41,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 private data class Scan(val picture: Bitmap, val result: Treadmill.Reading, val taken: Long?,
-    val regions: Map<String, Rect>)
+    val regions: Map<String, Rect>, val rawTime: String? = null)
 
 @Composable
 internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, error: Boolean,
@@ -137,7 +137,7 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                 if (result.count > 0) {
                     val hasInput = recognized || rawTime.isNotBlank() || distance.isNotBlank() ||
                         kcal.isNotBlank() || heart.isNotBlank() || incline.isNotBlank()
-                    val scan = Scan(bitmap, result, if (hasInput) null else photoDate, detection.regions)
+                    val scan = Scan(bitmap, result, if (hasInput) null else photoDate, detection.regions, detection.rawTime)
                     if (hasInput) review = scan else applyScan(scan)
                 } else message = "숫자를 구분하지 못했어요. 입력값을 유지했어요. 직접 입력하거나 다시 촬영하세요."
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -223,6 +223,12 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                     }.show()
                 }
                 if (finish > System.currentTimeMillis()) SmallNote("현재보다 이른 시간을 선택하세요.")
+                accepted?.let { scan ->
+                    scan.result.time?.let { parsed ->
+                        val original = scan.rawTime ?: parsed
+                        SmallNote("사진 판독  $original  →  $parsed")
+                    } ?: SmallNote("사진에서 시간을 확정하지 못했어요. 운동 시간을 직접 확인해 주세요.")
+                }
                 ScanDetail(accepted, accepted?.result?.time, "시간")
                 IndoorField("운동 시간",rawTime,"indoor_time",enabled,KeyboardType.Number,
                     if (millis > 0) duration(millis) else "예시  3024 → 30분 24초",rawTime.isNotBlank() && millis == 0L) {
@@ -347,6 +353,7 @@ internal fun IndoorCorrectionRow(
         else -> (input.toDoubleOrNull()?.takeIf { it > 0 } ?: -1.0) * if (miles) 1609.344 else 1000.0
     }
     val edit = IndoorCommand.Correct(record.id, info.editedAt, millis, meters)
+    var reviewing by remember(edit) { mutableStateOf(false) }
     val start = record.finishedAtMillis - millis - (record.elapsedDurationMillis - record.activeDurationMillis).coerceAtLeast(0)
     val valid = edit.valid() && start > 0
     val changed = millis != record.activeDurationMillis || meters != record.distanceMeters
@@ -359,20 +366,27 @@ internal fun IndoorCorrectionRow(
             if (changed) discard = true else editing = false
         }
     }
+    val overlaps = history.filter { it.watchSource != null && sessionsOverlap(
+        start, record.finishedAtMillis, it.startedAtMillis, it.finishedAtMillis) }
+    fun applyCorrection(decision: OverlapDecision?) {
+        if (busy) return
+        busy = true
+        reviewing = false
+        scope.launch {
+            try {
+                failed = !actions.indoor(edit.copy(decision = decision))
+                if (!failed) editing = false
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { failed = true }
+            finally { busy = false }
+        }
+    }
     TrainingSheet("실내 기록 수정", ::close, footer = {
         if (failed) Text("저장하지 못했어요. 진행 중인 운동이나 변경된 기록이 있는지 확인하세요.",color = MaterialTheme.colorScheme.error)
         Button({
-            busy = true
-            scope.launch {
-                try {
-                    failed = !actions.indoor(edit)
-                    if (!failed) editing = false
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { failed = true }
-                finally { busy = false }
-            }
+            if (overlaps.isEmpty()) applyCorrection(null) else reviewing = true
         }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("indoor_correct_save"), enabled = changed && valid && enabled && !busy) {
-            Text(if (busy) "저장 중" else "수정 적용")
+            Text(if (busy) "저장 중" else if (overlaps.isNotEmpty()) "겹치는 워치 기록 확인" else "수정 적용")
         }
     }) {
         val before = if (record.distanceMeters > 0) "${distance(record.distanceMeters)} km" else "거리 없음"
@@ -393,11 +407,21 @@ internal fun IndoorCorrectionRow(
         if (valid) {
             Text(if (meters > 0) "${distance(meters)} km · ${averagePace(meters, millis)} /km" else "시간만 기록",
                 style = MaterialTheme.typography.titleLarge)
-            SmallNote("${month.monthValue}월 전체 합계  ${distance(peers.sumOf { it.distanceMeters } + meters)} km · ${duration(peers.sumOf { it.activeDurationMillis } + millis)}")
+            if (overlaps.isNotEmpty()) {
+                SmallNote("워치 ${overlaps.size}건과 겹쳐요. 저장 전에 합산할 기록을 선택하세요.")
+            } else {
+                val total = peers.sumOf { it.distanceMeters } + meters
+                val active = peers.filter { it.watchSource == null }.sumOf { it.activeDurationMillis } + millis
+                SmallNote("${month.monthValue}월 수정 후  ${distance(total)} km · 운동 ${duration(active)}")
+            }
         } else SmallNote("거리와 시간, 단위를 다시 확인하세요.")
         if (valid && start != record.startedAtMillis)
             SmallNote("종료 시각을 유지하고 시작 시각을 ${dateTime(start)}로 조정해요.")
         SmallNote("최초 시간과 거리는 이 기기에 남아요.")
+    }
+    if (reviewing && overlaps.isNotEmpty()) {
+        OverlapReview(overlaps, "수정한 실내", meters, millis, false, { reviewing = false },
+            beforeMeters = record.distanceMeters + overlaps.sumOf { it.distanceMeters }, onDecision = ::applyCorrection)
     }
     if (discard) DismissibleAlertDialog({ discard = false }, title = { Text("수정을 취소할까요?") },
         text = { Text("기존 기록을 그대로 유지해요.") },

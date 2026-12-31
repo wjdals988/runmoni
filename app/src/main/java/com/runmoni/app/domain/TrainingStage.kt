@@ -11,7 +11,7 @@ internal data class TrainingStage(val title: String, val value: String, val unit
         fun from(run: ActiveRun, plan: OutdoorTraining, rep: RepBoundary): TrainingStage? {
             val elapsed = (run.activeDurationMillis - rep.millis).coerceAtLeast(0)
             val set = "${rep.number.coerceAtMost(plan.repeats)}/${plan.repeats}"
-            val reliable = run.accuracyMeters?.let { it in 0f..30f } == true
+            val reliable = !run.alternativeFix && run.accuracyMeters?.let { it in 0f..30f } == true
             val after = if (plan.bookends) "다음  ·  정리 운동 5분" else "마지막 구간"
             fun timed(title: String, length: Long, next: String): TrainingStage {
                 val left = (length - elapsed).coerceAtLeast(0)
@@ -26,8 +26,8 @@ internal data class TrainingStage(val title: String, val value: String, val unit
                     val current = run.currentPaceSecondsPerKm?.takeIf { reliable && run.distanceMeters >= 50 }
                     val diff = ((run.activeDurationMillis - run.distanceMeters * plan.paceSeconds)/1000).roundToInt()
                     val hint = when {
-                        current == null -> "신호가 안정되면 안내해요"
                         run.distanceMeters >= 5000 -> "5 km 도달"
+                        current == null -> "신호가 안정되면 안내해요"
                         current < plan.paceSeconds-5 -> "조금 천천히"
                         current > plan.paceSeconds+5 -> "조금 빠르게"
                         else -> "목표 범위 안"
@@ -69,16 +69,17 @@ internal class TimedReminders {
         val period = minutes * 60000L
         val goal = run.goal?.progress(run.distanceMeters,now)?.reached == true
         val done = cooldownDone(run,plan,rep)
-        val message = when {
-            goal && !goalMet -> "목표에 도달했어요."
-            done && !cooled -> "정리 운동을 마쳤어요."
-            minutes in 5..180 && now/period > prior/period ->
-                if (snack) "간식 알림 시간이에요." else "물 마실 시간이에요."
-            else -> null
+        if (run.phase != RunPhase.RUNNING) return null
+        // A single utterance preserves coincident reminders even with QUEUE_FLUSH.
+        val message = buildList {
+            if (goal && !goalMet) add("목표에 도달했어요.")
+            if (done && !cooled) add("정리 운동을 마쳤어요.")
+            if (minutes in 5..180 && now/period > prior/period)
+                add(if (snack) "간식 알림 시간이에요." else "물 마실 시간이에요.")
         }
         prior = now
         goalMet = goalMet || goal
         cooled = cooled || done
-        return message.takeIf { run.phase == RunPhase.RUNNING }
+        return message.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }
 }

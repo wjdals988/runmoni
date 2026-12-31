@@ -31,16 +31,14 @@ internal fun TrainingReview(record: RunRecord, records: List<RunRecord>, prepare
     val plan = journal.lesson(record.id) ?: return
     val review = remember(record, journal) { journal.review(record, plan) }
     val previous = remember(records, record, journal) {
-        records.asSequence().filter { it.id != record.id && it.reflection?.effort != null &&
-            it.startedAtMillis < record.startedAtMillis && !it.interrupted && it.activeDurationMillis > 0 &&
-            journal.lesson(it.id)?.let { prior ->
-                prior.lesson == plan.lesson && when (plan.lesson) {
-                    OutdoorLesson.REPEATS -> prior.repeats == plan.repeats && prior.bookends == plan.bookends &&
-                        prior.skipLast == plan.skipLast && journal.review(it, prior).completed
-                    OutdoorLesson.EASY -> it.distanceMeters >= 3000
-                    OutdoorLesson.PACE -> prior.minutes == plan.minutes && it.distanceMeters >= 5000
-                }
-            } == true }.maxByOrNull { it.startedAtMillis }
+        records.asSequence().filter { it.id != record.id &&
+            it.startedAtMillis < record.startedAtMillis && !it.interrupted && it.activeDurationMillis > 0 }
+            .sortedByDescending { it.startedAtMillis }.firstNotNullOfOrNull { priorRecord ->
+                val prior = journal.lesson(priorRecord.id) ?: return@firstNotNullOfOrNull null
+                if (prior.lesson != plan.lesson) return@firstNotNullOfOrNull null
+                TrainingComparison.between(record, plan, review, priorRecord, prior, journal.review(priorRecord, prior))
+                    ?.let { priorRecord to it }
+            }
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("training_review"),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -61,9 +59,13 @@ internal fun TrainingReview(record: RunRecord, records: List<RunRecord>, prepare
             SmallNote(plan.summary())
         }
         if (previous != null) {
-            Text("지난 같은 훈련과 비교", style = MaterialTheme.typography.titleMedium)
-            SmallNote("${dateTime(previous.startedAtMillis)}  ·  ${duration(previous.activeDurationMillis)}  ·  ${previous.reflection?.effort?.label}")
-            SmallNote("이번 훈련  ·  ${duration(record.activeDurationMillis)}  ·  ${record.reflection?.effort?.label ?: "강도 미입력"}")
+            val (prior, times) = previous
+            Text(times.fastSets?.let { "공통 첫 ${it}세트 · 빠른 구간 합계" } ?: "지난 같은 훈련과 비교",
+                style = MaterialTheme.typography.titleMedium)
+            SmallNote("${dateTime(prior.startedAtMillis)}  ·  ${duration(times.previousMillis)}")
+            SmallNote("이번 훈련  ·  ${duration(times.currentMillis)}")
+            if (prior.reflection?.effort != null || record.reflection?.effort != null)
+                SmallNote("전체 운동 강도  ·  지난번 ${prior.reflection?.effort?.label ?: "미입력"}  ·  이번 ${record.reflection?.effort?.label ?: "미입력"}")
         }
         if (prepareAgain != null) Button(onClick = prepareAgain, shape = RunmoniShapes.Action,
             colors = ButtonDefaults.buttonColors(containerColor = RunCoral, contentColor = Color.Black),
