@@ -28,7 +28,7 @@ class RunningSetTest {
         val assets = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .map { File(it, "app/src/main/assets/avatars/sets") }.first { it.isDirectory }
         val slot = AvatarCatalogue.slots.single { it.key == "costume" }
-        assertEquals((6..24).toList(), RunningSet.entries.map { it.costume }.sorted())
+        assertEquals((6..42).toList(), RunningSet.entries.map { it.costume }.sorted())
         for (kit in RunningSet.entries) {
             assertEquals(kit.label, slot.variants[kit.costume])
             assertEquals(0, AvatarCatalogue.price(kit.costume))

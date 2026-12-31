@@ -18,6 +18,24 @@ class IndoorRunTest {
         assertNull(Treadmill.read(listOf("09:60","0.00 km")).time)
         assertNull(Treadmill.read(listOf("DISTANCE 2 km","1 MI")).distance)
     }
+    @Test fun averageBelongsToTheHeartLabelAndNotAnotherConsoleColumn() {
+        assertNull(Treadmill.read(listOf("AVG SPEED 10.1 KM/H","HR 165")).heart)
+        assertNull(Treadmill.read(listOf("AVG SPEED 10.1 KM/H HR 165 BPM")).heart)
+        assertEquals("143", Treadmill.read(listOf("AVERAGE HEART RATE 143 BPM")).heart)
+        assertEquals("134", Treadmill.read(listOf("평균 심박수 134")).heart)
+    }
+    @Test fun paceCannotSuppressElapsedTimeOrDetermineTheDistanceUnit() {
+        val sameRow = Treadmill.read(listOf("TIME 30:24 PACE 05:56 /MI","DISTANCE 5.12 KM"))
+        assertEquals("00:30:24", sameRow.time)
+        assertEquals("5.12", sameRow.distance)
+        assertFalse(sameRow.confirmUnit)
+        assertFalse(sameRow.miles)
+        assertEquals("00:30:24", Treadmill.read(listOf("TIME PACE","30:24 05:56")).time)
+        val missingUnit = Treadmill.read(listOf("DISTANCE 3.18", "SPEED 6.3 MPH"))
+        assertEquals("3.18", missingUnit.distance)
+        assertTrue(missingUnit.confirmUnit)
+        assertNull(Treadmill.read(listOf("SPEED 7 MI/H")).distance)
+    }
     @Test fun timerSurvivesPauseButNeverCountsRebootAsExercise() {
         val clock = IndoorTimer("a",1000,12000,999L,3,null,null)
         assertEquals(15000L,clock.active(3999L,3))

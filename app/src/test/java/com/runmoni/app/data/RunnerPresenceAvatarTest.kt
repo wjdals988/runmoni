@@ -24,12 +24,12 @@ class RunnerPresenceAvatarTest {
     }
 
     @Test fun everyCatalogueIdIncluding39AppendedItemsDecodesWithoutChangingItsSlot() {
-        assertEquals(131, AvatarCatalogue.slots.sumOf { it.variants.size })
+        assertEquals(167, AvatarCatalogue.slots.sumOf { it.variants.size })
         assertEquals(AvatarCatalogue.slots.map { it.key }, appended.keys.toList())
         assertEquals(39, appended.values.sumOf { it.count() })
         appended.forEach { (slot, ids) ->
             assertEquals(3, ids.count())
-            assertEquals(ids.last + 1 + StudioCollection.inSlot(slot).size + (if (slot == "costume") 16 else 0),
+            assertEquals(ids.last + 1 + StudioCollection.inSlot(slot).size + (when (slot) { "costume" -> 34; "headwear" -> 10; "eyewear" -> 8; else -> 0 }),
                 AvatarCatalogue.slots.first { it.key == slot }.variants.size)
         }
         for (slot in AvatarCatalogue.slots) for (id in slot.variants.indices) {
@@ -38,6 +38,16 @@ class RunnerPresenceAvatarTest {
             for (other in AvatarCatalogue.slots)
                 assertEquals("${slot.key}:$id changed ${other.key}", if (other.key == slot.key) id else 0,
                     decoded!!.variantFor(other.key))
+        }
+    }
+
+    @Test fun clubAccessoriesStayWithinPublicMapLimits() {
+        for (hat in 10..19) for (lens in 8..15) {
+            val avatar = AvatarStyle(costume = 42, headwear = hat, eyewear = lens)
+            val wire = RunnerPresenceRepository.publicAvatar(avatar)
+            assertTrue(wire["headwear"] as Int in 1..6)
+            assertTrue(wire["eyewear"] as Int in 1..6)
+            assertTrue(wire["costume"] as Int in 6..8)
         }
     }
 

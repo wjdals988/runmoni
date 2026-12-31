@@ -50,7 +50,7 @@ private class RunnerPose(
     private fun glasses(left: Float, top: Float, sx: Float, sy: Float) {
         if (goggles == RunningGoggles.NONE) return
         val (x, y) = eye
-        // The seven 340×148 plates share the same near-eye anchor (158, 76).
+        // The 340×148 plates share the same near-eye anchor (158, 76).
         // Match lens spacing to the portrait before applying its head transform.
         val widthScale = sx * if (girl) .47f else .5f
         val heightScale = sy * .5f
@@ -100,6 +100,11 @@ private class RunnerPose(
                 lineTo(-200f,500f)
                 close()
             })
+        } else if (headwear.cap) {
+            // Hide only the crown under a closed cap. Preserve the ponytail
+            // behind its opening and the side locks below the brim.
+            c.clipPath(path(-200,-150,114,-150,114,12,109,34,115,65,177,59,227,89,
+                241,125,251,146,266,160,500,200,500,500,-200,500).apply { close() })
         }
         if (replace) {
             // Keep the full ponytail on the original sprite, outside the visor.
@@ -233,6 +238,7 @@ private class RunnerPose(
                 flutter("lining",RectF(37f,235f,198f,327f),4f,hem=true,lag=.65)
             }
         }
+        if (set.costume >= 25) upperBody { local(0,bob) { backDetail() } }
         leg(near,true)
         upperBody {
             // The collar and chin share a pivot so the neck never stretches.
@@ -309,6 +315,57 @@ private class RunnerPose(
             }
             glasses(left,261f+bob-height,scale,height/body.height)
             arm(near,true)
+        }
+    }
+
+    // Pin the load-bearing seam to the torso. Only the free ends lag behind it.
+    private fun backDetail() {
+        val lag = (7*sin(phase - .68)).roundToInt()
+        val a = set.accent
+        val b = set.trim
+        val d = set.detail
+        when (set) {
+            RunningSet.GYM -> {
+                form(path(110,185,91,186,67+lag,232,81+lag,239,105,202),b,2)
+                line(d,4,70+lag,226,83+lag,232)
+            }
+            RunningSet.RAIN -> {
+                form(path(110,184,84,180,65,188,82,205,58+lag,245,101,256,122,204),a,3)
+                line(b,5,75,188,91,195,98,196)
+                line(d,3,63+lag,243,88,250)
+            }
+            RunningSet.COURIER, RunningSet.RIDGE -> local(84,210,lag*.4f) {
+                form(path(-27,-22,10,-27,20,32,-17,39,-30,30,-34,-11),d,3)
+                form(path(-32,-15,8,-21,7,0,-23,7),a,2)
+                line(b,4,-27,-8,-5,-12)
+                line(b,4,-21,12,-16,27,-4,25)
+                dot(-13,3,3,b)
+            }
+            RunningSet.ISLAND, RunningSet.MOONLIGHT -> {
+                form(path(105,239,97,251,76+lag,281,64+lag,270,91,238),b,2)
+                line(d,3,70+lag,267,81+lag,274)
+            }
+            RunningSet.BUNNY -> {
+                for (i in 0..1) local(97,187+i*12,lag*.9f-i*24f) {
+                    form(Path().apply {
+                        moveTo(0f,0f)
+                        cubicTo(-20f,-18f,-64f,-19f,-54f,4f)
+                        quadTo(-50f,13f,-29f,6f)
+                        lineTo(-2f,13f)
+                    },a,3)
+                    line(d,5,-46,0,-32,-4,-16,1)
+                }
+                form(path(109,179,68,183,59,200,82,222,116,209),b,3)
+                dot(70,220,12,a)
+                dot(68,215,5,PAPER)
+            }
+            RunningSet.COMET -> {
+                form(path(103,182,69,194,26,245+lag,59,237,45,257+lag,100,238,121,189),a,3)
+                line(b,6,89,194,69,217,39,238+lag)
+                line(d,2,87,212,67,231,55,244+lag)
+                dot(61,224,4,d)
+            }
+            else -> Unit
         }
     }
 
@@ -450,7 +507,7 @@ private class RunnerPose(
             RunningSet.TRAIL,RunningSet.CAMP -> 0xffc761
             else -> PAPER
         }
-        val cargo = set==RunningSet.CAMP || set==RunningSet.TRAIL
+        val cargo = set==RunningSet.CAMP || set==RunningSet.TRAIL || set==RunningSet.RIDGE
         val shade = if(near) base else mix(base,INK,47)
         val swing = atan2((step.kx-hip).toFloat(),(step.ky-281-bob).toFloat())
         val a = if(swing>0) swing*.60f else swing*.83f
@@ -606,13 +663,17 @@ private class RunnerPose(
                 },pen)
             }
             if (beach || tuxedo) return@local
-            val edge = length - if (tight) 15 else 24
+            val edge = length - when { set == RunningSet.SPLIT -> 34; tight -> 15; else -> 24 }
             c.save()
             val mask = Path(contour)
             mask.offset(-p.kx.toFloat(),-p.ky.toFloat())
             mask.transform(Matrix().apply { setRotate(-lower) })
             c.clipPath(mask)
-            val knit = if (set == RunningSet.TRAIL) 0x365041 else if (front) PAPER else 0xc6b5c6
+            val knit = when (set) {
+                RunningSet.TRAIL -> 0x365041
+                RunningSet.RIDGE, RunningSet.SPLIT -> set.trim
+                else -> if (front) PAPER else 0xc6b5c6
+            }
             form(path(-18,edge,0,edge+2,18,edge,18,length+6,-18,length+6),knit,1)
             line(if (set == RunningSet.TRAIL) 0xffaf32 else bottom,3,-14,edge+4,0,edge+6,14,edge+4)
             c.restore()
@@ -681,6 +742,15 @@ private class RunnerPose(
     // rear rim under the deltoid so it cannot reappear as a second shoulder.
     private fun fittedTop(bounds: RectF) {
         if (set != RunningSet.BEACH) {
+            // A continuous under-panel behind the printed top covers its cut edge
+            // down to the waistband, even when the pelvis counter-rotates.
+            form(Path().apply {
+                moveTo(99f,191f)
+                quadTo(87f,223f,96f,251f)
+                quadTo(122f,256f,145f,249f)
+                lineTo(150f,211f)
+                lineTo(130f,186f)
+            },mix(set.accent,INK,18),2)
             sideInset(set.accent, if (set.sleeves || set == RunningSet.CAMP) 86f else 92f)
         }
         c.save()
@@ -788,12 +858,32 @@ private class RunnerPose(
                     addOval(96f,174f+bob,136f,223f+bob,Path.Direction.CW)
                 })
                 tuxedo -> c.clipOutRect(118f,y+2,138f,sy+7f)
-                long -> c.clipOutRect(108f,y-2f,135f,sy+3f)
+                long -> c.clipOutPath(Path().apply {
+                    moveTo(105f,y-3)
+                    lineTo(136f,y-3)
+                    lineTo(133f,sy+10f)
+                    quadTo(112f,sy+1f,105f,y-3)
+                })
             }
             form(contour,arm,3,dark)
             c.restore()
             form(contour,arm,0,dark)
-            if (!wedding && !bare) {
+            if (long && !tuxedo) {
+                // One curved raglan seam follows the collar and upper arm,
+                // with no second armhole or circular border at the shoulder.
+                c.save()
+                c.clipPath(contour)
+                val seam = Path().apply {
+                    moveTo(116f,y)
+                    quadTo(sx-9f,sy-21f,sx-11f,sy-5f)
+                    quadTo(sx-10f,sy+2f,sx+(ex-sx)*.55f-6f,sy+(ey-sy)*.55f)
+                }
+                brush(mix(fabric,INK,28),if (set.costume>=25) 8 else 4)
+                c.drawPath(seam,pen)
+                brush(if (set.costume>=25) set.trim else mix(fabric,PAPER,35),if (set.costume>=25) 5 else 2)
+                c.drawPath(seam,pen)
+                c.restore()
+            } else if (!wedding && !bare) {
                 // Bind the edge of the garment to the visible arm rather than
                 // rotating a second sleeve outline over the shoulder.
                 c.save()
@@ -839,7 +929,17 @@ private class RunnerPose(
                 dot(x,2,1,PAPER)
             }
         }
-        if (long) form(fist,skin,3,ROSE)
+        if (long && !tuxedo) {
+            c.save()
+            c.clipPath(contour)
+            local(hx,hy,wristAngle-38f) {
+                line(mix(fabric,INK,42),10,-18,-13,-19,14)
+                line(if (set.costume>=25) set.detail else mix(fabric,PAPER,36),3,-21,-11,-22,11)
+            }
+            c.restore()
+        }
+        val mitt = set == RunningSet.WHITEOUT
+        if (long) form(fist,if (mitt) set.trim else skin,3,if (mitt) INK else ROSE)
         val shoulderAngle = atan2((ey-sy).toFloat(),(ex-sx).toFloat()) * 180f / PI.toFloat()
         c.save()
         if (!wedding) c.clipPath(contour)
@@ -863,6 +963,11 @@ private class RunnerPose(
         }
         c.restore()
         local(hx,hy,wristAngle) {
+            if (mitt) {
+                line(set.detail,3,-9,-7,-3,-3,5,-8)
+                line(PAPER,2,-6,2,3,6,11,1)
+                return@local
+            }
             line(0xd86563,2,14,-5,8,-6,2,-2,3,2,9,1,14,3)
             line(0xd86563,2,5,2,5,6,11,7)
             line(0xd86563,2,-12,-5,-6,2,-1,0,-3,-6,-8,-10)

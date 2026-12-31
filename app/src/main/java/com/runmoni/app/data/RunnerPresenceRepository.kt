@@ -216,6 +216,12 @@ class RunnerPresenceRepository(
                 require(AvatarCatalogue.valid(slot.key, selected))
                 // Older readers reject an entire marker if a variant is unknown.
                 val shared = if (slot.key == "costume" && selected >= 9) avatar.runningSet.sharedCostume
+                    else if (slot.key == "eyewear" && selected >= 8) 1 + (selected - 8) % 6
+                    else if (slot.key == "headwear" && selected >= 10) when (selected) {
+                        11, 15, 18, 19 -> 3
+                        12, 17 -> 2
+                        else -> 1
+                    }
                     else StudioCollection.item(slot.key, selected)?.sharedVariant ?: selected
                 put(slot.key, shared)
             }

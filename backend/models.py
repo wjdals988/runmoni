@@ -33,15 +33,15 @@ class Avatar(Model):
     bottom: int = Field(default=0, ge=0, le=11)
     shoes: int = Field(default=0, ge=0, le=10)
     accessory: int = Field(default=0, ge=0, le=3)
-    eyewear: int = Field(default=0, ge=0, le=7)
+    eyewear: int = Field(default=0, ge=0, le=15)
     wrist: int = Field(default=0, ge=0, le=6)
     waist: int = Field(default=0, ge=0, le=7)
     hydration: int = Field(default=0, ge=0, le=7)
     face: int = Field(default=0, ge=0, le=6)
     socks: int = Field(default=0, ge=0, le=7)
-    headwear: int | None = Field(default=None, ge=0, le=9)
+    headwear: int | None = Field(default=None, ge=0, le=19)
     ear: int | None = Field(default=None, ge=0, le=6)
-    costume: int = Field(default=0, ge=0, le=24)
+    costume: int = Field(default=0, ge=0, le=42)
     runningKitColors: RunningKitColors = Field(default_factory=RunningKitColors)
 
 

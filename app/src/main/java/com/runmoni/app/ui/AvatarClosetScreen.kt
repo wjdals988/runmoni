@@ -5,6 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -23,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -37,13 +42,38 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
     val motionAllowed = rememberPageAnimationsEnabled()
     val isPlaying = playing && motionAllowed
     var slot by rememberSaveable { mutableStateOf("costume") }
-    val worn = profile.avatar.runningSet
+    val avatar = profile.avatar
+    val context = LocalContext.current.applicationContext
+    val library = remember(context) { ClosetLibrary(context) }
+    val initialKey = rememberSaveable { ClosetLook(avatar).key }
+    val initial = remember(initialKey) { ClosetLook.decode(initialKey) }
+    var compare by rememberSaveable { mutableStateOf(false) }
+    var saved by rememberSaveable { mutableStateOf(false) }
+    val grids = mapOf("costume" to rememberLazyGridState(), "headwear" to rememberLazyGridState(),
+        "eyewear" to rememberLazyGridState())
+    fun wear(look: ClosetLook) {
+        actions.equipOutfit(look.costume, look.hat, look.glasses)
+        saved = false
+        compare = false
+    }
+    if (saved) ClosetLibrarySheet(library, avatar, ::wear) { saved = false }
+    if (compare && initial != null) CompareLooks(initial.preview(avatar), avatar, isPlaying,
+        restore = { wear(initial) }, dismiss = { compare = false })
     val insets = legacyEditablePageWindowPolicy() ?: WindowInsets.safeDrawing.union(WindowInsets.ime)
     BackHandler(onBack = onDismiss)
     Surface(Modifier.fillMaxSize().testTag("form_dialog"), color = RunmoniColors.Cream) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(insets).testTag("closet_safe_content"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             PageTopBar("옷장", onDismiss, closeTag = "closet_close", trailingInset = pageGutter(), actions = {
+                    IconButton(onClick = {
+                        val next = RunningSet.entries.filter { it != avatar.runningSet }.random()
+                        wear(ClosetLook(next.costume, RunningHeadwear.entries.random().id, RunningGoggles.entries.random().id))
+                    }, modifier = Modifier.testTag("closet_shuffle")) {
+                        Icon(Icons.Outlined.Shuffle, "랜덤 코디 입기")
+                    }
+                    IconButton(onClick = { saved = true }, modifier = Modifier.testTag("closet_library")) {
+                        Icon(Icons.Outlined.Bookmarks, "코디 저장 및 불러오기")
+                    }
                     IconButton(onClick = { playing = !playing }, enabled = motionAllowed, modifier = Modifier.size(48.dp)
                         .semantics { stateDescription = when {
                             !motionAllowed -> "시스템 설정으로 멈춤"
@@ -58,26 +88,37 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
             BoxWithConstraints(Modifier.widthIn(max = 520.dp).fillMaxSize().padding(horizontal = pageGutter())) {
                 val compact = maxHeight < 540.dp
                 val scrollAll = maxHeight < 380.dp || LocalDensity.current.fontScale > 1.4f
-                val page = if (scrollAll) Modifier.verticalScroll(rememberScrollState()) else Modifier
-                Column(page, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val preview: @Composable () -> Unit = {
                     GenderSelector(profile, actions, Modifier.fillMaxWidth())
+                    val worn = avatar.runningSet
                     Row(Modifier.fillMaxWidth().clip(RunmoniShapes.Action).background(worn.tint())
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        AvatarMini(profile.avatar, Modifier.weight(1f).height(if (compact) 112.dp else 164.dp)
-                            .testTag("closet_avatar_preview"), running = isPlaying)
+                        AvatarMini(avatar, Modifier.weight(1f).height(if (compact) 112.dp else 164.dp)
+                            .testTag("closet_avatar_preview"), running = isPlaying && !compare && !saved)
                         Column(Modifier.weight(1.2f).padding(start = 8.dp)) {
-                            Text("착용 중", style = MaterialTheme.typography.labelMedium, color = Color(0xff514b50))
+                            val ink = Color(0xff211e24)
+                            val muted = Color(0xff514b50)
+                            Text("착용 중", style = MaterialTheme.typography.labelMedium, color = muted)
                             Text(worn.label, style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xff211e24), fontWeight = FontWeight.Bold)
-                            val hat = profile.avatar.runningHeadwear
+                                color = ink, fontWeight = FontWeight.Bold)
+                            val hat = avatar.runningHeadwear
                             if (hat != RunningHeadwear.NONE) Text(hat.label,
-                                style = MaterialTheme.typography.bodySmall, color = Color(0xff514b50))
-                            val glasses = profile.avatar.goggles
+                                style = MaterialTheme.typography.bodySmall, color = muted)
+                            val glasses = avatar.goggles
                             if (glasses != RunningGoggles.NONE) Text(glasses.label,
-                                style = MaterialTheme.typography.bodySmall, color = Color(0xff514b50))
+                                style = MaterialTheme.typography.bodySmall, color = muted)
+                            if (initial != null && initial != ClosetLook(avatar)) {
+                                TextButton(onClick = { compare = true }, contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.testTag("closet_compare")) {
+                                    Text("처음 코디와 비교", color = ink, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
                         }
                     }
+                }
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!scrollAll) preview()
                     Row(Modifier.fillMaxWidth().selectableGroup()) {
                         listOf("costume" to "의상", "headwear" to "모자·밴드", "eyewear" to "고글").forEach { (key, label) ->
                             val selected = slot == key
@@ -94,9 +135,16 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                             }
                         }
                     }
+                    val grid = grids.getValue(slot)
                     key(slot) {
-                        val list = if (scrollAll) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState())
-                        OutfitGrid(profile.avatar, actions, slot, list.testTag("closet_item_list"))
+                        OutfitGrid(avatar, actions, slot, grid, library.favorites,
+                            favorite = { id ->
+                                val pin = id !in library.favorites
+                                library.toggleFavorite(id)
+                                if (pin) grid.requestScrollToItem(if (scrollAll) 1 else 0)
+                            },
+                            header = if (scrollAll) preview else null,
+                            modifier = Modifier.weight(1f).testTag("closet_item_list"))
                     }
                 }
             }
@@ -104,10 +152,30 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
     }
 }
 
+@Composable
+private fun CompareLooks(before: AvatarStyle, after: AvatarStyle, playing: Boolean, restore: () -> Unit, dismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text("코디 비교") }, text = {
+        Row(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("처음" to before, "지금" to after).forEach { (label, style) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, style = MaterialTheme.typography.titleSmall)
+                    MiniMi(style, Modifier.fillMaxWidth().height(160.dp).clip(RunmoniShapes.Action)
+                        .background(style.runningSet.tint()), running = playing, description = null)
+                    Text(style.runningSet.label, style = MaterialTheme.typography.bodyMedium)
+                    if (style.runningHeadwear != RunningHeadwear.NONE) Text(style.runningHeadwear.label)
+                    if (style.goggles != RunningGoggles.NONE) Text(style.goggles.label)
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = dismiss) { Text("지금 코디 유지") } },
+        dismissButton = { TextButton(onClick = restore, modifier = Modifier.testTag("closet_restore")) { Text("처음 코디 입기") } })
+}
+
 private data class Choice(val id: Int, val name: String, val avatar: AvatarStyle)
 
 @Composable
-private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, modifier: Modifier) {
+private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, grid: LazyGridState,
+    favorites: Set<String>, favorite: (String) -> Unit, header: (@Composable () -> Unit)?, modifier: Modifier) {
     val accessories = slot != "costume"
     val current = when (slot) {
         "headwear" -> avatar.runningHeadwear.id
@@ -119,31 +187,58 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, m
         "eyewear" -> RunningGoggles.entries.map { Choice(it.id, it.label, avatar.copy(eyewear = it.id)) }
         else -> RunningSet.entries.map { Choice(it.costume, it.label, avatar.copy(costume = it.costume)) }
     }
-    Column(modifier.fillMaxWidth().selectableGroup().padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        choices.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (item in pair) {
-                    val selected = item.id == current
-                    val shape = RunmoniShapes.Action
-                    Box(Modifier.weight(1f).clip(shape)
-                        .then(if (selected) Modifier.border(2.dp, RunmoniColors.Primary, shape) else Modifier)
-                        .selectable(selected, role = Role.RadioButton, onClick = {
-                            if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
-                        }).testTag("closet_${slot}_${item.id}")) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                            MiniMi(item.avatar, Modifier.fillMaxWidth().height(if (accessories) 88.dp else 116.dp)
-                                .background(item.avatar.runningSet.tint()).padding(4.dp),
-                                description = null, portrait = accessories, showCrown = slot == "headwear")
-                            Text(item.name, Modifier.padding(10.dp), minLines = if (LocalDensity.current.fontScale > 1.1f) 2 else 1, style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+    val newFrom = when (slot) {
+        "headwear" -> 10
+        "eyewear" -> 8
+        else -> 25
+    }
+    // Keep removal first, then favorites and the first four familiar items before the new collection.
+    val ordered = choices.sortedBy { item ->
+        when {
+            item.id == 0 -> 0
+            "$slot:${item.id}" in favorites -> 1
+            item.id < newFrom && (accessories || item.id <= 9) -> 2
+            item.id >= newFrom -> 3
+            else -> 4
+        }
+    }
+    LazyVerticalGrid(GridCells.Fixed(2), modifier.fillMaxWidth().selectableGroup(), state = grid,
+        contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (header != null) item(key = "preview", span = { GridItemSpan(maxLineSpan) }) { Column { header() } }
+        items(ordered, key = { "$slot:${it.id}" }) { item ->
+            val selected = item.id == current
+            val id = "$slot:${item.id}"
+            val pinned = id in favorites
+            val shape = RunmoniShapes.Action
+            Box(Modifier.fillMaxWidth().clip(shape)
+                .then(if (selected) Modifier.border(2.dp, RunmoniColors.Primary, shape) else Modifier)
+                .selectable(selected, role = Role.RadioButton, onClick = {
+                    if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
+                }).testTag("closet_${slot}_${item.id}")) {
+                Column(Modifier.fillMaxWidth()) {
+                    MiniMi(item.avatar, Modifier.fillMaxWidth().height(if (accessories) 88.dp else 116.dp)
+                        .background(item.avatar.runningSet.tint()).padding(4.dp),
+                        description = null, portrait = accessories, showCrown = slot == "headwear")
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.name, Modifier.weight(1f).padding(vertical = 4.dp),
+                            minLines = 2,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                        if (item.id > 0) IconToggleButton(checked = pinned, onCheckedChange = { favorite(id) },
+                            modifier = Modifier.size(48.dp).testTag("closet_favorite_$id")) {
+                            Icon(if (pinned) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                "${item.name} 즐겨찾기", Modifier.size(20.dp),
+                                tint = if (pinned) RunmoniColors.Primary else RunmoniColors.Muted)
                         }
-                        if (selected) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
-                            .padding(6.dp).size(22.dp).background(Color.Black, androidx.compose.foundation.shape.CircleShape)
-                            .padding(3.dp), tint = Color.White)
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                if (item.id >= newFrom) Text("NEW", Modifier.align(Alignment.TopStart).padding(6.dp),
+                    color = Color(0xff211e24), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                if (selected) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
+                    .padding(6.dp).size(22.dp).background(Color.Black, androidx.compose.foundation.shape.CircleShape)
+                    .padding(3.dp), tint = Color.White)
             }
         }
     }

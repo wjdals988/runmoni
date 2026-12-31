@@ -51,6 +51,30 @@ class IndoorUiTest : RunmoniDesignTestBase() {
         } finally { repo.close(); db.close() }
     }
 
+    @Test fun rebootRestoresOnlyConfirmedIndoorTimeAndLeavesTimerPaused() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context,RunDatabase::class.java).build()
+        try {
+            val first = RunRepository(db, credit = { _, _ -> }, currentBoot = { 3 })
+            try {
+                assertTrue(first.indoor(IndoorCommand.Start(null,null),3))
+                val timer = first.indoorTimer.value!!
+                first.checkpointIndoor(timer, requireNotNull(timer.since) + 30_000)
+                assertEquals(timer, first.indoorTimer.value)
+            } finally { first.close() }
+            val next = RunRepository(db, credit = { _, _ -> }, currentBoot = { 4 })
+            try {
+                withTimeout(10_000) { while (!next.persistence.value.initialized) delay(20) }
+                val restored = next.indoorTimer.value!!
+                assertNull(restored.since)
+                assertEquals(30_000L, restored.accumulated)
+                assertTrue(next.indoor(IndoorCommand.Toggle(restored),4))
+                assertNotNull(next.indoorTimer.value!!.since)
+                assertEquals(4, next.indoorTimer.value!!.boot)
+            } finally { next.close() }
+        } finally { db.close() }
+    }
+
     @Test fun manualEntryAndPhotoFallback() {
         val state = mutableStateOf(AppState(runPersistence = RunPersistenceState(initialized = true)))
         var saved: IndoorCommand.Save? = null

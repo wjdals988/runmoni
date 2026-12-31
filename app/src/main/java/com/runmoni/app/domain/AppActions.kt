@@ -44,6 +44,11 @@ interface AppActions {
     fun setAvatarGender(gender: AvatarGender) {}
     fun setRunningKitColor(region: RunningKitRegion, color: Int) {}
     fun equipItem(slot: String, variant: Int)
+    fun equipOutfit(costume: Int, headwear: Int, eyewear: Int) {
+        equipItem("costume", costume)
+        equipItem("headwear", headwear)
+        equipItem("eyewear", eyewear)
+    }
     fun buyItem(slot: String, variant: Int)
     fun deleteRun(id: String)
     suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean = false

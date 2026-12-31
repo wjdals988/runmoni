@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 190" width="300" height="190" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="a" x1="0" y1="0" x2="0.2" y2="1">
+<stop offset="0" stop-color="#ff826d"/>
+<stop offset="0.3333333333333333" stop-color="#c53b4b"/>
+<stop offset="0.6666666666666666" stop-color="#922f43"/>
+<stop offset="1" stop-color="#6a1939"/>
+</linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0.2" y2="1">
+<stop offset="0" stop-color="#52607c"/>
+<stop offset="0.5" stop-color="#253459"/>
+<stop offset="1" stop-color="#191e3b"/>
+</linearGradient>
+</defs>
+<path d="M81 132Q53 155 19 125L35 148L22 156L72 151L48 169L67 166L70 179L91 139Z" fill="url(#b)" stroke="#34162e" stroke-width="4" opacity="1"/>
+<path d="M34 137L69 141 M64 162L77 151" fill="none" stroke="#e0bf7f" stroke-width="3" opacity="1"/>
+<path d="M74 155Q67 142 70 122Q129 55 221 71Q244 75 246 113Q229 101 204 104Q119 106 74 155Z" fill="url(#a)" stroke="#34162e" stroke-width="4" opacity="1"/>
+<path d="M72 123Q132 58 219 74Q234 76 241 94" fill="none" stroke="#e0bf7f" stroke-width="3" opacity="1"/>
+<path d="M74 145Q112 98 217 91Q236 93 242 105" fill="none" stroke="#721733" stroke-width="5" opacity="1"/>
+<path d="M57 121L81 112L94 132L71 151L58 142Z" fill="url(#a)" stroke="#34162e" stroke-width="4" opacity="1"/>
+<path d="M64 123L83 118 M65 134L85 123" fill="none" stroke="#e0bf7f" stroke-width="3" opacity="1"/>
+<path d="M149 94L159 82L176 88L164 99Z" fill="#e0bf7f" stroke="none" stroke-width="0" opacity="1"/>
+</svg>

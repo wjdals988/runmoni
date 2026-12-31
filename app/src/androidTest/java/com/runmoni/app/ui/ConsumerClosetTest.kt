@@ -35,6 +35,7 @@ class ConsumerClosetTestRail : RunmoniDesignTestBase(
         assertTrue(bounds(6).right < bounds(8).left)
         assertTrue(bounds(7).top > bounds(6).bottom)
         for (kit in listOf(RunningSet.RACE, RunningSet.NIGHT, RunningSet.TRAIL, RunningSet.WINTER, RunningSet.WEDDING, RunningSet.BEACH)) {
+            compose.onNodeWithTag("closet_item_list").performScrollToKey("costume:${kit.costume}")
             compose.onNodeWithTag("closet_costume_${kit.costume}").boundedScrollIntoView(compose)
                 .performClick().assertIsSelected()
             compose.runOnIdle {
@@ -58,6 +59,8 @@ class ConsumerClosetTestRail : RunmoniDesignTestBase(
         capture("complete-headwear")
         compose.onNodeWithTag("closet_headwear_0").boundedScrollIntoView(compose).performClick().assertIsSelected()
         compose.onNodeWithTag("closet_slot_costume").performClick()
+        compose.onNodeWithTag("closet_costume_23").assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithTag("closet_item_list").performScrollToKey("costume:8")
         compose.onNodeWithTag("closet_costume_8").boundedScrollIntoView(compose).performClick()
         compose.runOnIdle { assertEquals(avatar.copy(costume = 8, eyewear = 1, headwear = 0), state.value.profile.avatar) }
         compose.onNodeWithTag("closet_slot_accessories").performClick()
