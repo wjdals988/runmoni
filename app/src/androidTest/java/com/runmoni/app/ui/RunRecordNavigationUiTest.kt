@@ -61,7 +61,7 @@ class RunRecordNavigationUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("nav_run").assertIsSelected()
         compose.onNodeWithTag("choose_run_goal").performScrollTo().assertTextContains("5 km")
         compose.onNodeWithTag("choose_run_interval").performScrollTo().assertTextContains("시간 인터벌")
-        compose.onNodeWithText("달리기 00:45 · 회복 01:00 · 4회").assertExists()
+        compose.onNodeWithTag("choose_run_interval").assertTextContains("45초 / 60초 × 4회")
         compose.onNodeWithTag("start_run").assertIsDisplayed().assertIsEnabled()
         compose.runOnIdle {
             assertEquals(0, delegate.starts)
