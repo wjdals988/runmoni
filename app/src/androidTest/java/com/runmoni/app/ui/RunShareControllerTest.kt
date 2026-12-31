@@ -238,9 +238,11 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasTestTag("run_share_route") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
             }
+            compose.onNodeWithText("공유될 코스 윤곽").assertDoesNotExist()
             routeChoice.assertIsOff().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
             capture("share-route-options-390")
             routeChoice.performClick().assertIsOn()
+            compose.onNodeWithText("공유될 코스 윤곽").assertExists()
             compose.onNodeWithTag("run_share_name").performScrollTo().performClick().assertIsOn()
             compose.onNodeWithTag("run_share_photo").performScrollTo()
             waitForExactPreview()
@@ -258,6 +260,7 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
                 oldShare.invoke()
             }
             routeChoice.assertIsOff()
+            compose.onNodeWithText("공유될 코스 윤곽").assertDoesNotExist()
             compose.onNodeWithTag("run_share_name").performScrollTo().performClick().assertIsOff()
             compose.onNodeWithTag("run_share_date").performScrollTo().performClick().assertIsOff()
             compose.onNodeWithTag("run_share_photo").performScrollTo()

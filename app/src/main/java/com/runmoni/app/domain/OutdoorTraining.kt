@@ -62,6 +62,11 @@ internal data class TrainingWeek(val monday: LocalDate, val records: List<RunRec
     val meters = records.sumOf { it.distanceMeters }
     val timeOnly = records.isNotEmpty() && records.all { it.lacksMeasuredDistance() }
     val duration = records.sumOf { it.activeDurationMillis }
+    fun dailyDuration(zone: ZoneId): List<Long> {
+        val totals = LongArray(7)
+        records.forEach { totals[Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).dayOfWeek.value - 1] += it.activeDurationMillis }
+        return totals.toList()
+    }
     fun dailyMeters(zone: ZoneId): List<Double> {
         val totals = DoubleArray(7)
         records.forEach { totals[Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).dayOfWeek.value - 1] += it.distanceMeters }

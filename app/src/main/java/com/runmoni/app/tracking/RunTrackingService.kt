@@ -34,6 +34,8 @@ class RunTrackingService : Service(), LocationListener {
     private val repository get() = (application as RunmoniApplication).runs
     private val preferences by lazy { getSharedPreferences("runmoni", MODE_PRIVATE) }
     private val journal by lazy { TrainingJournal(this) }
+    private val reminders = TimedReminders()
+    private var lastGnssAt = -60000L
     private var distancePlan: OutdoorTraining? = null
     private var boundary = RepBoundary()
     private data class Command(
@@ -201,13 +203,23 @@ class RunTrackingService : Service(), LocationListener {
                 if (recordingRunId == repository.active.value.id && recordingRunId != null) {
                     updateNotification(true); return
                 }
-                repository.begin(command.action == RECOVER, command.goal, command.intervalPlan)
+                val lesson = if (widget?.training != null) {
+                    val id = widget.training.substringBefore('|').toIntOrNull() ?: return
+                    val records = repository.widgetRecords()
+                    if (RunWidgetPublisher.scheduled(this,id) != widget.training) return
+                    journal.todayPlan(java.time.LocalDate.now(),records)?.takeIf {
+                        it.encode() == widget.training.substringAfterLast('|')
+                    } ?: return
+                } else command.lesson
+                repository.begin(command.action == RECOVER, lesson?.goal ?: command.goal, command.intervalPlan)
                 val run = repository.active.value
                 recordingRunId = run.id
-                if (command.action == START) journal.begin(run, command.lesson)
+                if (command.action == START) journal.begin(run, lesson)
                 distancePlan = journal.lesson(run.id)?.takeIf { it.lesson == OutdoorLesson.REPEATS && run.interval == null }
                 boundary = journal.boundary(run.id)
                 autoPause.reset()
+                lastGnssAt = -60000L
+                reminders.start(run, distancePlan, boundary)
                 lapCueTracker.start(run)
                 intervalCueTracker.start(run)
                 lastIntervalVibrationAt = null
@@ -348,7 +360,7 @@ class RunTrackingService : Service(), LocationListener {
             val next = boundary.advance(run, plan)
             if (next == boundary) null else {
                 boundary = next
-                journal.prefs.edit().putString("rep.${run.id}", next.encode()).apply()
+                journal.saveBoundary(run.id, next)
                 val stage = when {
                     next.done(plan.repeats) -> RunIntervalStage.COMPLETE
                     next.recovering -> RunIntervalStage.RECOVERY
@@ -358,14 +370,16 @@ class RunTrackingService : Service(), LocationListener {
                     (next.index + 1) / 2, next.index / 2, 0, if (next.recovering) 90_000L else 0)
             }
         } ?: intervalCueTracker.observe(run, live, repository.checkpointedIntervalMillis(run.id))
-        if (lap == null && (interval == null || (!voice && !intervalVibration))) return
+        val reminder = if (live && run.id == recordingRunId) reminders.observe(run,distancePlan,boundary,
+            journal.prefs.getInt("fuelMinutes",0),journal.prefs.getBoolean("fuelSnack",false)) else null
+        if (lap == null && reminder == null && (interval == null || (!voice && !intervalVibration))) return
         val interruptionFilter = runCatching {
             getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
         }.getOrNull()
         if (interruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE ||
             interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS) return
         val now = SystemClock.elapsedRealtime()
-        if (interval != null && intervalVibration) {
+        if ((interval != null && intervalVibration) || (reminder != null && lapVibration)) {
             deliverLapVibration()
             lastIntervalVibrationAt = now
         } else if (lap?.vibrate == true &&
@@ -380,6 +394,8 @@ class RunTrackingService : Service(), LocationListener {
                 RunIntervalStage.COMPLETE -> if (distancePlan?.bookends == true) "5분 동안 천천히 정리 운동을 해요." else "인터벌 훈련을 마쳤어요."
             }
             deliverLapSpeech("interval:${interval.index}", listOfNotNull(stageMessage, lap?.speech).joinToString(" "))
+        } else if (reminder != null && voice) {
+            deliverLapSpeech("interval:reminder", reminder)
         } else if (lapSpeech?.utteranceId?.startsWith("interval:") != true) {
             lap?.speech?.let { deliverLapSpeech("lap:${lap.kilometer}", it) }
         }
@@ -498,6 +514,9 @@ class RunTrackingService : Service(), LocationListener {
                 val now = SystemClock.elapsedRealtime()
                 val run = repository.active.value
                 val fresh = now - location.elapsedRealtimeNanos / 1_000_000 in 0..5_000 && location.time >= run.startedAtMillis
+                if (fresh && location.provider == LocationManager.GPS_PROVIDER && location.hasAccuracy() &&
+                    location.accuracy in 0f..30f) lastGnssAt = now
+                if (location.provider == LocationManager.NETWORK_PROVIDER && now-lastGnssAt in 0..3000) return@recorderOperation
                 if (run.interval == null && distancePlan == null) applyAutoPause(autoPause.onLocation(now, preferences.getBoolean("autoPause", false), run.phase, run.pauseReason,
                     location.speed.takeIf { fresh && location.hasSpeed() }, location.accuracy.takeIf { fresh && location.hasAccuracy() }))
                 repository.location(location)

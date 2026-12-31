@@ -36,6 +36,19 @@ import com.runmoni.app.domain.RunTrainingPreset
 
 @Composable
 internal fun RunPreparationArtwork(avatar: AvatarStyle, lesson: com.runmoni.app.domain.OutdoorTraining? = null) {
+    if (lesson?.lesson == com.runmoni.app.domain.OutdoorLesson.REPEATS) {
+        Column(Modifier.fillMaxWidth().testTag("run_preparation_artwork"),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("5 km 도전  ·  ${lesson.week}주차", color = RunmoniColors.Muted, style = MaterialTheme.typography.labelLarge)
+            Text("400m × ${lesson.repeats} 인터벌", style = MaterialTheme.typography.headlineMedium)
+            val recoveryCount = if (lesson.skipLast) lesson.repeats - 1 else lesson.repeats
+            if (lesson.bookends) TrainingStep("준비 운동", "5분", "가볍게 달리기")
+            TrainingStep("빠르게", "400m × ${lesson.repeats}", "총 ${distance(lesson.repeats * 400.0)} km", true)
+            TrainingStep("회복", "90초 × $recoveryCount", if (lesson.skipLast) "마지막 회복 생략" else "매 세트 후 회복")
+            if (lesson.bookends) TrainingStep("정리 운동", "5분", "가볍게 걷기")
+        }
+        return
+    }
     RunningMetricPanel(contentPadding = PaddingValues(16.dp), spacing = 8.dp,
         modifier = Modifier.testTag("run_preparation_artwork")) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -59,14 +72,27 @@ internal fun RunPreparationArtwork(avatar: AvatarStyle, lesson: com.runmoni.app.
 }
 
 @Composable
+private fun TrainingStep(title: String, metric: String, detail: String, highlighted: Boolean = false) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.size(6.dp, 36.dp).background(if (highlighted) RunCoral else RunmoniColors.Line, RunmoniShapes.Action))
+        Text(title, Modifier.weight(.9f), style = MaterialTheme.typography.titleSmall)
+        Text(metric, Modifier.weight(1.2f), style = MaterialTheme.typography.titleSmall)
+        Text(detail, Modifier.weight(1.4f), color = RunmoniColors.Muted,
+            style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+    }
+}
+
+@Composable
 internal fun RunStartLocation(access: LocationAccess, actions: AppActions, modifier: Modifier = Modifier) {
     val permissionMissing = access.precisePermissionGranted == false
     val gpsOff = access.gpsEnabled == false
     val needsAction = permissionMissing || gpsOff
     val ready = access.precisePermissionGranted == true && access.gpsEnabled == true
+    val fix = rememberFixLabel(ready)
     val color = when {
         needsAction -> RunmoniColors.EnvironmentCaution
-        ready -> RunmoniColors.Green
+        ready && fix.startsWith("GPS 수신") -> RunmoniColors.Green
         else -> RunmoniColors.Muted
     }
     Row(modifier.fillMaxWidth().testTag("start_location_readiness"), verticalAlignment = Alignment.CenterVertically,
@@ -76,7 +102,7 @@ internal fun RunStartLocation(access: LocationAccess, actions: AppActions, modif
         Text(when {
             permissionMissing -> "정확한 위치 권한 필요"
             gpsOff -> "GPS 꺼짐"
-            ready -> "정확한 위치 허용 · GPS 켜짐"
+            ready -> fix
             else -> "위치 상태 확인 중"
         }, color = color, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f).testTag("gps_status").semantics { liveRegion = LiveRegionMode.Polite })

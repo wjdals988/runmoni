@@ -35,4 +35,5 @@
     <string name="run_widget_duration_label">시간</string>
     <string name="run_widget_brand">runmoni</string>
     <string name="run_widget_distance_label">거리</string>
+    <string name="run_widget_plan">오늘 훈련 시작</string>
 </resources>

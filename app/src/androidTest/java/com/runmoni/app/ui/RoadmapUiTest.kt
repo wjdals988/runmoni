@@ -34,7 +34,7 @@ class RoadmapUiTest : RunmoniDesignTestBase() {
                     when(page.value) {
                         "home" -> RunmoniApp(state.value,actions)
                         "result" -> RunRecordScreen(now,actions,comparisonRecords=state.value.records,onReplay={},onShare={},onBack={})
-                        "ghost" -> GhostRunnerScreen(now,replay,state.value.profile.avatar,rememberShareSession(now),{},{})
+                        "ghost" -> GhostRunnerScreen(now,replay,state.value.profile.avatar,rememberShareSession(now),listOf(replay),{},{},{})
                         "indoor" -> IndoorScreen(state.value,actions,{},{})
                         "closet" -> ClosetDialog(state.value.profile,actions) {}
                         else -> TrainingHub(page.value,state.value,actions,{},{})

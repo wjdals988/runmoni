@@ -33,7 +33,8 @@ internal class RunVideoFiles(context: Context) {
 
     suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: List<List<TrackPoint>>?,
         source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, transparency: Int = 0,
-        replay: GhostReplay? = null, audio: Boolean = false, highRate: Boolean = false, onProgress: (Float) -> Unit): File {
+        replay: GhostReplay? = null, audio: Boolean = false, highRate: Boolean = false,
+        placement: FootagePlacement? = null, onProgress: (Float) -> Unit): File {
         val content = requireNotNull(RunShareContent.from(record))
         require(when (mode) {
             RunVideoMode.CARD -> startMs == 0L && durationMs == 5_000L && source == null
@@ -64,7 +65,7 @@ internal class RunVideoFiles(context: Context) {
                         currentCoroutineContext().ensureActive()
                         strideBitmap(app, oldLook, index)
                     }
-                    val painter = RunVideoPainter(content, map, frames, mark, transparency, window, previousFrames)
+                    val painter = RunVideoPainter(content, map, frames, mark, transparency, window, previousFrames, placement)
                     RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, audio, highRate, onProgress)
                 } finally {
                     map?.bitmap?.recycle()

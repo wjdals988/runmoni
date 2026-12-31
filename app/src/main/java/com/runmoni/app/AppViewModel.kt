@@ -52,7 +52,7 @@ sealed interface UiRequest {
     data class ShareText(val text: String) : UiRequest
 }
 
-class AppViewModel(application: Application) : AndroidViewModel(application), AppActions {
+class AppViewModel(application: Application) : AndroidViewModel(application), AppActions, ChatDelivery {
     private val app = application as RunmoniApplication
     private val preferences = app.getSharedPreferences("runmoni", Context.MODE_PRIVATE)
     // Snapshot the local entry choice before opening Room or creating new local state.
@@ -131,6 +131,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
                 previous.copy(activeRun = active,
                     singleRunSharing = app.sharingPreference.onceFor(previous.communityUid),
                     sharingPreferenceEnabled = if (previous.singleRunSharing) app.sharingPreference.onceFor(previous.communityUid) else previous.sharingPreferenceEnabled,
+                    preParty = previous.preParty.takeUnless { startedNewRun },
                     trainingDraft = previous.trainingDraft.takeUnless { startedNewRun },
                     plannedRunGoal = previous.plannedRunGoal.takeUnless { startedNewRun && it == active.goal },
                     plannedRunInterval = previous.plannedRunInterval.takeUnless { startedNewRun && it == active.interval },
@@ -310,7 +311,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     }
     fun resumeWithPermission() { commandRun(RunTrackingService.RESUME) }
     override fun planIndoor(goal: RunGoal?, interval: RunIntervalPlan?, open: Boolean) {
-        if (app.runs.indoorTimer.value != null || goal?.kind == RunGoalKind.DISTANCE) return
+        if (app.runs.indoorTimer.value != null || goal?.distanceBased == true) return
         val preset = if (goal == null && interval == null) emptyList() else listOf(RunTrainingPreset(goal, interval))
         preferences.edit().putString("indoorDraft.v1", RunTrainingPreset.encode(preset)).apply()
         mutableState.update { it.copy(indoorGoal = goal, indoorInterval = interval, prepareIndoor = open) }
@@ -364,6 +365,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             else current.copy(prepareIndoor = false, trainingDraft = plan, plannedRunGoal = plan?.goal, plannedRunInterval = null)
         }
     }
+    override fun prepareParty(goal: RunGoal) { mutableState.update { PartyDraft.prepare(it, goal) } }
+    override fun restorePreParty() { mutableState.update { PartyDraft.restore(it) } }
     override fun setRunGoal(goal: RunGoal?) {
         mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunGoal = goal, trainingDraft = null) else it }
     }
@@ -409,7 +412,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     }
 
     override suspend fun prepareTrainingAgain(record: RunRecord, isCurrent: () -> Boolean): Boolean {
-        if (!isCurrent() || !RunTrainingPreparation.available(state.value, record)) return false
+        val plan = TrainingJournal(app).lesson(record.id)
+        if (!isCurrent() || !RunTrainingPreparation.available(state.value, record, plan)) return false
         val saved = try {
             app.runs.record(record.id)
         } catch (cancelled: CancellationException) {
@@ -419,10 +423,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         } ?: return false
         currentCoroutineContext().ensureActive()
         val current = mutableState.value
-        if (!isCurrent() || !RunTrainingPreparation.matches(record, saved) ||
-            !RunTrainingPreparation.available(current, record) ||
+        if (!isCurrent() || !RunTrainingPreparation.matches(record, saved, plan) ||
+            !RunTrainingPreparation.available(current, record, plan) ||
             !RunTrainingPreparation.recorderReady(app.runs.active.value, app.runs.persistence.value)) return false
-        return mutableState.compareAndSet(current, RunTrainingPreparation.applyTo(current, saved))
+        return mutableState.compareAndSet(current, RunTrainingPreparation.applyTo(current, saved, plan))
     }
     override fun setPublicLocation(enabled: Boolean) {
         if (!enabled) {
@@ -798,7 +802,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun buyItem(slot: String, variant: Int) = equipItem(slot, variant)
     override fun deleteRun(id: String) = ignoreJob(work {
         val record = app.runs.record(id)
-        if (record != null && record.indoor == null && record.watchSource == null && !firebaseMode && api.token.isNotBlank()) try { api.request("DELETE", "/v1/runs/$id") } catch (failure: PilotException) { if (failure.status != 404 || record?.synced == true) throw failure }
+        if (!id.startsWith("restored-") && record != null && record.indoor == null && record.watchSource == null && !firebaseMode && api.token.isNotBlank()) try { api.request("DELETE", "/v1/runs/$id") } catch (failure: PilotException) { if (failure.status != 404 || record?.synced == true) throw failure }
         app.runs.delete(id)
         TrainingJournal(app).forget(id)
         if (record != null) withContext(Dispatchers.IO) { GpxCache.prune(app.cacheDir, record.startedAtMillis, deletedId = id) }
@@ -1304,7 +1308,45 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         if (!firebaseMode) work { val messages = api.chat(roomId); mutableState.update { if (!firebaseMode && it.openedRoomId == roomId) it.copy(messages = messages) else it } }
     }
     override fun closeChat() { mutableState.update { it.copy(openedRoomId = "", openedRoomTitle = "", messages = emptyList()) } }
-    override suspend fun sendMessage(roomId: String, account: String, backend: CommunityBackend, body: String, notice: Boolean): Boolean {
+    override suspend fun challengePosts(roomId: String, account: String, backend: CommunityBackend,
+                                        from: Long, until: Long): List<ChatMessage>? {
+        val generation = communityGeneration
+        val token = api.token
+        val url = api.baseUrl
+        val firebase = backend == CommunityBackend.FIREBASE
+        fun permitted() = state.value.let { current ->
+            generation == communityGeneration && current.signedIn && firebaseMode == firebase &&
+                current.openedRoomId == roomId && current.communityBackend == backend && current.communityUid == account &&
+                (if (firebase) account.isNotBlank() && firebaseRooms.uid == account
+                else token.isNotBlank() && token == api.token && url == api.baseUrl)
+        }
+        if (!permitted()) return null
+        val id = roomId.substringAfter(':', "")
+        if (id.isBlank() || '/' in id) return null
+        val collection = when (roomId.substringBefore(':')) {
+            "crew" -> "crews"
+            "party" -> "parties"
+            else -> return null
+        }
+        return try {
+            val posts = if (firebase) firebaseRooms.challengePosts(id, from, until).map { it.copy(roomId = roomId) }
+            else {
+                val result = PilotClient(url, token).request("GET",
+                    "/v1/$collection/$id/challenge?start_ms=$from&end_ms=$until")
+                if (!result.optBoolean("complete")) return null
+                result.items().map { ChatMessage(it.getString("id"), roomId, "", it.getString("body"),
+                    it.getLong("created_at_ms"), mine = it.optBoolean("mine"), senderId = it.optString("sender_id").ifBlank { null }) }
+            }
+            posts.takeIf { permitted() }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+    }
+
+    override suspend fun sendMessage(roomId: String, account: String, backend: CommunityBackend, body: String, notice: Boolean) =
+        deliver(roomId, account, backend, body, notice, newMessageId())
+
+    override suspend fun deliver(roomId: String, account: String, backend: CommunityBackend, body: String,
+                                 notice: Boolean, messageId: String): Boolean {
         val generation = communityGeneration
         val token = api.token
         val url = api.baseUrl
@@ -1322,11 +1364,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         }
         if (id.isBlank() || !matches(state.value)) return false
         try {
-            if (firebase) firebaseRooms.sendMessage(id, body, notice)
+            if (firebase) firebaseRooms.sendMessage(id, body, notice, messageId)
             else {
                 val client = PilotClient(url, token)
                 client.request("POST", "/v1/$collection/$id/messages", JSONObject()
-                    .put("body", body.trim()).put("kind", if (notice) "announcement" else "chat"))
+                    .put("body", body.trim()).put("kind", if (notice) "announcement" else "chat"), messageId)
                 // The POST is the delivery acknowledgement. A separate list refresh
                 // must never present a confirmed message as needing a retry.
                 viewModelScope.launch {

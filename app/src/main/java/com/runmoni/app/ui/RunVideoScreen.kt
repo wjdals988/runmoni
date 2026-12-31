@@ -55,6 +55,7 @@ import com.runmoni.app.domain.RoutePrivacy
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.sharing.RunVideoMapUnavailableException
+import com.runmoni.app.sharing.FootagePlacement
 import com.runmoni.app.sharing.RunVideoFiles
 import com.runmoni.app.sharing.inspectRunVideoInput
 import java.io.File
@@ -84,7 +85,8 @@ internal enum class VideoOperation { RENDER, SAVE }
 
 private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode,
     val route: List<List<TrackPoint>>? = null, val source: Uri? = null, val startMs: Long = 0L,
-    val durationMs: Long, val replay: GhostReplay? = null, val audio: Boolean = false, val highRate: Boolean = false, val overlayRight: Boolean = true, val transparency: Int = 0)
+    val durationMs: Long, val replay: GhostReplay? = null, val audio: Boolean = false, val highRate: Boolean = false, val overlayRight: Boolean = true, val transparency: Int = 0,
+    val placement: FootagePlacement? = null)
 private data class VideoOutput(val input: VideoInput, val file: File, val shared: AtomicBoolean = AtomicBoolean()) {
     fun discard() { if (!shared.get()) file.delete() }
 }
@@ -98,6 +100,7 @@ internal class VideoDraft {
     val trim = mutableStateOf<VideoTrim?>(null)
     val recordTransparency = mutableIntStateOf(100)
     val overlayRight = mutableStateOf(true)
+    val placement = mutableStateOf(FootagePlacement.preset(true))
 }
 
 /** A local video draft tied to the exact canonical record and current avatar. */
@@ -129,6 +132,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     var sourceAccepted by remember { mutableStateOf(false) }
     var recordTransparency by draft.recordTransparency
     var overlayRight by draft.overlayRight
+    var placement by draft.placement
     var loading by remember { mutableStateOf(false) }
     var sourceJob by remember { mutableStateOf<Job?>(null) }
     var operation by remember { mutableStateOf<VideoOperation?>(null) }
@@ -155,7 +159,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             val timing = trim
             if (clip != null && timing != null) VideoInput(record, shownAvatar, mode, source = clip,
                 startMs = timing.startMs, durationMs = timing.lengthMs, overlayRight = overlayRight,
-                audio = audio, highRate = highRate, transparency = recordTransparency) else null
+                audio = audio, highRate = highRate, transparency = recordTransparency, placement = placement) else null
         }
         else -> null
     }
@@ -249,7 +253,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             try {
                 val finished = files.render(candidate.record, candidate.avatar, candidate.mode, candidate.route,
                     candidate.source, candidate.startMs, candidate.durationMs, candidate.overlayRight,
-                    candidate.transparency, replay = candidate.replay, audio = candidate.audio, highRate = candidate.highRate) { value ->
+                    candidate.transparency, replay = candidate.replay, audio = candidate.audio, highRate = candidate.highRate,
+                    placement = candidate.placement) { value ->
                     if (ticket == revision && value.isFinite()) progress = maxOf(progress, value.coerceIn(0f, 1f))
                 }.also { rendered = it }
                 ensureActive()
@@ -343,7 +348,10 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         },
         draftPreview = {
             source?.let { uri -> trim?.let { timing ->
-                FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, shownAvatar, recordTransparency)
+                FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, shownAvatar,
+                    recordTransparency, timing.lengthMs, placement, highRate) { next ->
+                    if (placement != next) edit { placement = next }
+                }
             } }
         },
         onMode = { next -> if (mode != next) edit { mode = next; routeAccepted = false; sourceAccepted = false; audio = false } },
@@ -358,7 +366,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         onTransparency = { value ->
             if (mode == RunVideoMode.FOOTAGE && value != recordTransparency) edit { recordTransparency = value }
         },
-        onOverlay = { right -> if (overlayRight != right) edit { overlayRight = right } },
+        onOverlay = { right -> edit { overlayRight = right; placement = FootagePlacement.preset(right) } },
         onRender = ::render, onCancel = ::invalidate, onSave = { export(true) }, onShare = { export(false) }, onBack = ::leave)
 }
 
@@ -531,8 +539,8 @@ private fun clipTime(millis: Long): String = "${duration(millis)}.${millis % 1_0
 @Composable
 private fun VideoOverlayControls(right: Boolean, enabled: Boolean, onOverlay: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("미니미 위치", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text("러닝 기록은 반대쪽에 표시해요.", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+        Text("기본 배치로 되돌리기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        Text("미니미를 놓을 쪽을 고르면 기록은 반대쪽으로 이동해요.", style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(false, true).forEach { option ->
                 InlineChoice(if (option) "오른쪽" else "왼쪽", right == option,

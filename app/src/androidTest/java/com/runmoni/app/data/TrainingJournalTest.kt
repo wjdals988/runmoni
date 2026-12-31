@@ -1,0 +1,68 @@
+package com.runmoni.app.data
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.core.app.ApplicationProvider
+import com.runmoni.app.domain.*
+import java.time.LocalDate
+import java.util.UUID
+import org.junit.Assert.*
+import org.junit.Test
+
+class TrainingJournalTest {
+    private fun withJournal(test: (TrainingJournal) -> Unit) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val temporary = "training-test-${UUID.randomUUID()}"
+        val fixture = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                context.getSharedPreferences(temporary, mode)
+        }
+        try {
+            test(TrainingJournal(fixture))
+        } finally {
+            context.deleteSharedPreferences(temporary)
+        }
+    }
+
+    @Test fun shoeSwapPreservesPriorRunAndDuplicateTapCannotRetireTheNewShoe() = withJournal { journal ->
+        journal.prefs.edit().putInt("defaultShoe", 1).putInt("shoe.previous", 1).apply()
+        journal.replaceShoe(1, 1, "데일리 02")
+        journal.replaceShoe(1, 1, "데일리 03")
+        assertEquals(listOf(4, 2, 3), journal.activeShoes())
+        assertEquals(listOf(1), journal.archivedShoes())
+        assertEquals(1, journal.prefs.getInt("shoe.previous", 0))
+        assertEquals(4, journal.prefs.getInt("defaultShoe", 0))
+        journal.begin(ActiveRun("new", RunPhase.RUNNING), null)
+        assertEquals(4, journal.prefs.getInt("shoe.new", 0))
+    }
+
+    @Test fun rerunningAndDeletingABoundaryKeepsOneHistoryPerRun() = withJournal { journal ->
+        val plan = OutdoorTraining(OutdoorLesson.REPEATS, 1, 26)
+        val record = RunRecord("record", 200, 211_000, 550.0, 210_000)
+        val first = RepBoundary(1, 400.0, 120_000)
+        journal.saveBoundary(record.id, first)
+        journal.saveBoundary(record.id, first)
+        journal.saveBoundary(record.id, RepBoundary(2, 550.0, 210_000))
+        assertEquals(1, journal.review(record, plan).sets.size)
+        assertEquals(90_000L, journal.review(record, plan).sets.single().recovery?.millis)
+        journal.forget(record.id)
+        assertTrue(journal.review(record, plan).sets.isEmpty())
+    }
+
+    @Test fun completingTodayAndReschedulingNextSessionKeepsThePriorDate() = withJournal { journal ->
+        val today = LocalDate.now()
+        journal.beginPlan(today, OutdoorLesson.EASY)
+        val slots = journal.calendar()!!.slots
+        val plan = requireNotNull(journal.todayPlan(today, emptyList()))
+        val start = System.currentTimeMillis()
+        val record = RunRecord("today", start, start + 1_200_000, 3000.0, 1_200_000)
+        assertEquals(plan, journal.todayPlan(today, listOf(record)))
+        journal.begin(ActiveRun(record.id, RunPhase.RUNNING, start, goal = plan.goal), plan)
+        assertNull(journal.todayPlan(today, listOf(record)))
+        assertFalse(journal.move(slots[0], today.plusDays(1), listOf(record)))
+        assertFalse(journal.move(slots[1], slots[2].date, listOf(record)))
+        assertTrue(journal.move(slots[1], today.plusDays(3), listOf(record)))
+        assertEquals(slots[1].plan, journal.todayPlan(today.plusDays(3), listOf(record)))
+        assertEquals(slots[0], journal.calendar()!!.slots[0])
+    }
+}

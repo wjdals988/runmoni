@@ -199,20 +199,23 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
         "eyewear" -> 8
         else -> 25
     }
-    // Keep removal first, then favorites and the first four familiar items before the new collection.
+    // Freeze only the list membership and order while fitting, never the artwork or checked state.
+    val initialSeen = remember(library,slot,filter) { library.seen }
+    val initialRecent = remember(library,slot,filter) { library.recent }
+    val initialPins = remember(library,slot,filter) { favorites }
     val ordered = choices.filter { item ->
         val key = "$slot:${item.id}"
         when(filter) {
             1 -> key in favorites
-            2 -> key in library.recent
-            3 -> item.id >= newFrom && key !in library.seen
+            2 -> key in initialRecent
+            3 -> item.id >= newFrom && key !in initialSeen
             else -> true
         }
     }.sortedBy { item ->
-        if (filter == 2) return@sortedBy library.recent.indexOf("$slot:${item.id}")
+        if (filter == 2) return@sortedBy initialRecent.indexOf("$slot:${item.id}")
         when {
             item.id == 0 -> 0
-            "$slot:${item.id}" in favorites -> 1
+            "$slot:${item.id}" in initialPins -> 1
             item.id < newFrom && (accessories || item.id <= 9) -> 2
             item.id >= newFrom -> 3
             else -> 4

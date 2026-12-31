@@ -42,7 +42,7 @@ internal fun TrainingSheet(title: String, dismiss: () -> Unit, footer: @Composab
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
                 IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "닫기") }
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+            key(title) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() } }
             Spacer(Modifier.height(8.dp))
             footer()
         }
@@ -65,15 +65,22 @@ internal fun ValueRow(label: String, value: String, tag: String, action: () -> U
 internal fun NumberEntry(label: String, value: String, unit: String, valid: Boolean, tag: String, change: (String) -> Unit) {
     val focus = LocalFocusManager.current
     val ink = RunmoniColors.Ink
+    val decimal = tag == "goal_value" && unit == "km"
+    val maxLength = if (tag == "weekly_minutes") 4 else 3
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(value, { if (it.length <= 3 && it.all { c -> c in '0'..'9' }) change(it) },
+        BasicTextField(value, { input ->
+            val normalized = if (decimal) input.replace(',', '.') else input
+            val allowed = if (decimal) normalized.matches(Regex("[0-9]{0,3}([.][0-9]{0,3})?"))
+                else normalized.length <= maxLength && normalized.all { it in '0'..'9' }
+            if (allowed) change(normalized)
+        },
             Modifier.widthIn(min = 62.dp, max = 208.dp).width(IntrinsicSize.Min).heightIn(min = 64.dp)
                 .testTag(tag).semantics { contentDescription = label; if (!valid) error("범위를 확인해 주세요") },
             singleLine = true, cursorBrush = SolidColor(ink),
             textStyle = MaterialTheme.typography.displayLarge.copy(color = ink, fontWeight = FontWeight.Bold,
-                fontSize = 56.sp, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                fontSize = if (decimal && value.length > 5) 40.sp else 56.sp, textAlign = TextAlign.Center, fontFeatureSettings = "tnum"),
+            keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
         Text(unit, style = MaterialTheme.typography.titleLarge, color = RunmoniColors.Muted)
     }

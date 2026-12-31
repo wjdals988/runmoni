@@ -5,6 +5,9 @@ import android.content.Intent
 import android.provider.CalendarContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -158,23 +161,30 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
                         Text(if (party.kind == PartyKind.LOCAL) "현장 러닝" else "각자의 장소에서 함께 뛰기",
                             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                         if ((party.joined || party.isOrganizer) && !party.cancelled && crew?.joined == true) {
-                            val km = party.distanceKm
-                            val goal = if (km.isFinite() && km.toInt().toDouble() == km)
-                                RunGoal.fromStorage("DISTANCE",km.toInt()) else null
-                            Button(onClick = {
-                                val current = latestState.parties.firstOrNull { it.id == party.id && !it.cancelled && (it.joined || it.isOrganizer) }
-                                if (current != null && latestContext === interactionContext) {
-                                    if (latestState.activeRun.phase == RunPhase.IDLE && latestState.indoorTimer == null) {
-                                        actions.setRunInterval(null)
-                                        actions.setRunGoal(goal)
-                                    }
-                                    onDismiss()
-                                    onRun()
+                            val goal = RunGoal.kilometers(party.distanceKm)
+                            val inProgress = state.activeRun.phase != RunPhase.IDLE || state.indoorTimer != null
+                            var preview by remember(interactionContext, goal, inProgress) { mutableStateOf(false) }
+                            fun apply() {
+                                val snapshot = latestState
+                                val current = snapshot.parties.firstOrNull { it.id == party.id && it.crewId == party.crewId &&
+                                    !it.cancelled && (it.joined || it.isOrganizer) }
+                                if (!pageAlive || latestContext !== interactionContext || current == null ||
+                                    snapshot.crews.none { it.id == current.crewId && it.joined } ||
+                                    snapshot.runPersistence.finishing) return
+                                if (snapshot.activeRun.phase == RunPhase.IDLE && snapshot.indoorTimer == null) {
+                                    if (!preview || goal == null || RunGoal.kilometers(current.distanceKm) != goal) return
+                                    actions.prepareParty(goal)
                                 }
-                            },modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                                Text(if (state.activeRun.phase != RunPhase.IDLE || state.indoorTimer != null) "러닝으로 돌아가기"
-                                    else (goal?.let { "${it.label} " } ?: "")+"러닝 준비")
+                                onDismiss()
+                                onRun()
                             }
+                            Button(onClick = { if (inProgress) apply() else preview = true },
+                                enabled = inProgress || goal != null && !state.runPersistence.finishing,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Text(if (inProgress) "러닝으로 돌아가기" else goal?.let { "${it.label} 러닝 준비" } ?: "거리 확인 필요")
+                            }
+                            if (preview && goal != null && !inProgress) PartyPreparation(state, party, goal,
+                                { preview = false }, { apply() })
                             SmallNote("일정 알림은 내 캘린더에서 정할 수 있어요. 완주 후 파티 채팅에서 직접 기록을 인증해요.")
                         }
                         SmallNote("파티 참가만으로 GPS 위치가 공유되지는 않아요.")
@@ -219,5 +229,50 @@ private fun PartyFact(label: String, value: String, modifier: Modifier = Modifie
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
         Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun PartyPreparation(state: AppState, party: Party, goal: RunGoal, dismiss: () -> Unit, confirm: () -> Unit) {
+    TrainingSheet(if (party.kind == PartyKind.LOCAL) "현장 파티" else "온라인 파티", dismiss, footer = {
+        Button(onClick = confirm, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("party_apply"),
+            colors = ButtonDefaults.buttonColors(containerColor = RunmoniColors.Coral, contentColor = Color.Black)) {
+            Text("야외 ${goal.label} 준비")
+        }
+    }) {
+        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(
+            listOf(Color(0xff171931), Color(0xff523149), Color(0xffd76655))), RunmoniShapes.Surface)
+            .padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(dateTime(party.startsAtMillis), color = Color(0xffffd7be), style = MaterialTheme.typography.labelLarge)
+                Text(party.title, color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text(goal.label, color = Color.White, style = MaterialTheme.typography.headlineLarge)
+            }
+            AvatarMini(state.profile.avatar, Modifier.width(94.dp).height(141.dp),
+                running = rememberPageAnimationsEnabled(), decorative = true)
+        }
+        Text("파티 훈련으로 바꿀까요?", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.titleLarge)
+        SmallNote("시작 전까지 이전 훈련으로 돌아갈 수 있어요.")
+        val current = if (state.prepareIndoor) state.indoorGoal?.label ?:
+            if (state.indoorInterval != null) "인터벌" else "자유 러닝"
+        else state.trainingDraft?.lesson?.title ?: state.plannedRunGoal?.label ?:
+            if (state.plannedRunInterval != null) "인터벌" else "자유 러닝"
+        val sharing = if (state.publicLocation) "켜짐" else "꺼짐"
+        listOf(Triple("항목", "현재 준비", "파티 훈련"),
+            Triple("환경", if (state.prepareIndoor) "실내" else "야외", "야외"),
+            Triple("목표", current, goal.label), Triple("위치 공개", sharing, sharing)
+        ).forEachIndexed { index, row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+                listOf(row.first, row.second, row.third).forEachIndexed { column, value ->
+                    Text(value, Modifier.weight(1f), style = if (index == 0 || column == 0)
+                        MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
+                        color = if (index == 0 || column == 0) RunmoniColors.Muted else RunmoniColors.Ink,
+                        textAlign = if (column == 0) androidx.compose.ui.text.style.TextAlign.Start
+                            else androidx.compose.ui.text.style.TextAlign.End)
+                }
+            }
+            HorizontalDivider(color = RunmoniColors.Line)
+        }
+        SmallNote("운동은 각자 시작해요. 위치 공개 설정은 그대로 유지돼요.")
     }
 }

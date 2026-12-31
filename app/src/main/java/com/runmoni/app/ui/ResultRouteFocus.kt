@@ -76,9 +76,19 @@ internal fun ResultRouteFocus(record: RunRecord, history: List<RunRecord>, route
             .background(Color.Black.copy(alpha=.72f),RunmoniShapes.Action).padding(horizontal=12.dp,vertical=7.dp),
             style = MaterialTheme.typography.labelMedium,color=Color.White)
     }
+    val prefs = rememberJournal().prefs
+    val key = "savedCourse.${record.id}"
+    val saved = prefs.getBoolean(key,false)
+    TextButton(onClick={prefs.edit().putBoolean(key,!saved).apply()}) {
+        Text(if (saved) "★  자주 뛰는 코스에서 제거" else "☆  자주 뛰는 코스에 저장")
+    }
     val signal = remember(record.points) { RouteSignal.of(record.points) }
     if (signal.excluded > 0 || signal.longGaps > 0) {
-        Text("정확도가 낮은 지점 ${signal.excluded}개 · 1분 넘는 기록 공백 ${signal.longGaps}회\n끊긴 구간은 직선으로 연결해 거리를 더하지 않았어요.",
+        Text("정확도가 낮은 지점 ${signal.excluded}개 · 1분 넘는 기록 공백 ${signal.longGaps}회\n${when (record.timingEvidence) {
+                "paused" -> "이 운동에는 일시정지 이력이 있어요."
+                "gap" -> "수신이 끊기거나 위치가 급변한 구간이 있어요."
+                else -> "정확하지 않은 위치는 거리에서 제외했어요."
+            }}",
             style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
     }
     change?.let { (km, delta) ->

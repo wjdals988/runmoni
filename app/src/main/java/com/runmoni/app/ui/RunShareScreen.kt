@@ -225,7 +225,13 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         }
     }
     fun edit(next: RunShareDraft) {
-        if (exportDestination == null && alive && available) { editRevision++; draft = next; operationError = null; message = null }
+        if (exportDestination == null && alive && available) {
+            if (draft.showRoute && !next.showRoute) unprotected = false
+            editRevision++
+            draft = next
+            operationError = null
+            message = null
+        }
     }
     fun export(toGallery: Boolean) {
         val snapshot = currentBitmap ?: return
@@ -443,9 +449,12 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                             }
                         }
                         if (draft.showAvatar) lookPicker(editable)
-                        if (onRadius != null && protection?.originalAvailable == true) {
+                        if ((routeIncluded || !routeAvailable) && onRadius != null && protection?.originalAvailable == true) {
                             RoutePrivacyControl(radius, protection, editable, choose = onRadius)
                         } else Text(when {
+                            !routeIncluded && routeAvailable && radius == 0 ->
+                                "코스를 제외하고 공유해요. 코스를 다시 켜면 출발·도착 지점이 보여요."
+                            !routeIncluded && routeAvailable -> "코스를 제외하고 공유해요."
                             routeAvailable -> "코스 모양으로 위치를 알아볼 수 있어요."
                             routePreparing -> "저장된 코스를 확인하고 있어요."
                             else -> "저장된 코스가 없어 코스 표시는 꺼져 있어요."

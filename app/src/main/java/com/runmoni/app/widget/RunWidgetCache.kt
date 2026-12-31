@@ -39,8 +39,11 @@ internal class RunWidgetCache(private val preferences: SharedPreferences) {
         return IndoorWidgetTime(preferences.getLong("indoor.accumulated", 0L),
             preferences.getLong("indoor.since", -1L).takeIf { it >= 0 }, preferences.getInt("indoor.boot", -1))
     }
-    fun setIndoor(running: Boolean?, clock: IndoorWidgetTime? = null) {
+    fun indoorToken() = preferences.getString("indoor.token", null)
+    fun indoorId() = preferences.getString("indoor.id", null)
+    fun setIndoor(running: Boolean?, clock: IndoorWidgetTime? = null, id: String? = null) {
         val edit = preferences.edit().remove("indoor.accumulated").remove("indoor.since").remove("indoor.boot")
+        edit.putString("indoor.id",id).putString("indoor.token",id?.let { java.util.UUID.randomUUID().toString() })
         if (running != null && clock != null) {
             edit.putLong("indoor.accumulated", clock.accumulated).putLong("indoor.since", clock.since ?: -1)
                 .putInt("indoor.boot", clock.boot)

@@ -57,8 +57,8 @@ android {
         // Internal size comparison only. The default signed update remains universal.
         if (providers.gradleProperty("arm64Trial").orNull == "true") ndk.abiFilters.add("arm64-v8a")
         targetSdk = 36
-        versionCode = 68
-        versionName = "0.33.2-dev"
+        versionCode = 69
+        versionName = "0.34.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PILOT_API_URL", "\"${configString("RUNMONI_API_URL", "http://127.0.0.1:8787")}\"")
         buildConfigField("String", "COMMUNITY_BACKEND", "\"$communityBackend\"")

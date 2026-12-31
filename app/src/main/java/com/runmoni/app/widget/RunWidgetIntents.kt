@@ -41,14 +41,17 @@ internal object RunWidgetIntents {
         val token = uri.getQueryParameter("token")?.takeIf { it.length == 36 } ?: return null
         val runId = uri.getQueryParameter("run")?.takeIf { it.length <= 256 } ?: return null
         if ((operation == RunWidgetOperation.START) != runId.isEmpty()) return null
-        return RunWidgetTap(operation, runId, token).takeIf { data(it) == uri }
+        val plan = uri.getQueryParameter("training")
+        if (plan != null && (operation != RunWidgetOperation.START || plan.length !in 1..128)) return null
+        return RunWidgetTap(operation, runId, token, plan).takeIf { data(it) == uri }
     }
 
     fun prepare(context: Context): PendingIntent = activity(context, RunNotifications.WIDGET_PREPARE, "")
     fun result(context: Context, id: String): PendingIntent = activity(context, RunNotifications.WIDGET_RESULT, id)
 
     private fun data(tap: RunWidgetTap) = Uri.Builder().scheme("runmoni").authority(AUTHORITY)
-        .appendPath(tap.operation.name).appendQueryParameter("run", tap.runId).appendQueryParameter("token", tap.token).build()
+        .appendPath(tap.operation.name).appendQueryParameter("run", tap.runId).appendQueryParameter("token", tap.token)
+        .apply { tap.training?.let { appendQueryParameter("training",it) } }.build()
 
     private fun activity(context: Context, action: String, id: String): PendingIntent = PendingIntent.getActivity(context, 0,
         Intent(context, MainActivity::class.java).setAction(action)

@@ -6,7 +6,7 @@ import java.util.UUID
 internal enum class RunWidgetControl { PAUSE, RESUME }
 
 internal enum class RunWidgetOperation { START, PAUSE, RESUME, ASK_FINISH, CANCEL_FINISH, FINISH, RETRY }
-internal data class RunWidgetTap(val operation: RunWidgetOperation, val runId: String, val token: String)
+internal data class RunWidgetTap(val operation: RunWidgetOperation, val runId: String, val token: String, val training: String? = null)
 internal data class RunWidgetActions(
     val start: String? = null,
     val live: String? = null,
@@ -19,6 +19,9 @@ internal data class RunWidgetActions(
     val resumeNeedsApp: Boolean = false,
     val indoorRunning: Boolean? = null,
     val indoorClock: IndoorWidgetTime? = null,
+    val indoorToken: String? = null,
+    val training: String? = null,
+    val stage: String? = null,
 )
 
 internal data class IndoorWidgetTime(val accumulated: Long, val since: Long?, val boot: Int) {

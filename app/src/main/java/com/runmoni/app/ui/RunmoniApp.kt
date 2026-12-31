@@ -429,13 +429,15 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     }
                 }
                 val shareSession = rememberShareSession(selectedRecord)
-                val replay = key(selectedRecord, state.records, account) {
-                    produceState<GhostReplay?>(null) {
+                var opponent by remember(opening,account,selectedRecord.id) { mutableStateOf<String?>(null) }
+                val ghosts = key(selectedRecord, state.records, account) {
+                    produceState<List<GhostReplay>>(emptyList()) {
                         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                            GhostReplay.find(selectedRecord, state.records)
+                            GhostReplay.candidates(selectedRecord, state.records)
                         }
                     }.value
                 }
+                val replay = ghosts.firstOrNull { it.previous.id == opponent } ?: ghosts.firstOrNull()
                 var showingGhost by remember(opening, account, selectedRecord.id) { mutableStateOf(false) }
                 val videoDraft = remember(opening, account, selectedRecord.id) { VideoDraft() }
                 if (videoRecordId == selectedRecord.id) {
@@ -464,7 +466,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                             onBack = { sharingRecordId = null })
                     } }
                 } else if (showingGhost && replay != null) {
-                    GhostRunnerScreen(selectedRecord, replay, videoAvatar, shareSession, share = {
+                    GhostRunnerScreen(selectedRecord, replay, videoAvatar, shareSession, ghosts, { opponent=it }, share = {
                         if (canOpenVideo()) {
                             videoDraft.mode.value = RunVideoMode.COURSE
                             videoDraft.compare.value = true
@@ -476,10 +478,11 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     val opening = recordOpening
                     val account = state.cloud.uid
                     var preparingTraining by remember(opening) { mutableStateOf(false) }
+                    val plan = rememberJournal().lesson(selectedRecord.id)
                     fun isCurrentRecord() = recordOpening === opening && selectedRecordId == selectedRecord.id &&
                         sharingRecordId == null && videoRecordId == null && latestState.openedRoomId.isBlank() && latestActions === actions &&
                         latestState.cloud.uid == account && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                        RunTrainingPreparation.available(latestState, selectedRecord)
+                        RunTrainingPreparation.available(latestState, selectedRecord, plan)
                     val prepareAgain: () -> Unit = {
                         if (!preparingTraining && isCurrentRecord()) {
                             preparingTraining = true
@@ -507,7 +510,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                         onNewlySavedMotionShown = { if (newlySavedRecordId == selectedRecord.id) newlySavedRecordId = null },
                         comparisonRecords = state.records,
                         onReplay = if (replay != null) ({ showingGhost = true }) else null,
-                        onPrepareAgain = prepareAgain.takeIf { RunTrainingPreparation.available(state, selectedRecord) },
+                        onPrepareAgain = prepareAgain.takeIf { RunTrainingPreparation.available(state, selectedRecord, plan) },
                         onBack = ::closeRecord)
                 }
             } else {
@@ -550,6 +553,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
     var goalPickerOpen by rememberSaveable { mutableStateOf(false) }
     var intervalPickerOpen by rememberSaveable { mutableStateOf(false) }
     val run = state.activeRun
+    var locked by rememberSaveable(run.id) { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     val supportsOutdoor = run.phase != RunPhase.IDLE && run.id.isNotBlank()
     val largeText = LocalDensity.current.fontScale >= 1.3f
     val compactLive = run.phase != RunPhase.IDLE && (largeText || useCompactPanel)
@@ -581,7 +586,11 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
         run.phase == RunPhase.RECOVERY -> "러닝 이어가기"
         else -> if (compactLive) "기록 중" else "러닝 기록 중"
     }
-    BackHandler(enabled = outdoorFocused) { onOutdoorFocus(false) }
+    BackHandler(enabled = outdoorFocused) { if (locked) asking = true else onOutdoorFocus(false) }
+    if (asking && locked) AlertDialog(onDismissRequest={asking=false}, title={Text("터치 잠금을 풀까요?")},
+        confirmButton={TextButton({locked=false;asking=false}) {Text("잠금 해제")}},
+        dismissButton={TextButton({asking=false}){Text("취소")}})
+    val lockActive = locked && outdoorFocused && !persistence.finishing && run.phase != RunPhase.RECOVERY
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).testTag("running_scroll_viewport")) {
             if (outdoorFocused) ScreenContent(spacing = RunmoniLayout.ContentGap, topPadding = RunmoniLayout.ContentGap,
@@ -592,7 +601,19 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     run.phase == RunPhase.RECOVERY -> "GPS 확인 대기"
                     else -> gpsLabel.substringBefore(" · ")
                 }
-                OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, onClose = { onOutdoorFocus(false) })
+                OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, state.profile.avatar, onClose = { if (lockActive) asking=true else onOutdoorFocus(false) })
+                if (state.publicLocation || state.sharingPreferenceEnabled) {
+                    TextButton({ actions.setPublicLocation(false) },enabled=!lockActive && !state.sharing.busy) {
+                        Text(if (state.publicLocation) "위치 공개 중 · 중지" else "위치 공유 설정 끄기")
+                    }
+                } else Text("내 위치 비공개", color=RunmoniColors.Muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+                    TextButton({if (lockActive) asking=true else locked=true}) {
+                        Icon(Icons.Outlined.Lock,null)
+                        Text(if(lockActive) "잠금 해제" else "터치 잠금")
+                    }
+                    if (!lockActive) LapButton(run)
+                }
                 RunPersistenceNotice(persistence, actions::retryRunPersistence)
                 if (permissionMissing || gpsDisabled) LocationReadinessCard(permissionMissing, actions)
             } else ScreenContent(spacing = if (compactLive) RunmoniLayout.ContentGap else RunmoniLayout.SectionGap,
@@ -668,7 +689,13 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     RunSecondaryMetrics(run, speedKmh, onTrack = false)
                     accuracy?.let { SmallNote("GPS 정확도 ±${it.toInt()}m") }
                 }
+                if (run.phase == RunPhase.IDLE && state.preParty != null) ValueRow("파티 준비 취소", "이전 훈련 복원", "restore_previous") { actions.restorePreParty() }
                 if (run.phase == RunPhase.IDLE) RunSharingPreparation(state, actions, onProfile)
+                else if (state.publicLocation || state.sharingPreferenceEnabled) {
+                    TextButton({actions.setPublicLocation(false)},enabled=!state.sharing.busy) {
+                        Text(if (state.publicLocation) "위치 공개 중 · 중지" else "위치 공유 설정 끄기")
+                    }
+                }
                 RunPersistenceNotice(persistence, actions::retryRunPersistence)
                 if (run.phase != RunPhase.IDLE && (permissionMissing || gpsDisabled)) LocationReadinessCard(permissionMissing, actions)
                 if (run.phase != RunPhase.IDLE) MapPane(run.points, modifier = Modifier.fillMaxWidth()
@@ -735,6 +762,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("retry_finish_run"), shape = RunmoniShapes.Action) {
                         Text(if (persistence.saving) "기기에 저장 중" else "저장 다시 시도", style = MaterialTheme.typography.titleMedium)
                     }
+                } else if (lockActive) {
+                    TextButton({asking=true},Modifier.fillMaxWidth().heightIn(min=60.dp)) { Text("터치 잠금 중 · 잠금 해제") }
                 } else if (run.phase == RunPhase.IDLE) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         RunStartLocation(state.locationAccess, actions, Modifier.heightIn(min = 32.dp))
@@ -943,10 +972,12 @@ internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChec
 
 @Composable
 internal fun RunLapSettings(state: AppState, actions: AppActions) {
-    ToggleRow("음성 기록 안내", "1km 거리와 인터벌 단계 전환을 음성으로 알려줘요", state.voiceGuidance, actions::setVoiceGuidance)
+    WidgetSchedules()
+    ReminderSettings()
+    ToggleRow("음성 기록 안내", "거리와 목표 달성, 훈련 전환과 보급 시간을 알려줘요", state.voiceGuidance, actions::setVoiceGuidance)
     ToggleRow("구간 페이스 음성", "거리와 함께 방금 달린 1km 페이스를 들어요", state.lapPaceGuidance,
         actions::setLapPaceGuidance, enabled = state.voiceGuidance, tag = "run_lap_pace_guidance")
-    ToggleRow("1km 진동", "1km를 지날 때 진동으로 알려줘요", state.lapVibration,
+    ToggleRow("구간 진동", "1km, 훈련 전환과 보급 시간에 진동해요", state.lapVibration,
         actions::setLapVibration, tag = "run_lap_vibration")
 }
 
@@ -983,7 +1014,7 @@ internal fun PartySummary(party: Party, onClick: () -> Unit) {
 @Composable
 internal fun RecordRow(record: RunRecord, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "러닝 기록 자세히 보기", onClick = onClick).testTag("record_${record.id}").padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text((if (record.watchSource != null) "워치 · " else if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
+            Text((if (record.watchSource != null) "워치 · 경과 기준 · " else if (record.id.startsWith("restored-")) "복원 · " else if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if ((record.watchSource != null || record.indoor != null) && record.distanceMeters == 0.0)
                     Text("시간만 기록",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)

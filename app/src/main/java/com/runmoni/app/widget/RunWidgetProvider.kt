@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import kotlinx.coroutines.*
 import com.runmoni.app.domain.RunWidgetOperation
 
 /** All cold callbacks read only metrics. No Location, Auth or RunRepository access. */
@@ -18,6 +19,25 @@ class RunWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == INDOOR) {
+            val cache = RunWidgetCache.from(context)
+            val token = cache.indoorToken() ?: return
+            if (intent.data != RunWidgetViews.identity(token,"toggle")) return
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    withTimeout(7500) {
+                        val runs = (context.applicationContext as com.runmoni.app.RunmoniApplication).runs
+                        val timer = runs.readyIndoorTimer() ?: return@withTimeout
+                        val boot = android.provider.Settings.Global.getInt(context.contentResolver,android.provider.Settings.Global.BOOT_COUNT,-1)
+                        if (cache.indoorId()==timer.id && token==cache.indoorToken() && boot>=0)
+                            runs.indoor(com.runmoni.app.domain.IndoorCommand.Toggle(timer),boot)
+                    }
+                } catch (_: Exception) { /* No speculative state change. */ }
+                finally {RunWidgetPublisher.updateWidgets(context);pending.finish()}
+            }
+            return
+        }
         if (intent.action == RunWidgetIntents.TAP) {
             val tap = RunWidgetIntents.decode(intent) ?: return
             when (tap.operation) {
@@ -39,7 +59,11 @@ class RunWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) {
+        ids.forEach { RunWidgetPublisher.configure(context,it,false) }
+    }
     companion object {
+        internal const val INDOOR = "com.runmoni.app.widget.INDOOR_TOGGLE"
         internal const val ACTION_PAUSE = "com.runmoni.app.widget.PAUSE"
         internal const val ACTION_RESUME = "com.runmoni.app.widget.RESUME"
     }

@@ -34,7 +34,7 @@ sealed interface IndoorCommand {
             meters * 3600 / millis <= 45
     }
     data class Save(val id: String, val timer: IndoorTimer?, val finished: Long, val millis: Long,
-        val meters: Double, val metrics: IndoorMetrics) : IndoorCommand {
+        val meters: Double, val metrics: IndoorMetrics, val decision: OverlapDecision? = null) : IndoorCommand {
         fun valid() = millis in 1000L..86_400_000L && finished > millis && meters in 0.0..300_000.0 &&
             meters * 3600 / millis <= 45 && metrics.valid() &&
             (timer == null || (timer.id == id && timer.since == null))

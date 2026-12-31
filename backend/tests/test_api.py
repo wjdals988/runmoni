@@ -482,3 +482,31 @@ def test_cors_rejects_arbitrary_browser_origin(pilot):
     response = client.options("/v1/me", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"})
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_challenge_is_independent_of_chat_page_and_retries(pilot):
+    _, client, stamp, account = pilot
+    owner, auth = account("리더")
+    _, other = account("참가자")
+    group = crew(client, auth)
+    path = f"/v1/crews/{group['id']}"
+    body = {"body": "러닝 인증 · 5500m · 1800초 · #123456789abc"}
+    headers = {**auth, "X-Message-Id": "a" * 20}
+    first = client.post(path + "/messages", headers=headers, json=body)
+    assert first.status_code == 200
+    retry = client.post(path + "/messages", headers=headers, json=body)
+    assert first.json() == retry.json()
+    assert client.post(path + "/messages", headers=headers, json={"body": "수정"}).status_code == 409
+    for key in ["b", "c"]:
+        assert client.post(path + "/messages", headers={**auth, "X-Message-Id": key * 20},
+                           json={"body": "도착"}).status_code == 200
+    latest = client.get(path + "/messages", headers=auth, params={"limit": 2}).json()["items"]
+    assert len(latest) == 2 and latest[0]["id"] != latest[1]["id"] and all(p["body"] == "도착" for p in latest)
+    period = {"start_ms": stamp[0], "end_ms": stamp[0] + 60000}
+    endpoint = path + "/challenge"
+    assert client.get(endpoint, headers=other, params=period).status_code == 403
+    assert client.post(path + "/join", headers=other).status_code == 200
+    page = client.get(endpoint, headers=other, params=period).json()
+    assert page["complete"] and [row["body"] for row in page["items"]] == [body["body"]]
+    assert client.post("/v1/blocks", headers=other, json={"user_id": owner["id"]}).status_code == 200
+    assert client.get(endpoint, headers=other, params=period).json()["items"] == []

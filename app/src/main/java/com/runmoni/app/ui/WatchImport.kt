@@ -18,6 +18,7 @@ import com.runmoni.app.RunmoniApplication
 import com.runmoni.app.data.HealthRuns
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.WatchWorkout
+import com.runmoni.app.domain.OverlapDecision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -50,30 +51,43 @@ internal fun WatchImportEntry(records: List<RunRecord>) {
         }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { read() }
-    val duplicates = remember(records,workouts) { workouts.orEmpty().filter { row ->
-        records.any { it.id == row.id || row.overlaps(it.startedAtMillis,it.finishedAtMillis) }
-    }.map { it.id }.toSet() }
+    val repo = (context.applicationContext as? RunmoniApplication)?.runs ?: return
+    val hidden by remember { repo.dao.hiddenIds() }.collectAsState(initial = emptyList())
+    val duplicates = remember(records,hidden) { records.mapTo(mutableSetOf()) { it.id } + hidden }
     val chosen = workouts.orEmpty().filter { it.id in selection && it.id !in duplicates }
+    var decisions by remember { mutableStateOf(emptyMap<String,OverlapDecision>()) }
+    var review by remember { mutableStateOf<WatchWorkout?>(null) }
+    fun matches(row: WatchWorkout) = records.filter { row.overlaps(it.startedAtMillis,it.finishedAtMillis) }
     AlertDialog(onDismissRequest = { if (!loading) open = false },
         title = { Text("워치 운동 가져오기") },
         text = { LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Text(if (!supported) "Android 14 이상에서 Health Connect에 연결한 운동을 가져올 수 있어요."
-                    else "최근 30일의 러닝 최대 30건을 확인해요. 선택한 운동의 경과 시간과 거리만 저장해요. 경로와 심박수는 요청하지 않아요. 시간이 80% 이상 겹치면 중복으로 제외해요.")
+                    else "최근 30일의 러닝 최대 30건을 확인해요. 선택한 운동의 경과 시간과 거리만 저장해요. 경로와 심박수는 요청하지 않아요. 시간이 겹치는 운동은 값을 비교하고 선택하세요.")
             }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (status.isNotEmpty()) item { Text(status,color = RunmoniColors.Coral) }
             items(workouts.orEmpty(),key = { it.id }) { row ->
                 val duplicate = row.id in duplicates || chosen.any { it != row && it.overlaps(row.start,row.finish) }
                 val checked = !duplicate && row.id in selection
-                Surface(onClick = { selection = if (checked) selection-row.id else selection+row.id },
+                val overlap = matches(row).isNotEmpty()
+                Surface(onClick = {
+                    if (checked) {
+                        selection = selection - row.id
+                        decisions = decisions - row.id
+                    } else if (overlap) review = row else selection = selection + row.id
+                },
                     enabled = !duplicate && !loading,shape = RunmoniShapes.Surface,color = RunmoniColors.Chalk) {
                     Row(Modifier.fillMaxWidth().padding(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(dateTime(row.start),style = MaterialTheme.typography.titleSmall)
                             Text((if (row.treadmill) "실내" else "야외") + " · " + duration(row.elapsed) +
                                 (row.meters?.let { " · " + distance(it) + " km" } ?: " · 시간만 기록"))
-                            if (duplicate) Text("중복 의심 · 제외",color = RunmoniColors.Coral)
+                            when {
+                                row.id in duplicates -> Text("이미 가져온 기록",color = RunmoniColors.Muted)
+                                duplicate -> Text("선택한 운동과 겹쳐요 · 따로 가져오기",color = RunmoniColors.Muted)
+                                overlap -> Text(if (checked) "비교 완료" else "겹치는 운동 비교",color = RunmoniColors.Coral)
+                            }
                         }
                         Checkbox(checked,null,enabled = !duplicate)
                     }
@@ -89,13 +103,23 @@ internal fun WatchImportEntry(records: List<RunRecord>) {
                 scope.launch {
                     try {
                         check(granted())
-                        val count = (context.applicationContext as RunmoniApplication).runs.importWatch(chosen)
+                        val count = repo.importWatch(chosen, decisions)
+                        decisions = emptyMap()
                         selection = emptySet()
-                        status = "${count}건 저장 · 중복 운동은 제외했어요."
+                        status = if (count == chosen.size) "${count}건 처리했어요." else "${count}건 처리 · 바뀐 기록은 다시 확인하세요."
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { status = "권한과 기기 저장 공간을 확인하고 다시 시도해 주세요." }
                     finally { loading = false }
                 }
             },enabled = chosen.isNotEmpty() && !loading) { Text("${chosen.size}건 가져오기") }
         }, dismissButton = { TextButton({ open = false },enabled = !loading) { Text("닫기") } })
+    review?.let { row ->
+        val peers = matches(row)
+        if (peers.isEmpty()) LaunchedEffect(row) { review = null }
+        else OverlapReview(peers, "워치", row.meters ?: 0.0, row.elapsed, true, { review = null }) {
+            decisions = decisions + (row.id to it)
+            selection = selection + row.id
+            review = null
+        }
+    }
 }

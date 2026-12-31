@@ -33,6 +33,7 @@ data class RunRecord(
     val reflection: RunReflection? = null,
     val watchSource: String? = null,
     val finishLook: AvatarStyle? = null,
+    val timingEvidence: String? = null,
 )
 data class ActiveRun(
     val id: String = "",
@@ -104,7 +105,8 @@ data class Party(
     val cancelled: Boolean = false,
     val isOrganizer: Boolean = false,
 )
-data class ChatMessage(val id: String, val roomId: String, val author: String, val body: String, val createdAtMillis: Long, val notice: Boolean = false, val mine: Boolean = false)
+data class ChatMessage(val id: String, val roomId: String, val author: String, val body: String, val createdAtMillis: Long, val notice: Boolean = false, val mine: Boolean = false,
+                       val senderId: String? = null)
 data class LiveRunner(val id: String, val name: String, val latitude: Double, val longitude: Double, val updatedAtMillis: Long, val avatar: AvatarStyle = AvatarStyle(), val partyId: String? = null, val memberCount: Int = 1)
 data class AudioUiState(
     val connected: Boolean = false,
@@ -119,6 +121,7 @@ data class AudioUiState(
     val roomId: String = "",
 )
 data class AppState(
+    val preParty: PartyDraft? = null,
     val profile: Profile = Profile(),
     val indoorTimer: IndoorTimer? = null,
     val prepareIndoor: Boolean = false,

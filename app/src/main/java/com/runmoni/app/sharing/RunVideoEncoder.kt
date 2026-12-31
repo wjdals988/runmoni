@@ -226,12 +226,14 @@ internal class RunVideoEncoder(context: Context) {
 }
 
 /** Decode the same frame and crop used at the start of a trimmed MP4. Runs on one IO/EGL thread. */
-internal suspend fun footageStartFrame(context: Context, uri: Uri, startMs: Long, width: Int, height: Int): Bitmap =
+internal suspend fun footageStartFrame(context: Context, uri: Uri, startMs: Long, width: Int, height: Int,
+                                       subMillisUs: Long = 0L): Bitmap =
     withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val metadata = readVideoMetadata(context, uri)
         require(startMs in 0 until metadata.durationMs && startMs <= Long.MAX_VALUE / 1_000)
-        val startUs = startMs * 1_000
+        require(subMillisUs in 0..999L)
+        val startUs = Math.addExact(startMs * 1_000, subMillisUs)
         ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2).use { reader ->
             VideoRenderSurface(reader.surface, width, height).use { renderer ->
                 renderer.openClip(metadata.rotation).use { clip ->

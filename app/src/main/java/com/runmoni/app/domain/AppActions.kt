@@ -33,6 +33,8 @@ interface AppActions {
     fun setVoiceGuidance(enabled: Boolean)
     fun setLapPaceGuidance(enabled: Boolean) {}
     fun setLapVibration(enabled: Boolean) {}
+    fun prepareParty(goal: RunGoal) {}
+    fun restorePreParty() {}
     fun setRunGoal(goal: RunGoal?) {}
     fun planOutdoor(plan: OutdoorTraining?) {}
     fun setRunInterval(interval: RunIntervalPlan?) {}

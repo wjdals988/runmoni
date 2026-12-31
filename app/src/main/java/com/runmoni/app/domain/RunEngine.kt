@@ -7,6 +7,7 @@ class RunEngine {
     var distanceMeters: Double = 0.0; private set
     var activeDurationMillis: Long = 0; private set
     var segment: Int = 0; private set
+    private var weakFix = false
     private var lastPoint: TrackPoint? = null
     private var lastClockMillis: Long? = null
     private val recent = ArrayDeque<Pair<Double, Long>>()
@@ -27,7 +28,7 @@ class RunEngine {
         splits.clear(); splits.addAll(restoredSplits)
         lapAnchors.clear(); lapAnchors.addAll(restoredAnchors)
         previousSplitTime = splits.sumOf { it.durationMillis }
-        lastPoint = null; distanceAnchor = null; pendingEdges.clear(); lastClockMillis = null; recent.clear()
+        weakFix = false; lastPoint = null; distanceAnchor = null; pendingEdges.clear(); lastClockMillis = null; recent.clear()
     }
 
     fun tick(monotonicMillis: Long, running: Boolean) {
@@ -40,7 +41,7 @@ class RunEngine {
         lastClockMillis = monotonicMillis
     }
 
-    fun breakSegment() { segment++; lastPoint = null; distanceAnchor = null; pendingEdges.clear(); recent.clear() }
+    fun breakSegment() { segment++; weakFix = false; lastPoint = null; distanceAnchor = null; pendingEdges.clear(); recent.clear() }
 
     fun addPoint(raw: TrackPoint): TrackPoint {
         val point = raw.copy(segment = segment)
@@ -48,7 +49,20 @@ class RunEngine {
         val accurate = point.accuracyMeters.isFinite() && point.accuracyMeters in 0f..30f &&
             point.latitude.isFinite() && point.longitude.isFinite() &&
             point.latitude in -90.0..90.0 && point.longitude in -180.0..180.0
-        if (!accurate) { breakSegment(); return point }
+        if (!accurate) {
+            // A network fix can immediately follow a good GNSS fix. Never promote
+            // it to the next anchor, nor bridge a sustained loss of accuracy.
+            val brief = !weakFix && before != null && point.accuracyMeters in 30f..60f &&
+                point.latitude in -90.0..90.0 && point.longitude in -180.0..180.0 &&
+                point.recordedAtMillis - before.recordedAtMillis in 1..1500
+            if (brief) weakFix = true else breakSegment()
+            return point
+        }
+        if (weakFix && before != null && point.recordedAtMillis - before.recordedAtMillis !in 1..3000) {
+            breakSegment()
+            return addPoint(raw)
+        }
+        weakFix = false
         if (lapAnchors.isEmpty() && distanceMeters == 0.0 && splits.isEmpty())
             lapAnchors += RunLapAnchor(0, point.sequence, point.sequence, 0.0)
         if (before != null) {
@@ -65,8 +79,20 @@ class RunEngine {
             pendingEdges.addLast(before)
             if (pendingEdges.size > 20) pendingEdges.removeFirst()
             val movement = haversineMeters(origin.latitude, origin.longitude, point.latitude, point.longitude)
-            val radius = (min(origin.accuracyMeters, point.accuracyMeters) * .52).coerceIn(2.0, 4.1)
-            val delta = if (movement > radius) movement else 0.0
+            // Confirm noisy, two-dimensional fixes over a longer chord. On a
+            // straight measured path a second aligned edge confirms motion early.
+            val radius = (min(origin.accuracyMeters, point.accuracyMeters) * .9).coerceIn(8.0, 12.0)
+            val aligned = pendingEdges.size in 2..4 && movement >= 4.0 && edge >= 0.7 &&
+                movement - edge >= 0.7 && abs(haversineMeters(origin.latitude, origin.longitude,
+                    before.latitude, before.longitude) + edge - movement) <= 0.015 &&
+                pendingEdges.drop(1).all { sample ->
+                    val part = (sample.recordedAtMillis - origin.recordedAtMillis).toDouble() /
+                        (point.recordedAtMillis - origin.recordedAtMillis)
+                    haversineMeters(sample.latitude, sample.longitude,
+                        origin.latitude + (point.latitude - origin.latitude) * part,
+                        origin.longitude + (point.longitude - origin.longitude) * part) <= 0.45
+                }
+            val delta = if (movement >= radius || aligned) movement else 0.0
             val beforeDistance = distanceMeters
             distanceMeters += delta
             // Distribute a confirmed displacement over its actual sample times.
@@ -108,6 +134,7 @@ class RunEngine {
     }
 
     fun currentPaceSecondsPerKm(): Int? {
+        if (weakFix) return null
         val distance = recent.sumOf { it.first }
         val millis = recent.sumOf { it.second }
         return if (distance >= 5 && millis > 0) ((millis / 1000.0) / distance * 1000).roundToInt().coerceIn(60, 3600) else null
@@ -116,6 +143,7 @@ class RunEngine {
     /** Recent accepted route distance / fix time, not the GPS provider's raw speed. */
     fun currentSpeedMetersPerSecond(): Double? {
         val millis = recent.sumOf { it.second }
+        if (weakFix) return null
         val distance = recent.sumOf { it.first }
         return if (millis > 0) (distance / (millis / 1000.0)).takeIf { it.isFinite() && it >= 0 } else null
     }

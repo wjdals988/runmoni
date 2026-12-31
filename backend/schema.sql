@@ -9,6 +9,15 @@ CREATE TABLE IF NOT EXISTS party_members (party_id TEXT NOT NULL REFERENCES part
 CREATE INDEX IF NOT EXISTS party_members_user_idx ON party_members(user_id);
 CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, scope_type TEXT NOT NULL CHECK(scope_type IN ('crew','party')), scope_id TEXT NOT NULL, sender_id TEXT NOT NULL REFERENCES users(id), body TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('chat','announcement')), created_at_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS messages_scope_idx ON messages(scope_type,scope_id,id);
+CREATE INDEX IF NOT EXISTS challenge_posts_idx ON messages(scope_type,scope_id,created_at_ms) WHERE body GLOB '러닝 인증 · *';
+CREATE TABLE IF NOT EXISTS message_intents (
+  sender_id TEXT NOT NULL REFERENCES users(id),
+  scope_type TEXT NOT NULL,
+  scope_id TEXT NOT NULL,
+  intent_id TEXT NOT NULL,
+  message_id INTEGER NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+  PRIMARY KEY(sender_id,scope_type,scope_id,intent_id)
+);
 CREATE TABLE IF NOT EXISTS blocks (blocker_id TEXT NOT NULL REFERENCES users(id), blocked_id TEXT NOT NULL REFERENCES users(id), PRIMARY KEY(blocker_id,blocked_id), CHECK(blocker_id <> blocked_id));
 CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), party_id TEXT REFERENCES parties(id), started_at_ms INTEGER NOT NULL, ended_at_ms INTEGER, status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','finalized')), distance_m REAL NOT NULL DEFAULT 0, active_duration_s REAL NOT NULL DEFAULT 0, elapsed_duration_s REAL NOT NULL DEFAULT 0, reward_points INTEGER NOT NULL DEFAULT 0, deleted_at_ms INTEGER);
 CREATE INDEX IF NOT EXISTS runs_user_idx ON runs(user_id,started_at_ms);
