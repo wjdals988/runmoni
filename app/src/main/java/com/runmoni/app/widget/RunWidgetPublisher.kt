@@ -12,6 +12,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.runmoni.app.data.AppEntryStore
 import com.runmoni.app.domain.ActiveRun
+import com.runmoni.app.domain.IndoorTimer
 import com.runmoni.app.domain.AppEntryChoice
 import com.runmoni.app.domain.RunPersistenceIssue
 import com.runmoni.app.domain.RunPersistenceState
@@ -36,6 +37,17 @@ object RunWidgetPublisher {
     private var appRequiredFor: String? = null
     private var finishRetryable = false
 
+    @Synchronized internal fun indoorChanged(context: Context, timer: IndoorTimer?) {
+        val cache = RunWidgetCache.from(context)
+        val running = timer?.let { it.since != null }
+        if (cache.indoorRunning() == running) return
+        cache.setIndoor(running)
+        if (running == null && !starting && appRequiredFor != "" && cache.read()?.phase == RunPhase.IDLE)
+            cache.writeStartToken(UUID.randomUUID().toString())
+        renderGeneration++
+        updateWidgets(context)
+    }
+
     @Synchronized fun publish(context: Context, run: ActiveRun, storage: RunPersistenceState, live: Boolean) {
         val elapsed = SystemClock.elapsedRealtime()
         val snapshot = RunWidgetSnapshot.from(run, storage, System.currentTimeMillis())
@@ -51,7 +63,7 @@ object RunWidgetPublisher {
             val cache = RunWidgetCache.from(context)
             cache.write(snapshot)
             if (run.phase == RunPhase.IDLE && !snapshot.blocked && !snapshot.finishing) {
-                if (!starting && appRequiredFor != "" && cache.startToken() == null) cache.writeStartToken(UUID.randomUUID().toString())
+                if (cache.indoorRunning() == null && !starting && appRequiredFor != "" && cache.startToken() == null) cache.writeStartToken(UUID.randomUUID().toString())
             } else {
                 if (cache.startToken() != null) cache.writeStartToken(null)
                 if (cache.savedRunId() != null) cache.saveReceipt(null)
@@ -95,7 +107,7 @@ object RunWidgetPublisher {
     @Synchronized internal fun claimStart(context: Context, tap: RunWidgetTap): Boolean = runCatching {
         val cache = RunWidgetCache.from(context)
         val snapshot = cache.read()
-        if (starting || appRequiredFor == "" || !locationReady(context) || snapshot?.phase != RunPhase.IDLE ||
+        if (cache.indoorRunning() != null || starting || appRequiredFor == "" || !locationReady(context) || snapshot?.phase != RunPhase.IDLE ||
             snapshot.blocked || snapshot.finishing || !cache.consumeStart(tap.token)) return@runCatching false
         starting = true
         renderGeneration++
@@ -120,7 +132,7 @@ object RunWidgetPublisher {
         if (appRequiredFor != null) runCatching {
             val cache = RunWidgetCache.from(context)
             val snapshot = cache.read()
-            if (snapshot?.phase == RunPhase.IDLE && !snapshot.blocked && !snapshot.finishing && cache.startToken() == null && !starting)
+            if (cache.indoorRunning() == null && snapshot?.phase == RunPhase.IDLE && !snapshot.blocked && !snapshot.finishing && cache.startToken() == null && !starting)
                 cache.writeStartToken(UUID.randomUUID().toString())
             appRequiredFor = null
             renderGeneration++
@@ -197,7 +209,9 @@ object RunWidgetPublisher {
                 val liveActions = session.actions(snapshot, elapsed, finishRetryable)
                 val needsApp = (appRequiredFor != null && appRequiredFor == snapshot?.runId.orEmpty()) ||
                     ((idle || snapshot == null) && !starting && startToken == null)
-                val actions = if (needsApp) RunWidgetActions(needsApp = true, savedRunId = if (idle) cache.savedRunId() else null)
+                val indoor = cache.indoorRunning()
+                val actions = if (indoor != null) RunWidgetActions(needsApp = true, indoorRunning = indoor)
+                else if (needsApp) RunWidgetActions(needsApp = true, savedRunId = if (idle) cache.savedRunId() else null)
                 else liveActions.copy(
                     start = startToken,
                     starting = starting,

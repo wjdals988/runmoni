@@ -224,9 +224,11 @@ class RunmoniDialogDesignTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
         for (costume in listOf(6, 8, 7)) {
+            compose.onNodeWithTag("closet_item_list").performScrollToKey("costume:$costume")
             compose.onNodeWithTag("closet_costume_$costume").performScrollTo().performClick().assertIsSelected()
             compose.runOnIdle { assertEquals(costume, state.value.profile.avatar.costume) }
         }
+        compose.onNodeWithTag("closet_item_list").performScrollToKey("preview")
         compose.onNodeWithTag("closet_avatar_preview").performScrollTo().assertIsDisplayed()
         noTextOverflow("large closet")
         capture("closet-320-200")

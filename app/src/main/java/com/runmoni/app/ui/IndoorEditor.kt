@@ -35,6 +35,8 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.roundToInt
 
+private data class Scan(val picture: Bitmap, val result: Treadmill.Reading, val taken: Long?)
+
 @Composable
 internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, error: Boolean,
     close: () -> Unit, save: (IndoorCommand.Save) -> Unit) {
@@ -45,6 +47,8 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
     var rawTime by rememberSaveable { mutableStateOf(timer?.let { Treadmill.time(it.accumulated/1000) }.orEmpty()) }
     var distance by rememberSaveable { mutableStateOf("") }
     var miles by rememberSaveable { mutableStateOf(false) }
+    var confirmUnit by rememberSaveable { mutableStateOf(false) }
+    var review by remember { mutableStateOf<Scan?>(null) }
     var kcal by rememberSaveable { mutableStateOf("") }
     var heart by rememberSaveable { mutableStateOf("") }
     var incline by rememberSaveable { mutableStateOf("") }
@@ -72,8 +76,8 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
         else -> IndoorSource.MANUAL
     }, kcal.toIntOrNull(),heart.toIntOrNull(),incline.toDoubleOrNull())
     val command = IndoorCommand.Save(id,timer,finish,millis,meters,metrics)
-    val enabled = !busy && !reading
-    val valid = command.valid() && (distance.isBlank() || meters > 0) && (kcal.isBlank() || metrics.calories != null) &&
+    val enabled = !busy && !reading && review == null
+    val valid = command.valid() && (distance.isBlank() || (meters > 0 && !confirmUnit)) && (kcal.isBlank() || metrics.calories != null) &&
         (heart.isBlank() || metrics.heartRate != null) && (incline.isBlank() || metrics.incline != null)
     fun back() {
         if (busy) return
@@ -81,13 +85,32 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
             kcal.isNotBlank() || heart.isNotBlank() || incline.isNotBlank()) discard = true else close()
     }
     BackHandler { back() }
+    fun applyScan(scan: Scan) {
+        val result = scan.result
+        picture = scan.picture
+        recognized = true
+        scan.taken?.let { finish = it }
+        result.time?.let { rawTime = it }
+        result.distance?.let {
+            distance = it
+            miles = result.miles
+            confirmUnit = result.confirmUnit
+        }
+        result.calories?.let { kcal = it }
+        result.heart?.let { heart = it }
+        result.incline?.let { incline = it }
+        extra = kcal.isNotEmpty() || heart.isNotEmpty() || incline.isNotEmpty()
+        message = "인식한 ${result.count}개 값과 단위, 소수점을 확인하세요." +
+            if (review != null) " 사진에서 읽지 못한 항목은 이전 입력값을 유지했어요." else ""
+        review = null
+    }
     fun scan(uri: Uri, temp: File? = null) {
         if (reading) return
         reading = true
         message = ""
         scope.launch {
             try {
-                if (timer == null && temp == null && !dateSet) {
+                val photoDate = if (timer == null && temp == null && !dateSet && !recognized) {
                     val taken = withContext(Dispatchers.IO) {
                         runCatching {
                             val key = android.provider.MediaStore.Images.Media.DATE_TAKEN
@@ -96,22 +119,15 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                             }
                         }.getOrNull()
                     }
-                    finish = taken?.takeIf { it in 1..System.currentTimeMillis() } ?: System.currentTimeMillis()
-                }
+                    taken?.takeIf { it in 1..System.currentTimeMillis() }
+                } else null
                 val bitmap = TreadmillReader.load(context,uri)
-                picture = bitmap
                 val result = TreadmillReader.recognize(bitmap)
                 if (result.count > 0) {
-                    recognized = true
-                    rawTime = result.time ?: timer?.let { Treadmill.time(it.accumulated/1000) }.orEmpty()
-                    distance = result.distance.orEmpty()
-                    miles = result.miles
-                    kcal = result.calories.orEmpty()
-                    heart = result.heart.orEmpty()
-                    incline = result.incline.orEmpty()
-                    extra = kcal.isNotEmpty() || heart.isNotEmpty() || incline.isNotEmpty()
-                    message = "인식한 ${result.count}개 값과 단위, 소수점을 확인하세요." +
-                        if (result.time == null && timer != null) " 시간은 앱 기록을 유지했어요." else ""
+                    val hasInput = recognized || rawTime.isNotBlank() || distance.isNotBlank() ||
+                        kcal.isNotBlank() || heart.isNotBlank() || incline.isNotBlank()
+                    val scan = Scan(bitmap, result, if (hasInput) null else photoDate)
+                    if (hasInput) review = scan else applyScan(scan)
                 } else message = "숫자를 구분하지 못했어요. 입력값을 유지했어요. 직접 입력하거나 다시 촬영하세요."
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { message = "사진을 읽지 못했어요. 직접 입력하거나 다른 사진을 선택하세요." }
@@ -193,14 +209,14 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         IndoorField("거리 (선택)",distance,"indoor_distance",enabled,KeyboardType.Decimal,
-                            if (meters > 0) "${"%.2f".format(meters/1000)} km" else "비우면 시간만 저장",distance.isNotBlank() && meters <= 0) {
+                            if (confirmUnit && distance.isNotBlank()) "단위를 선택하세요" else if (meters > 0) "${"%.2f".format(meters/1000)} km" else "비우면 시간만 저장",distance.isNotBlank() && meters <= 0) {
                             if (it.length <= 7) distance = it
                         }
                     }
-                    InlineChoice("km",!miles,"indoor_km",enabled) { miles = false }
-                    InlineChoice("mi",miles,"indoor_mi",enabled) { miles = true }
+                    InlineChoice("km",!confirmUnit && !miles,"indoor_km",enabled) { miles = false; confirmUnit = false }
+                    InlineChoice("mi",!confirmUnit && miles,"indoor_mi",enabled) { miles = true; confirmUnit = false }
                 }
-                if (millis > 0 && meters > 0) {
+                if (!confirmUnit && millis > 0 && meters > 0) {
                     if (meters * 3600 / millis > 45 || meters > 300000) Text("거리와 시간, 단위를 다시 확인하세요.",color = MaterialTheme.colorScheme.error)
                     else Text("${pace((millis/meters).roundToInt())} /km     ·     ${"%.2f".format(meters*3600/millis)} km/h",
                         style = MaterialTheme.typography.titleLarge)
@@ -222,6 +238,29 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
             enabled = enabled && valid && finish <= System.currentTimeMillis(),shape = RunmoniShapes.Action) {
             Text(when { busy -> "저장 중"; distance.isBlank() -> "시간만 저장"; else -> "기록 저장" })
         }
+    }
+    review?.let { scan ->
+        val result = scan.result
+        fun change(label: String, old: String, value: String) =
+            if (old.isBlank() || old == value) "$label  $value" else "$label  $old → $value"
+        val changes = listOfNotNull(
+            result.time?.let { change("시간", rawTime, it) },
+            result.distance?.let {
+                val old = if (distance.isBlank()) "" else "$distance " + when {
+                    confirmUnit -> "단위 미정"; miles -> "mi"; else -> "km"
+                }
+                change("거리", old, "$it " + when {
+                    result.confirmUnit -> "단위 미정"; result.miles -> "mi"; else -> "km"
+                })
+            },
+            result.calories?.let { change("칼로리", kcal, it) },
+            result.heart?.let { change("평균 심박수", heart, it) },
+            result.incline?.let { change("경사도", incline, it) },
+        )
+        DismissibleAlertDialog({ review = null }, title = { Text("같은 운동의 사진인가요?") },
+            text = { Text(changes.joinToString("\n") + "\n\n위 항목만 사진 값으로 바꿔요. 종료 시각과 나머지 입력값은 그대로 유지해요.") },
+            confirmButton = { TextButton({ applyScan(scan) }) { Text("사진 값 적용") } },
+            dismissButton = { TextButton({ review = null }) { Text("기존 값 유지") } })
     }
     if (discard) DismissibleAlertDialog({ discard = false },title = { Text("입력을 취소할까요?") },
         text = { Text(if (timer == null) "작성 중인 기록이 사라져요." else "입력값을 지우고 일시정지 화면으로 돌아가요.") },

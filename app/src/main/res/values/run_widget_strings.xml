@@ -14,6 +14,10 @@
     <string name="run_widget_open">러닝 열기</string>
     <string name="run_widget_open_short">열기</string>
     <string name="run_widget_prepare">앱에서 준비</string>
+    <string name="run_widget_indoor">실내 러닝 열기</string>
+    <string name="run_widget_indoor_short">실내</string>
+    <string name="run_widget_indoor_running">실내 측정 중</string>
+    <string name="run_widget_indoor_paused">실내 일시정지</string>
     <string name="run_widget_start">기본 러닝 시작</string>
     <string name="run_widget_start_short">시작</string>
     <string name="run_widget_starting">러닝 시작 중</string>

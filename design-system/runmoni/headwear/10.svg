@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 190" width="300" height="190" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="a" x1="0" y1="0" x2="0.2" y2="1">
+<stop offset="0" stop-color="#666573"/>
+<stop offset="0.3333333333333333" stop-color="#373742"/>
+<stop offset="0.6666666666666666" stop-color="#202126"/>
+<stop offset="1" stop-color="#11121e"/>
+</linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0.2" y2="1">
+<stop offset="0" stop-color="#822f35"/>
+<stop offset="0.5" stop-color="#d56750"/>
+<stop offset="1" stop-color="#982e36"/>
+</linearGradient>
+<linearGradient id="c" x1="0" y1="0" x2="0.2" y2="1">
+<stop offset="0" stop-color="#645c69"/>
+<stop offset="1" stop-color="#282835"/>
+</linearGradient>
+</defs>
+<path d="M79 161C47 131 50 64 95 38Q134 11 204 30Q224 38 241 81L143 110Q101 126 79 161Z" fill="url(#a)" stroke="#34162e" stroke-width="4" opacity="1"/>
+<path d="M60 106Q85 72 110 67L132 112Q94 131 79 158Z" fill="url(#c)" stroke="#34162e" stroke-width="2" opacity="1"/>
+<path d="M61 97Q90 46 182 32L219 46 M109 67L133 113 M139 47L165 96" fill="none" stroke="#827886" stroke-width="2" opacity="1"/>
+<path stroke-dasharray="3 3" d="M64 105Q85 62 137 50 M143 51L166 92" fill="none" stroke="#c0bdba" stroke-width="1.5" opacity="1"/>
+<circle cx="97" cy="84" r="4" fill="#34162e" stroke="#9f9897" stroke-width="2"/>
+<circle cx="83" cy="95" r="4" fill="#34162e" stroke="#9f9897" stroke-width="2"/>
+<path d="M190 54L211 49L222 72L200 78Z" fill="#e4dfd3" stroke="#34162e" stroke-width="2" opacity="1"/>
+<path d="M195 57L209 54L212 60L198 64Z" fill="#d56750" stroke="none" stroke-width="0" opacity="1"/>
+<path d="M202 70L213 67" fill="none" stroke="#34162e" stroke-width="2" opacity="1"/>
+<path d="M180 104Q228 90 268 84Q288 92 239 115Q229 94 201 103Z" fill="url(#b)" stroke="#34162e" stroke-width="4" opacity="1"/>
+<path d="M80 158Q84 126 143 103Q205 77 241 78L269 83Q275 86 269 92L160 111Q100 126 80 158Z" fill="url(#c)" stroke="#34162e" stroke-width="4" opacity="1"/>
+<path stroke-dasharray="3 3" d="M95 133Q165 85 238 82" fill="none" stroke="#9a9297" stroke-width="1.5" opacity="1"/>
+<path d="M153 111L267 91" fill="none" stroke="#e4dfd3" stroke-width="3" opacity="1"/>
+</svg>

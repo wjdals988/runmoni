@@ -31,6 +31,15 @@ internal class RunWidgetCache(private val preferences: SharedPreferences) {
         preferences.edit().putString(KEY, encode(snapshot)).apply()
     }
 
+    // null means no indoor session, false means a paused session.
+    fun indoorRunning(): Boolean? = if (preferences.contains(INDOOR)) preferences.getBoolean(INDOOR, false) else null
+    fun setIndoor(running: Boolean?) {
+        val edit = preferences.edit()
+        if (running == null) edit.remove(INDOOR)
+        else edit.putBoolean(INDOOR, running).remove(START_TOKEN).remove(SAVED_RUN_ID)
+        edit.apply()
+    }
+
     fun startToken(): String? = preferences.getString(START_TOKEN, null)
     fun writeStartToken(token: String?) { preferences.edit().putString(START_TOKEN, token).apply() }
     fun consumeStart(token: String): Boolean = startToken() == token && preferences.edit().remove(START_TOKEN).commit()
@@ -42,6 +51,7 @@ internal class RunWidgetCache(private val preferences: SharedPreferences) {
 
     companion object {
         internal const val KEY = "metricsV1"
+        private const val INDOOR = "indoorRunning"
         private const val START_TOKEN = "idleStart"
         private const val SAVED_RUN_ID = "lastWidgetFinish"
         fun from(context: Context) = RunWidgetCache(context.applicationContext.getSharedPreferences("runmoni_widget", Context.MODE_PRIVATE))

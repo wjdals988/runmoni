@@ -86,6 +86,28 @@ class RunWidgetFactoryTest {
         created.forEach { it.cancel() }
     }
 
+    @Test fun indoorWidgetReplacesOutdoorStartAndInvalidatesStaleControls() {
+        val cache = RunWidgetCache(context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE))
+        cache.writeStartToken("old")
+        cache.saveReceipt("old")
+        for (running in listOf(true, false)) {
+            cache.setIndoor(running)
+            assertEquals(running,cache.indoorRunning())
+            assertNull(cache.startToken())
+            assertNull(cache.savedRunId())
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val views = RunWidgetViews.forSize(context, snapshot(ActiveRun()), false, 320, 240,
+                    RunWidgetActions(needsApp = true, indoorRunning = cache.indoorRunning())).apply(context, null)
+                assertEquals(context.getString(R.string.run_widget_indoor),
+                    views.findViewById<TextView>(R.id.run_widget_open).text.toString())
+                val status = if (running) R.string.run_widget_indoor_running else R.string.run_widget_indoor_paused
+                assertEquals(context.getString(status), views.findViewById<TextView>(R.id.run_widget_title).text.toString())
+            }
+        }
+        cache.setIndoor(null)
+        assertNull(cache.indoorRunning())
+    }
+
     @Test fun metricsCacheRoundTripsOnlyTheExplicitSafeFieldsAndRejectsCorruption() {
         val preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
         val cache = RunWidgetCache(preferences)

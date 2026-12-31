@@ -114,6 +114,42 @@ CATALOGUE = [{"id": f"{slot}:{variant}", "name": f"{label} {variant + 1}", "cost
         ("costume", 22, "겨울 · 폴라"),
         ("costume", 23, "바닷가 러닝"),
         ("costume", 24, "웨딩 러닝"),
+        ("costume", 25, "성수 페이스 클럽"),
+        ("costume", 26, "짐 플로어"),
+        ("costume", 27, "한강 레인"),
+        ("costume", 28, "네거티브 스플릿"),
+        ("costume", 29, "라커룸 클래식"),
+        ("costume", 30, "새벽 배송 러너"),
+        ("costume", 31, "도봉 능선"),
+        ("costume", 32, "섬 일주"),
+        ("costume", 33, "화이트아웃"),
+        ("costume", 34, "노을 모래길"),
+        ("costume", 35, "터널 라이트"),
+        ("costume", 36, "윈드 터빈"),
+        ("costume", 37, "피니시 메달"),
+        ("costume", 38, "한옥 달빛"),
+        ("costume", 39, "시티 팝"),
+        ("costume", 40, "카페 런"),
+        ("costume", 41, "구름 토끼"),
+        ("costume", 42, "별똥별 페이서"),
+        ("headwear", 10, "로우 프로파일 캡"),
+        ("headwear", 11, "코튼 테이프 밴드"),
+        ("headwear", 12, "드리즐 바이저"),
+        ("headwear", 13, "메시 캠프 캡"),
+        ("headwear", 14, "서프 스트랩 캡"),
+        ("headwear", 15, "이어워머"),
+        ("headwear", 16, "모래길 플랩 캡"),
+        ("headwear", 17, "시상대 바이저"),
+        ("headwear", 18, "매듭 밴드"),
+        ("headwear", 19, "리본 스포츠 밴드"),
+        ("eyewear", 8, "슬릿 레드"),
+        ("eyewear", 9, "브라스 타원"),
+        ("eyewear", 10, "포그 투명 실드"),
+        ("eyewear", 11, "폴라 림"),
+        ("eyewear", 12, "스톰 커브"),
+        ("eyewear", 13, "카세트 스퀘어"),
+        ("eyewear", 14, "에스프레소 키홀"),
+        ("eyewear", 15, "코멧 컷"),
     )
 ]
 
@@ -146,7 +182,7 @@ def migrated_owned(items):
 def costume_covers(costume):
     if costume in {1, 4, 5}:
         return {"headwear", "top", "bottom", "socks", "shoes"}
-    if costume in range(6, 25):
+    if costume in range(6, 43):
         return {"top", "bottom", "socks", "shoes"}
     return {"top", "bottom"} if costume in {2, 3} else set()
 LOG = logging.getLogger("runmoni")

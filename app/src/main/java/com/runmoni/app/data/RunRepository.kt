@@ -22,6 +22,8 @@ class RunRepository internal constructor(
     private val backupOwner: () -> String = { "" },
     private val completedBackup: () -> Unit = {},
     private val onRecoveryChecked: (ActiveRun, RunPersistenceState) -> Unit = { _, _ -> },
+    private val currentBoot: () -> Int? = { null },
+    private val indoorChanged: (IndoorTimer?) -> Unit = {},
     private val onRunDeleted: (String) -> Unit = {},
 ) {
     constructor(context: Context) : this(localDatabase(context), credit = localCredit(context),
@@ -30,6 +32,8 @@ class RunRepository internal constructor(
             val uid = (context.applicationContext as? com.runmoni.app.RunmoniApplication)?.cloud?.backupSession()?.uid
             CloudSummaryBackupWorker.enqueue(context, uid)
         }, onRecoveryChecked = { run, storage -> RunWidgetPublisher.verified(context.applicationContext, run, storage) },
+        currentBoot = { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) },
+        indoorChanged = { timer -> RunWidgetPublisher.indoorChanged(context.applicationContext, timer) },
         onRunDeleted = { id -> RunWidgetPublisher.discardReceipt(context.applicationContext, id) })
 
     val cloudBackups by lazy { CloudBackupRoomLedger(database.cloudBackups()) }
@@ -82,11 +86,51 @@ class RunRepository internal constructor(
         } finally { initialization.complete(Unit) }
     } }
 
+    init {
+        scope.launch {
+            indoorTimer.collectLatest { timer ->
+                if (timer?.since == null) return@collectLatest
+                while (isActive) {
+                    delay(15_000)
+                    try {
+                        checkpointIndoor(timer, SystemClock.elapsedRealtime())
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) { /* Retry next tick. Keep the live clock running. */ }
+                }
+            }
+        }
+    }
+
+    // For unfinished indoor records only, elapsedDurationMillis holds a fallback active
+    // time. Keep the monotonic origin untouched so a checkpoint cannot stale a UI command.
+    internal suspend fun checkpointIndoor(timer: IndoorTimer, elapsed: Long): Unit = mutex.withLock {
+        if (timer.since == null || indoorTimer.value != timer) return@withLock
+        val current = dao.unfinished() ?: return@withLock
+        if (current.indoorSource != null && current.timer() == timer) {
+            val activeMillis = timer.active(elapsed, timer.boot)
+            if (activeMillis > current.elapsedDurationMillis)
+                dao.save(current.copy(elapsedDurationMillis = activeMillis))
+        }
+    }
+
+    private fun publishIndoor(timer: IndoorTimer?) {
+        indoorTimer.value = timer
+        runCatching { indoorChanged(timer) }
+    }
+
     private suspend fun loadRecovery(): Boolean {
         persistenceState.update { it.copy(saving = true) }
         return try {
             val unfinished = dao.unfinished()
-            indoorTimer.value = unfinished?.takeIf { it.indoorSource != null }?.timer()
+            val indoor = unfinished?.takeIf { it.indoorSource != null }
+            val recovered = if (indoor?.indoorSince != null && currentBoot()?.let { it != indoor.indoorBoot } == true) {
+                val paused = indoor.copy(indoorSince = null,
+                    activeDurationMillis = maxOf(indoor.activeDurationMillis, indoor.elapsedDurationMillis))
+                dao.save(paused)
+                paused
+            } else indoor
+            publishIndoor(recovered?.timer())
             val row = unfinished?.takeIf { it.indoorSource == null }
             val points = row?.let { dao.points(it.id).map { point -> point.toDomain() } }.orEmpty()
             stored = row?.copy(interrupted = true)
@@ -138,7 +182,7 @@ class RunRepository internal constructor(
                 is IndoorCommand.Discard -> {
                     if (current?.timer() != command.timer) return@withLock false
                     dao.delete(current.id)
-                    indoorTimer.value = null
+                    publishIndoor(null)
                     return@withLock true
                 }
                 is IndoorCommand.Save -> {
@@ -154,7 +198,7 @@ class RunRepository internal constructor(
             }
             // No GPS origin, cloud backup ledger, community sync or mileage for self-reported runs.
             dao.save(next)
-            indoorTimer.value = next.takeIf { it.finishedAtMillis == 0L }?.timer()
+            publishIndoor(next.takeIf { it.finishedAtMillis == 0L }?.timer())
             true
         }
     }

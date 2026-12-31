@@ -87,7 +87,7 @@ internal object RunWidgetViews {
             if (widthDp >= 240 && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
             if (widthDp >= 96 && heightDp in 48..maxStripHeight) {
-                if (isIdle(snapshot) && actions.start != null && actions.savedRunId == null)
+                if (isIdle(snapshot) && (actions.start != null || actions.indoorRunning != null) && actions.savedRunId == null)
                     yield(strip(context, snapshot, live, actions, heightDp, textStart = true))
                 if (!isIdle(snapshot) && widthDp >= 208)
                     yield(strip(context, snapshot, live, actions, heightDp, showDistance = true))
@@ -117,7 +117,7 @@ internal object RunWidgetViews {
                 // Retain the running cue when enlarged text leaves room only
                 // for a short app action, rather than an empty branded panel.
                 setViewVisibility(R.id.run_widget_brand, View.GONE)
-                if (actions.start == null && actions.retry == null && actions.savedRunId == null)
+                if (actions.indoorRunning == null && actions.start == null && actions.retry == null && actions.savedRunId == null)
                     setTextViewText(R.id.run_widget_open, context.getString(R.string.run_widget_open_short))
             })
         }
@@ -185,6 +185,7 @@ internal object RunWidgetViews {
             val idle = isIdle(snapshot)
             val label = context.getString(when {
                 actions.savedRunId != null -> R.string.run_widget_result
+                actions.indoorRunning != null -> R.string.run_widget_indoor
                 actions.needsApp && idle -> R.string.run_widget_prepare
                 actions.resumeNeedsApp && content.control == RunWidgetControl.RESUME -> R.string.run_widget_resume_in_app
                 else -> R.string.run_widget_open
@@ -224,6 +225,7 @@ internal object RunWidgetViews {
         }
 
     private fun RunWidgetActions.status(context: Context): String? = when {
+        indoorRunning != null -> context.getString(if (indoorRunning) R.string.run_widget_indoor_running else R.string.run_widget_indoor_paused)
         starting -> context.getString(R.string.run_widget_starting)
         saving -> context.getString(R.string.run_widget_saving)
         retry != null -> context.getString(R.string.run_widget_save_failed)
@@ -236,6 +238,7 @@ internal object RunWidgetViews {
 
     private fun primaryAction(context: Context, snapshot: RunWidgetSnapshot?, actions: RunWidgetActions,
                               resumeInApp: Boolean, open: PendingIntent): Pair<Int, PendingIntent> = when {
+        actions.indoorRunning != null -> R.string.run_widget_indoor to open
         actions.retry != null && snapshot != null -> R.string.run_widget_retry to
             RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.RETRY, snapshot.runId, actions.retry))
         actions.savedRunId != null -> R.string.run_widget_result to RunWidgetIntents.result(context, actions.savedRunId)
@@ -276,7 +279,7 @@ internal object RunWidgetViews {
             resumeInApp -> R.drawable.run_widget_resume_in_app_icon
             else -> R.drawable.run_widget_forward
         }
-        val useText = textStart && !direct && primaryLabel == R.string.run_widget_start
+        val useText = textStart && !direct && (primaryLabel == R.string.run_widget_start || actions.indoorRunning != null)
         val actionView = if (useText) R.id.run_widget_strip_start else R.id.run_widget_open
         val summary = actionStatus ?: description(content, footer(snapshot, compact = true), idle)
         val density = context.resources.displayMetrics.density
@@ -293,6 +296,8 @@ internal object RunWidgetViews {
             setContentDescription(R.id.run_widget_duration, "러닝 시간 ${content.duration}")
             setViewVisibility(R.id.run_widget_distance, if (!idle && showDistance) View.VISIBLE else View.GONE)
             setTextViewText(R.id.run_widget_distance, content.distance)
+            setTextViewText(R.id.run_widget_strip_start, context.getString(
+                if (actions.indoorRunning != null) R.string.run_widget_indoor_short else R.string.run_widget_start_short))
             setViewVisibility(R.id.run_widget_strip_start, if (useText) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.run_widget_open, if (useText) View.GONE else View.VISIBLE)
             setImageViewResource(R.id.run_widget_open, icon)

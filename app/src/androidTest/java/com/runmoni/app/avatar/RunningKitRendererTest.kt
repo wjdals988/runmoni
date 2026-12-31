@@ -181,12 +181,12 @@ class RunningKitRendererTest {
 
     @Test fun headwearSharesTheHeadTransformWithGoggles() {
         val renderer = ApprovedAvatarRenderer(context)
-        val sheet = Bitmap.createBitmap(6 * 244, 5 * 208, Bitmap.Config.ARGB_8888)
+        val sheet = Bitmap.createBitmap(6 * 244, RunningHeadwear.entries.size * 208, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(sheet)
         canvas.drawColor(0xfffbf6ef.toInt())
         val withoutLenses = sheet.copy(Bitmap.Config.ARGB_8888, true)
         val plain = android.graphics.Canvas(withoutLenses)
-        val lenses = listOf(0, 1, 7, 4, 5)
+        val lenses = listOf(0, 1, 7, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 9, 10)
         val faces = listOf(RunningSet.NIGHT, RunningSet.RACE, RunningSet.TRAIL)
         for ((i, kit) in faces.withIndex()) for (gender in AvatarGender.entries) {
             val x = (i * 2 + gender.spriteRow) * 244
@@ -218,7 +218,7 @@ class RunningKitRendererTest {
 
     @Test fun mirrorSeriesOnEveryPortrait() {
         val renderer = ApprovedAvatarRenderer(context)
-        val sheet = Bitmap.createBitmap(6 * 184, 8 * 136, Bitmap.Config.ARGB_8888)
+        val sheet = Bitmap.createBitmap(6 * 184, RunningGoggles.entries.size * 136, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(sheet)
         canvas.drawColor(0xfffaf7f1.toInt())
         val faces = listOf(RunningSet.NIGHT, RunningSet.RACE, RunningSet.TRAIL)
@@ -239,7 +239,11 @@ class RunningKitRendererTest {
         for (g in RunningGoggles.entries.drop(1)) {
             val lens = decode("avatars/sets/goggles-${g.id}.png")
             val alpha = android.graphics.Color.alpha(lens.getPixel(158, 76))
-            if (g == RunningGoggles.AIR) assertTrue(alpha in 100..225) else assertEquals(255, alpha)
+            when (g) {
+                RunningGoggles.AIR, RunningGoggles.BRASS, RunningGoggles.FOG, RunningGoggles.ESPRESSO ->
+                    assertTrue("$g transparency $alpha", alpha in 100..225)
+                else -> assertEquals(255, alpha)
+            }
         }
         java.io.File(context.cacheDir, "mirror-series.png").outputStream().use {
             assertTrue(sheet.compress(Bitmap.CompressFormat.PNG, 100, it))
@@ -316,7 +320,8 @@ class RunningKitRendererTest {
     @Test fun wardrobeOptionsAreDistinctOnNewBodies() {
         val renderer = ApprovedAvatarRenderer(context)
         val sheet = Bitmap.createBitmap(256 * 6,384 * 2 * ((RunningSet.entries.size + 5) / 6),Bitmap.Config.ARGB_8888)
-        val glasses = Bitmap.createBitmap(4*174, 6*124, Bitmap.Config.ARGB_8888)
+        val rows = (RunningGoggles.entries.size + 3) / 4
+        val glasses = Bitmap.createBitmap(4*174, 3*rows*124, Bitmap.Config.ARGB_8888)
         val seen = mutableSetOf<Int>()
         for (gender in AvatarGender.entries) {
             RunningSet.entries.forEachIndexed { i, kit ->
@@ -328,7 +333,7 @@ class RunningKitRendererTest {
                     assertTrue(seen.add(pixels(dressed).contentHashCode()))
                     if (i < 3 && i % 2 == gender.spriteRow) {
                         android.graphics.Canvas(glasses).drawBitmap(dressed,android.graphics.Rect(65,72,239,196),
-                            android.graphics.Rect(g.id%4*174,(2*i+g.id/4)*124,g.id%4*174+174,(2*i+g.id/4+1)*124),null)
+                            android.graphics.Rect(g.id%4*174,(rows*i+g.id/4)*124,g.id%4*174+174,(rows*i+g.id/4+1)*124),null)
                     }
                 }
                 assertArrayEquals(pixels(image),pixels(renderer.renderForDisplay(0,false,

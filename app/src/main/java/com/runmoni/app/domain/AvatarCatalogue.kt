@@ -23,7 +23,12 @@ object AvatarCatalogue {
     ).map { slot ->
         val newItems = StudioCollection.inSlot(slot.key)
         require(newItems.map { it.variant } == (slot.variants.size until slot.variants.size + newItems.size).toList())
-        slot.copy(variants = slot.variants + newItems.map { it.label })
+        val equipment = when (slot.key) {
+            "headwear" -> RunningHeadwear.entries.filter { it.id >= 10 }.map { it.label }
+            "eyewear" -> RunningGoggles.entries.filter { it.id >= 8 }.map { it.label }
+            else -> emptyList()
+        }
+        slot.copy(variants = slot.variants + newItems.map { it.label } + equipment)
     }
     val accessoryKeys = setOf("ear", "eyewear", "wrist", "waist", "hydration")
     val tabs = listOf("hair" to "헤어", "headwear" to "모자", "face" to "얼굴", "top" to "상의", "bottom" to "하의",
@@ -42,7 +47,7 @@ object AvatarCatalogue {
     fun coveredSlots(costume: Int): Set<String> = when (costume) {
         1, 4, 5 -> setOf("headwear", "top", "bottom", "socks", "shoes")
         2, 3 -> setOf("top", "bottom")
-        in 6..24 -> setOf("top", "bottom", "socks", "shoes")
+        in 6..42 -> setOf("top", "bottom", "socks", "shoes")
         else -> emptySet()
     }
 }

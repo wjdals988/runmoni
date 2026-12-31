@@ -92,12 +92,13 @@ class ClosetNavigationUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
         compose.onNodeWithTag("closet_animation").performClick()
-        compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_eyewear_7").performScrollTo().assertIsEnabled()
-        assertClosetActionInsideSafeArea(compose, "closet_eyewear_7")
-        compose.onNodeWithTag("closet_eyewear_7").performClick().assertIsSelected()
+        compose.onNodeWithTag("closet_slot_accessories").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("closet_item_list").performScrollToKey("eyewear:15")
+        compose.onNodeWithTag("closet_eyewear_15").performScrollTo().assertIsEnabled()
+        assertClosetActionInsideSafeArea(compose, "closet_eyewear_15")
+        compose.onNodeWithTag("closet_eyewear_15").performClick().assertIsSelected()
         compose.runOnIdle {
-            assertEquals(7, state.value.profile.avatar.eyewear)
+            assertEquals(15, state.value.profile.avatar.eyewear)
             assertEquals(777, state.value.profile.mileage)
         }
     }
@@ -114,13 +115,60 @@ class ClosetNavigationNativeUiTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("nav_me").performClick()
         compose.onNodeWithTag("open_closet").performScrollTo().performClick()
         compose.onNodeWithTag("closet_animation").performClick()
-        compose.onNodeWithTag("closet_slot_accessories").performScrollTo().performClick()
-        compose.onNodeWithTag("closet_eyewear_7").performScrollTo().assertIsEnabled()
-        assertClosetActionInsideSafeArea(compose, "closet_eyewear_7")
-        compose.onNodeWithTag("closet_eyewear_7").performClick().assertIsSelected()
+        compose.onNodeWithTag("closet_slot_accessories").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("closet_item_list").performScrollToKey("eyewear:15")
+        compose.onNodeWithTag("closet_eyewear_15").performScrollTo().assertIsEnabled()
+        assertClosetActionInsideSafeArea(compose, "closet_eyewear_15")
+        compose.onNodeWithTag("closet_eyewear_15").performClick().assertIsSelected()
         compose.runOnIdle {
-            assertEquals(7, state.value.profile.avatar.eyewear)
+            assertEquals(15, state.value.profile.avatar.eyewear)
             assertEquals(777, state.value.profile.mileage)
+        }
+    }
+}
+
+class ClosetLooksUiTest : RunmoniDesignTestBase() {
+    @Test fun favoritesSavedLooksShuffleAndComparisonRespectTheOriginalInventory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("closet_library", android.content.Context.MODE_PRIVATE)
+        val saved = prefs.getString("looks", null)
+        val favorites = prefs.getStringSet("favorites", null)?.toSet()
+        val avatar = AvatarStyle(costume = 25, headwear = 10, eyewear = 8, hair = 3)
+        val original = Profile(avatar = avatar, mileage = 888, ownedItems = AvatarCatalogue.defaultOwned + "hair:3")
+        val state = mutableStateOf(AppState(profile = original))
+        val actions = RunmoniUiTest.FakeActions(state)
+        fun node(tag: String) = compose.onNodeWithTag("closet_$tag")
+        try {
+            prefs.edit().remove("looks").remove("favorites").apply()
+            compose.setContent { RunmoniTheme { ClosetDialog(state.value.profile, actions) {} } }
+            node("animation").performClick()
+            node("item_list").performScrollToKey("costume:25")
+            node("favorite_costume:25").performClick()
+            node("favorite_costume:25").assertIsOn()
+            node("library").performClick()
+            node("save_look").performClick()
+            node("look_25:10:8").performClick()
+            compose.runOnIdle {
+                val restored = ClosetLibrary(context)
+                assertEquals(setOf("costume:25"), restored.favorites)
+                assertEquals(listOf(ClosetLook(avatar)), restored.looks)
+            }
+            node("shuffle").performClick()
+            node("compare").performClick()
+            node("restore").performClick()
+            compose.runOnIdle { assertEquals(avatar, state.value.profile.avatar) }
+            node("shuffle").performClick()
+            compose.runOnIdle { assertNotEquals(avatar.costume, state.value.profile.avatar.costume) }
+            node("library").performClick()
+            node("look_25:10:8").performClick()
+            compose.runOnIdle {
+                assertEquals(avatar, state.value.profile.avatar)
+                assertEquals(888, state.value.profile.mileage)
+                assertTrue(state.value.profile.ownedItems.containsAll(original.ownedItems))
+                assertTrue(actions.purchases.isEmpty())
+            }
+        } finally {
+            prefs.edit().putString("looks", saved).putStringSet("favorites", favorites).apply()
         }
     }
 }

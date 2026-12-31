@@ -715,30 +715,56 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             }
         }
     } })
-    override fun equipItem(slot: String, variant: Int) = ignoreJob(work { wardrobeChanges.withLock {
-        require(AvatarCatalogue.valid(slot, variant)) { "올바른 아이템을 선택해 주세요." }
-        require(com.runmoni.app.avatar.AvatarArtwork.itemReady(slot, variant, state.value.profile.avatar.gender)) {
-            "아직 착용할 수 없는 아이템이에요. 기존 보유 내역은 그대로 보관돼요."
+    override fun equipItem(slot: String, variant: Int) = equipPieces(mapOf(slot to variant))
+    override fun equipOutfit(costume: Int, headwear: Int, eyewear: Int) =
+        equipPieces(mapOf("costume" to costume, "headwear" to headwear, "eyewear" to eyewear))
+
+    /** Validate all pieces first, then apply the complete look in a single profile change. */
+    private fun equipPieces(pieces: Map<String, Int>) = ignoreJob(work { wardrobeChanges.withLock {
+        val profile = state.value.profile
+        val current = profile.avatar
+        pieces.forEach { (slot, variant) ->
+            require(AvatarCatalogue.valid(slot, variant)) { "올바른 아이템을 선택해 주세요." }
+            require(com.runmoni.app.avatar.AvatarArtwork.itemReady(slot, variant, current.gender)) {
+                "아직 착용할 수 없는 아이템이에요. 기존 보유 내역은 그대로 보관돼요."
+            }
         }
-        val item = "$slot:$variant"
-        val current = state.value.profile.avatar
+        val items = pieces.map { (slot, variant) -> "$slot:$variant" }
         if (!firebaseMode && api.token.isNotBlank() && !state.value.communityGuest) {
-            if (item !in state.value.profile.ownedItems) {
-                val entry = api.request("GET", "/v1/shop/items").items().firstOrNull { it.optString("id") == item }
-                require(entry?.optInt("cost", -1) == 0) { "이 서버는 무료 테스트 설정이 아니에요. 서버 업데이트 후 다시 시도해 주세요." }
-                api.request("POST", "/v1/shop/purchase", JSONObject().put("item_id", item))
+            val generation = communityGeneration
+            val targetUrl = api.baseUrl
+            val token = api.token
+            fun ensureSession() = check(generation == communityGeneration && api.baseUrl == targetUrl && api.token == token &&
+                !state.value.communityGuest) { "연결이 바뀌었어요. 코디를 다시 선택해 주세요." }
+            val missing = items - profile.ownedItems
+            if (missing.isNotEmpty()) {
+                val catalogue = api.request("GET", "/v1/shop/items").items()
+                require(missing.all { item -> catalogue.firstOrNull { it.optString("id") == item }?.optInt("cost", -1) == 0 }) {
+                    "이 서버는 무료 테스트 설정이 아니에요. 서버 업데이트 후 다시 시도해 주세요."
+                }
+                missing.forEach { item ->
+                    ensureSession()
+                    api.request("POST", "/v1/shop/purchase", JSONObject().put("item_id", item))
+                }
             }
-            // Send only the selected slot: a slower purchase must not overwrite
-            // a newer gender or equipment selection with an old full profile.
-            val patch = JSONObject().put(slot, variant)
-            RunningKitRegion.entries.firstOrNull { it.wireKey == slot }?.let { region ->
-                // Include zero for the new-item intent even when our last local
-                // color was already zero; a server snapshot may have changed it.
-                if (current.variantFor(slot) != variant || slot in AvatarCatalogue.coveredSlots(current.costume))
-                    patch.put("runningKitColors", JSONObject().put(region.wireKey, 0))
+            val patch = JSONObject()
+            val colors = JSONObject()
+            pieces.forEach { (slot, variant) ->
+                patch.put(slot, variant)
+                RunningKitRegion.entries.firstOrNull { it.wireKey == slot }?.let { region ->
+                    if (current.variantFor(slot) != variant || slot in AvatarCatalogue.coveredSlots(current.costume))
+                        colors.put(region.wireKey, 0)
+                }
             }
-            api.request("PATCH", "/v1/me", JSONObject().put("avatar", patch)); refreshNow()
-        } else mutateLocalProfile { it.copy(avatar = it.avatar.withSelectedItem(slot, variant), ownedItems = it.ownedItems + item) }
+            if (colors.length() > 0) patch.put("runningKitColors", colors)
+            ensureSession()
+            api.request("PATCH", "/v1/me", JSONObject().put("avatar", patch))
+            ensureSession()
+            refreshNow()
+        } else mutateLocalProfile { local ->
+            val avatar = pieces.entries.fold(local.avatar) { style, (slot, variant) -> style.withSelectedItem(slot, variant) }
+            local.copy(avatar = avatar, ownedItems = local.ownedItems + items)
+        }
     } })
     override fun buyItem(slot: String, variant: Int) = equipItem(slot, variant)
     override fun deleteRun(id: String) = ignoreJob(work {

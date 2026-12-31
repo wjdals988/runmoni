@@ -19,7 +19,8 @@ import java.security.MessageDigest
 /** Artwork readiness is separate from inventory validity/ownership and never migrates a profile. */
 object AvatarArtwork {
     fun itemReady(slot: String, variant: Int, gender: AvatarGender = AvatarGender.MALE): Boolean {
-        if (slot == "costume" && variant >= 9) return AvatarCatalogue.valid(slot, variant)
+        if ((slot == "costume" && variant >= 9) || (slot == "headwear" && variant >= 10) ||
+            (slot == "eyewear" && variant >= 8)) return AvatarCatalogue.valid(slot, variant)
         if ((slot == "hair" || slot == "face") && variant in 1..3) return true
         return legacyReady(slot, variant, gender)
     }
