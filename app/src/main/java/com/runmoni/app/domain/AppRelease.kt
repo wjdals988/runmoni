@@ -42,7 +42,7 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
-    AppVersionEntry("0.33.1-dev", "2026-12-31", "러닝 분석과 훈련 · 개발 프리뷰", listOf(
+    AppVersionEntry("0.33.2-dev", "2026-12-31", "러닝 분석과 훈련 · 개발 프리뷰", listOf(
         "실내 러닝 중 홈과 위젯에서 타이머로 돌아갈 수 있어요. 러닝머신 사진 인식 결과를 확대해 확인하고 저장한 실내 기록도 고칠 수 있어요.",
         "달린 코스에서 페이스가 크게 달라진 구간과 GPS 신호가 끊긴 곳을 확인하세요. 같은 코스의 지난 나와 고스트 러너로 비교할 수 있어요.",
         "홈에서 주간 목표와 훈련 플랜을 확인하고 400m 반복 훈련을 준비해 보세요. 러닝화별 누적 거리도 관리할 수 있어요.",

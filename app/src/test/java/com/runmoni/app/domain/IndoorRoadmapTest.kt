@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IndoorRoadmapTest {
+    @Test fun correctionPreviewAndSavedRecordUseTheSameWholeSecond() {
+        val record = RunRecord("indoor", 1, 1_824_001, distanceMeters = 5100.0,
+            activeDurationMillis = 1_824_000, indoor = IndoorMetrics(IndoorSource.TIMER))
+        val preview = com.runmoni.app.ui.averagePace(record.distanceMeters, record.activeDurationMillis)
+        assertEquals(com.runmoni.app.ui.pace(357), preview)
+        assertEquals(357L, RunResultAnalysis.from(record).averagePaceSeconds)
+        assertEquals("5′57″", RunShareContent.from(record)?.pace)
+        assertEquals("—", com.runmoni.app.ui.averagePace(0.0, record.activeDurationMillis))
+    }
+
     private fun read(vararg lines: String) = Treadmill.read(lines.toList())
 
     @Test fun eachValueIsUsedOnceEvenWithMissingLeadingColumns() {

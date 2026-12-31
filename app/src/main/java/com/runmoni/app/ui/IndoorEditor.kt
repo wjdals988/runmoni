@@ -39,7 +39,6 @@ import java.io.File
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.UUID
-import kotlin.math.roundToInt
 
 private data class Scan(val picture: Bitmap, val result: Treadmill.Reading, val taken: Long?,
     val regions: Map<String, Rect>)
@@ -242,7 +241,7 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                 }
                 if (!confirmUnit && millis > 0 && meters > 0) {
                     if (meters * 3600 / millis > 45 || meters > 300000) Text("거리와 시간, 단위를 다시 확인하세요.",color = MaterialTheme.colorScheme.error)
-                    else Text("${pace((millis/meters).roundToInt())} /km     ·     ${"%.2f".format(meters*3600/millis)} km/h",
+                    else Text("${averagePace(meters, millis)} /km     ·     ${"%.2f".format(meters*3600/millis)} km/h",
                         style = MaterialTheme.typography.titleLarge)
                 }
                 if (distance.isBlank() && millis > 0) SmallNote("거리는 나중에 추가할 수 있어요. 지금은 시간만 기록해요.")
@@ -392,7 +391,7 @@ internal fun IndoorCorrectionRow(
             InlineChoice("mi", miles, "edit_mi", !busy) { miles = true }
         }
         if (valid) {
-            Text(if (meters > 0) "${distance(meters)} km · ${pace((millis / meters).roundToInt())} /km" else "시간만 기록",
+            Text(if (meters > 0) "${distance(meters)} km · ${averagePace(meters, millis)} /km" else "시간만 기록",
                 style = MaterialTheme.typography.titleLarge)
             SmallNote("${month.monthValue}월 전체 합계  ${distance(peers.sumOf { it.distanceMeters } + meters)} km · ${duration(peers.sumOf { it.activeDurationMillis } + millis)}")
         } else SmallNote("거리와 시간, 단위를 다시 확인하세요.")
