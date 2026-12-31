@@ -279,7 +279,9 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             bottomBar = {
                 if (!communityDeep && !outdoorFocused) Surface(color = RunmoniColors.Paper) {
                     val selectedInk = RunmoniColors.Coral
+                    val boot = indoorBoot()
                     val runPhase = state.activeRun.phase.takeIf { state.activeRun.id.isNotBlank() && !state.runPersistence.finishing }
+                        ?: state.indoorTimer?.let { if (it.since != null && it.boot == boot) RunPhase.RUNNING else RunPhase.PAUSED }
                     val runStatus = when (runPhase) {
                         RunPhase.RUNNING -> "기록 중"
                         RunPhase.PAUSED -> "일시정지 중"
@@ -327,7 +329,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                                         if (cue != null) Icon(
                                             if (runPhase == RunPhase.RUNNING) Icons.Outlined.FiberManualRecord else Icons.Outlined.Pause,
                                             contentDescription = null, modifier.size(12.dp).testTag("nav_run_indicator"),
-                                            tint = if (runPhase == RunPhase.RUNNING) RunmoniColors.Primary else RunmoniColors.EnvironmentCaution)
+                                            tint = if (runPhase == RunPhase.RUNNING) RunmoniColors.EnvironmentGood else RunmoniColors.EnvironmentCaution)
                                     }
                                     val item = if (labelsFit) Modifier.weight(1f) else Modifier.width(minimum)
                                     val tabModifier = item.fillMaxHeight()
@@ -355,13 +357,15 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                                     } else {
                                         Column(tabModifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.Center) {
-                                            Box(Modifier.width(56.dp).height(48.dp), contentAlignment = Alignment.Center) {
-                                                Icon(painterResource(icons[index]), null, Modifier.size(24.dp), tint = iconTint)
-                                                indicator(Modifier.align(Alignment.TopEnd).padding(top = 4.dp))
+                                            Box(Modifier.width(56.dp).height(48.dp).then(if (index == 2)
+                                                Modifier.background(RunCoral, androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) else Modifier),
+                                                contentAlignment = Alignment.Center) {
+                                                Icon(painterResource(icons[index]), null, Modifier.size(24.dp), tint = if (index == 2) Color.Black else iconTint)
+                                                indicator(Modifier.align(Alignment.TopEnd).background(RunmoniColors.Paper, CircleShape))
                                             }
                                             Spacer(Modifier.height(4.dp))
                                             Text(label, style = textStyle, maxLines = 1, softWrap = false,
-                                                textAlign = TextAlign.Center, color = if (selected) RunmoniColors.Primary else RunmoniColors.Muted,
+                                                textAlign = TextAlign.Center, color = if (selected) selectedInk else RunmoniColors.Muted,
                                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp))
                                         }
                                     }
@@ -374,7 +378,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
-                    0 -> HomeScreen(state, onRun = { tab = 2 }, onCrew = { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++; tab = 3 }, onRecord = ::openRecord, onRetrySave = actions::retryRunPersistence, onWeather = actions::refreshWeather, onWeatherEntry = actions::prepareHomeConditions, onParty = { crewNavigation = it.crewId; partyNavigation = it.id; communityNavigationEpoch++; tab = 3 })
+                    0 -> HomeScreen(state, actions = actions, onCloset = { closet = true }, onRun = { tab = 2 }, onCrew = { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++; tab = 3 }, onRecord = ::openRecord, onRetrySave = actions::retryRunPersistence, onWeather = actions::refreshWeather, onWeatherEntry = actions::prepareHomeConditions, onParty = { crewNavigation = it.crewId; partyNavigation = it.id; communityNavigationEpoch++; tab = 3 })
                     1 -> ExploreScreen(state, actions, onSignIn = { profileFromSettings = false; signIn = true }, onRooms = { crewNavigation = null; partyNavigation = null; communityNavigationEpoch++; tab = 3 }, onCrew = { crewNavigation = it; partyNavigation = null; communityNavigationEpoch++; tab = 3 })
                     2 -> RunningScreen(state, actions, useCompactPanel = compactActiveRun,
                         onIndoorSaved = { completedId = it },
@@ -385,7 +389,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                         onProfile = { profileFromSettings = false; signIn = true },
                         onFinish = { finishRunId = state.activeRun.id })
                     3 -> CommunityRoomsScreen(state, actions, crewNavigation, partyNavigation, communityNavigationEpoch,
-                        onSubpageChanged = { communitySubpage = it })
+                        onSubpageChanged = { communitySubpage = it }, onRun = { tab = 2 })
                     4 -> ProfileScreen(state, actions, onRun = { tab = 2 }, onRecord = ::openRecord, onSettings = { settings = true }, updates = updates, onAppInformation = { appInformationFromSettings = false; appInformation = true }, onCloset = { closet = true }, onProfile = { profileFromSettings = false; signIn = true }, onMileageHelp = { mileageInformation = true })
                 }
             }
@@ -424,12 +428,21 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                         videoRecordId = selectedRecord.id
                     }
                 }
+                val shareSession = rememberShareSession(selectedRecord)
+                val replay = key(selectedRecord, state.records, account) {
+                    produceState<GhostReplay?>(null) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            GhostReplay.find(selectedRecord, state.records)
+                        }
+                    }.value
+                }
+                var showingGhost by remember(opening, account, selectedRecord.id) { mutableStateOf(false) }
                 val videoDraft = remember(opening, account, selectedRecord.id) { VideoDraft() }
                 if (videoRecordId == selectedRecord.id) {
                     key(selectedRecord.id, account) {
                         RunVideoScreen(selectedRecord, videoAvatar,
                             recordAvailable = RunShareAccess.allowedVideo(state, selectedRecord, videoAvatar),
-                            draft = videoDraft,
+                            draft = videoDraft, session = shareSession, replay = replay,
                             onOpenPhoto = {
                                 if (videoRecordId == selectedRecord.id && canOpenVideo() && latestActions.canShareRun(selectedRecord)) {
                                     preferVideo = false
@@ -437,16 +450,27 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                                     videoRecordId = null
                                 }
                             },
-                            authorize = { videoRecordId == selectedRecord.id && canOpenVideo() },
+                            authorize = {
+                                videoRecordId == selectedRecord.id && canOpenVideo() &&
+                                    (!videoDraft.compare.value || replay == null || latestState.records.any { it == replay.previous })
+                            },
                             onBack = { videoRecordId = null })
                     }
                 } else if (sharingRecordId == selectedRecord.id) {
                     recordStateHolder.SaveableStateProvider("share_${selectedRecord.id}") { key(selectedRecord.id) {
-                        RunShareScreen(selectedRecord, state.profile.avatar, state.profile.name,
+                        RunShareScreen(selectedRecord, state.profile.avatar, state.profile.name, session = shareSession,
                             recordAvailable = RunShareAccess.allowed(state, selectedRecord),
                             authorize = { actions.canShareRun(selectedRecord) }, onOpenVideo = openVideo,
                             onBack = { sharingRecordId = null })
                     } }
+                } else if (showingGhost && replay != null) {
+                    GhostRunnerScreen(selectedRecord, replay, videoAvatar, shareSession, share = {
+                        if (canOpenVideo()) {
+                            videoDraft.mode.value = RunVideoMode.COURSE
+                            videoDraft.compare.value = true
+                            openVideo()
+                        }
+                    }, back = { showingGhost = false })
                 } else recordStateHolder.SaveableStateProvider("record_${selectedRecord.id}") {
                     val scope = rememberCoroutineScope()
                     val opening = recordOpening
@@ -482,6 +506,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                         showNewlySavedMotion = newlySavedRecordId == selectedRecord.id,
                         onNewlySavedMotionShown = { if (newlySavedRecordId == selectedRecord.id) newlySavedRecordId = null },
                         comparisonRecords = state.records,
+                        onReplay = if (replay != null) ({ showingGhost = true }) else null,
                         onPrepareAgain = prepareAgain.takeIf { RunTrainingPreparation.available(state, selectedRecord) },
                         onBack = ::closeRecord)
                 }
@@ -516,9 +541,9 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
 private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel: Boolean, onIndoorSaved: (String) -> Unit,
     outdoorFocused: Boolean, onOutdoorFocus: (Boolean) -> Unit,
     onCrew: () -> Unit, onProfile: () -> Unit, onFinish: () -> Unit) {
-    var indoor by rememberSaveable { mutableStateOf(false) }
-    if (state.activeRun.phase == RunPhase.IDLE && (indoor || state.indoorTimer != null)) {
-        IndoorScreen(state,actions,{ indoor = false },onIndoorSaved)
+    fun selectIndoor(enabled: Boolean) = actions.planIndoor(state.indoorGoal, state.indoorInterval, enabled)
+    if (state.activeRun.phase == RunPhase.IDLE && (state.prepareIndoor || state.indoorTimer != null)) {
+        IndoorScreen(state,actions,{ selectIndoor(false) },onIndoorSaved)
         return
     }
     var optionsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -594,15 +619,16 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     }
                 }
                 if (run.phase == RunPhase.IDLE) {
-                    DestinationTabs(listOf("야외","실내"),0,{ if (it == 1) indoor = true },"run_env")
-                    RunPreparationArtwork(state.profile.avatar)
+                    DestinationTabs(listOf("야외","실내"),0,{ if (it == 1) selectIndoor(true) },"run_env")
+                    RunPreparationArtwork(state.profile.avatar, state.trainingDraft)
                 }
                 if (run.phase == RunPhase.IDLE && !persistence.finishing) {
                     Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
+                        TrainingPlanRow(state, actions)
                         ValueRow("러닝 목표",state.plannedRunGoal?.label ?: "설정 안 함","choose_run_goal") { goalPickerOpen = true }
                         ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
                             ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
-                        RunTrainingPresets(state, actions)
+                        if (state.trainingDraft == null) RunTrainingPresets(state, actions)
                     }
                 }
                 if (run.phase != RunPhase.IDLE) RunningMetricPanel(contentPadding = PaddingValues(if (compactLive) 12.dp else 20.dp),
@@ -632,6 +658,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         duration(run.activeDurationMillis), tag = "run_duration"),
                         UiMetric(if (compactLive) "페이스" else "현재 페이스", pace(currentPace), "/km", "run_pace")),
                         onDark = true, compact = compactLive)
+                    OutdoorCoaching(run)
                     run.interval?.let { RunIntervalLive(it, run.activeDurationMillis) }
                     if (compactLive) run.goal?.let { ActiveRunGoal(it, run.distanceMeters, run.activeDurationMillis, compact = true) }
                     if (!compactLive) RunSecondaryMetrics(run, speedKmh, onTrack = true)
@@ -683,7 +710,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     }
                     Text("위치가 준비되면 위젯에서 바로 시작해요. 넓은 위젯에서 마치고 저장할 수 있어요.",
                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                    if (run.interval != null || state.plannedRunInterval != null) {
+                    if (run.interval != null || state.plannedRunInterval != null || state.trainingDraft?.lesson == OutdoorLesson.REPEATS ||
+                        rememberJournal().lesson(run.id)?.lesson == OutdoorLesson.REPEATS) {
                         SmallNote("인터벌에서는 회복 시간을 재기 위해 자동 일시정지를 사용하지 않아요.")
                     } else {
                         ToggleRow("자동 일시정지", "정확한 GPS로 10초 동안 멈춤이 확인되면 시간을 멈추고, 움직이면 이어가요",
@@ -711,6 +739,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         RunStartLocation(state.locationAccess, actions, Modifier.heightIn(min = 32.dp))
                         Button(onClick = actions::startRun,
+                            colors = ButtonDefaults.buttonColors(containerColor = RunCoral, contentColor = Color.Black),
                             enabled = !persistence.blocksNewRun && !(persistence.saving && persistence.issue != null),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start_run"),
                             shape = RunmoniShapes.Action) {
@@ -774,7 +803,7 @@ private fun RunSharingPreparation(state: AppState, actions: AppActions, onProfil
     val supported = state.communityBackend == CommunityBackend.FIREBASE
     val canPrepare = supported && state.signedIn && state.communityUid.isNotBlank()
     if (sharing || canPrepare) {
-        val description = if (canPrepare) "출발 전에 설정하세요. 러닝 중에만 약 100m 단위로 보여요."
+        val description = if (sharing && state.singleRunSharing) "한 번만 공유 · 러닝 종료 시 자동 해제" else if (canPrepare) "출발 전에 설정하세요. 러닝 중에만 약 100m 단위로 보여요."
             else "이 기기에 저장된 위치 공유 설정을 끌 수 있어요."
         ToggleRow("근처 러너에게 위치 공유", description,
             sharing, actions::setPublicLocation, tag = "prepare_run_sharing")
@@ -923,7 +952,7 @@ internal fun RunLapSettings(state: AppState, actions: AppActions) {
 
 @Composable
 internal fun LocationSharingToggle(state: AppState, actions: AppActions) {
-    ToggleRow("러닝 위치 공유", "미리 설정하면 다음 러닝부터 약 100m 단위로 공유해요", state.sharingPreferenceEnabled || state.publicLocation,
+    ToggleRow("러닝 위치 공유", if (state.singleRunSharing) "이번 야외 러닝 종료 시 자동 해제" else "야외 러닝 중 약 100m 단위로 공유해요", state.sharingPreferenceEnabled || state.publicLocation,
         actions::setPublicLocation, enabled = state.signedIn && !state.sharing.busy, tag = "share_location")
 }
 
@@ -954,9 +983,9 @@ internal fun PartySummary(party: Party, onClick: () -> Unit) {
 @Composable
 internal fun RecordRow(record: RunRecord, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "러닝 기록 자세히 보기", onClick = onClick).testTag("record_${record.id}").padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text((if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
+            Text((if (record.watchSource != null) "워치 · " else if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis), style = MaterialTheme.typography.labelMedium, color = RunmoniColors.Muted)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (record.indoor != null && record.distanceMeters == 0.0)
+                if ((record.watchSource != null || record.indoor != null) && record.distanceMeters == 0.0)
                     Text("시간만 기록",Modifier.weight(1f),style = MaterialTheme.typography.titleMedium)
                 else Text(buildAnnotatedString {
                     append(distance(record.distanceMeters))
@@ -972,7 +1001,7 @@ internal fun RecordRow(record: RunRecord, onClick: () -> Unit) {
                     Icon(Icons.Outlined.Timer, null, Modifier.size(16.dp), tint = RunmoniColors.Muted)
                     Text(duration(record.activeDurationMillis), style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!record.lacksMeasuredDistance()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Outlined.Speed, null, Modifier.size(16.dp), tint = RunmoniColors.Muted)
                     Text("${averagePace(record.distanceMeters, record.activeDurationMillis)} /km",
                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)

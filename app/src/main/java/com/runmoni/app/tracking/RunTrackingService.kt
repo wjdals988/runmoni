@@ -17,6 +17,7 @@ import com.runmoni.app.RunmoniApplication
 import com.runmoni.app.domain.*
 import com.runmoni.app.data.PilotClient
 import com.runmoni.app.data.SecureSession
+import com.runmoni.app.data.TrainingJournal
 import com.runmoni.app.BuildConfig
 import com.runmoni.app.widget.RunWidgetIntents
 import com.runmoni.app.widget.RunWidgetPublisher
@@ -32,12 +33,16 @@ class RunTrackingService : Service(), LocationListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val repository get() = (application as RunmoniApplication).runs
     private val preferences by lazy { getSharedPreferences("runmoni", MODE_PRIVATE) }
+    private val journal by lazy { TrainingJournal(this) }
+    private var distancePlan: OutdoorTraining? = null
+    private var boundary = RepBoundary()
     private data class Command(
         val action: String,
         val expectedRunId: String?,
         val goal: RunGoal?,
         val intervalPlan: RunIntervalPlan? = null,
         val widget: RunWidgetTap? = null,
+        val lesson: OutdoorTraining? = null,
     )
     private data class LapSpeech(val utteranceId: String, val focus: AudioFocusRequest)
     private val commands = Channel<Command>(Channel.UNLIMITED)
@@ -156,7 +161,8 @@ class RunTrackingService : Service(), LocationListener {
             RunGoal.fromStorage(intent?.getStringExtra(GOAL_KIND), intent?.getIntExtra(GOAL_TARGET, 0) ?: 0)
         } else null
         if (commands.trySend(Command(action!!, widget?.runId ?: intent?.getStringExtra(RunNotifications.RUN_ID), goal,
-                intervalPlan = if (action == START && widget == null) readIntervalPlan(intent) else null, widget = widget)).isFailure) {
+                intervalPlan = if (action == START && widget == null) readIntervalPlan(intent) else null, widget = widget,
+                lesson = if (action == START && widget == null) OutdoorTraining.decode(intent?.getStringExtra(LESSON)) else null)).isFailure) {
             pendingCommands--
             if (widgetStart) RunWidgetPublisher.startSettled(this, false)
             if (pendingCommands == 0) stopIfFinished()
@@ -198,6 +204,9 @@ class RunTrackingService : Service(), LocationListener {
                 repository.begin(command.action == RECOVER, command.goal, command.intervalPlan)
                 val run = repository.active.value
                 recordingRunId = run.id
+                if (command.action == START) journal.begin(run, command.lesson)
+                distancePlan = journal.lesson(run.id)?.takeIf { it.lesson == OutdoorLesson.REPEATS && run.interval == null }
+                boundary = journal.boundary(run.id)
                 autoPause.reset()
                 lapCueTracker.start(run)
                 intervalCueTracker.start(run)
@@ -295,7 +304,7 @@ class RunTrackingService : Service(), LocationListener {
                         autoPause.reset()
                         repository.interruptLocation("정밀 위치 권한이 해제됐어요. 앱에서 권한을 확인해 주세요.")
                         repository.pause(expectedRunId = recordingRunId)
-                    } else if (run.interval == null) {
+                    } else if (run.interval == null && distancePlan == null) {
                         applyAutoPause(autoPause.onTick(SystemClock.elapsedRealtime(),
                             preferences.getBoolean("autoPause", false), run.phase, run.pauseReason))
                     }
@@ -331,11 +340,24 @@ class RunTrackingService : Service(), LocationListener {
     private fun updateRunCues(run: ActiveRun, live: Boolean) {
         val voice = preferences.getBoolean("voiceGuidance", true)
         val lapVibration = preferences.getBoolean("lapVibration", false)
-        val intervalVibration = run.interval?.vibration == true
+        val intervalVibration = run.interval?.vibration == true || distancePlan != null && lapVibration
         if (!live || !voice) stopLapSpeech()
         if (!live || (!lapVibration && !intervalVibration)) stopLapVibration()
         val lap = lapCueTracker.observe(run, live, voice, preferences.getBoolean("lapPaceGuidance", false), lapVibration)
-        val interval = intervalCueTracker.observe(run, live, repository.checkpointedIntervalMillis(run.id))
+        val interval = distancePlan?.takeIf { live && run.id == recordingRunId }?.let { plan ->
+            val next = boundary.advance(run, plan)
+            if (next == boundary) null else {
+                boundary = next
+                journal.prefs.edit().putString("rep.${run.id}", next.encode()).apply()
+                val stage = when {
+                    next.done(plan.repeats) -> RunIntervalStage.COMPLETE
+                    next.recovering -> RunIntervalStage.RECOVERY
+                    else -> RunIntervalStage.RUN
+                }
+                RunIntervalProgress(stage, next.index, next.number.coerceAtMost(plan.repeats),
+                    (next.index + 1) / 2, next.index / 2, 0, if (next.recovering) 90_000L else 0)
+            }
+        } ?: intervalCueTracker.observe(run, live, repository.checkpointedIntervalMillis(run.id))
         if (lap == null && (interval == null || (!voice && !intervalVibration))) return
         val interruptionFilter = runCatching {
             getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
@@ -355,7 +377,7 @@ class RunTrackingService : Service(), LocationListener {
             val stageMessage = when (interval.stage) {
                 RunIntervalStage.RUN -> "${interval.repeat}번째 달리기를 시작해요."
                 RunIntervalStage.RECOVERY -> "${interval.repeat}번째 회복을 시작해요."
-                RunIntervalStage.COMPLETE -> "인터벌 훈련을 마쳤어요."
+                RunIntervalStage.COMPLETE -> if (distancePlan?.bookends == true) "5분 동안 천천히 정리 운동을 해요." else "인터벌 훈련을 마쳤어요."
             }
             deliverLapSpeech("interval:${interval.index}", listOfNotNull(stageMessage, lap?.speech).joinToString(" "))
         } else if (lapSpeech?.utteranceId?.startsWith("interval:") != true) {
@@ -476,7 +498,7 @@ class RunTrackingService : Service(), LocationListener {
                 val now = SystemClock.elapsedRealtime()
                 val run = repository.active.value
                 val fresh = now - location.elapsedRealtimeNanos / 1_000_000 in 0..5_000 && location.time >= run.startedAtMillis
-                if (run.interval == null) applyAutoPause(autoPause.onLocation(now, preferences.getBoolean("autoPause", false), run.phase, run.pauseReason,
+                if (run.interval == null && distancePlan == null) applyAutoPause(autoPause.onLocation(now, preferences.getBoolean("autoPause", false), run.phase, run.pauseReason,
                     location.speed.takeIf { fresh && location.hasSpeed() }, location.accuracy.takeIf { fresh && location.hasAccuracy() }))
                 repository.location(location)
             }
@@ -583,6 +605,7 @@ class RunTrackingService : Service(), LocationListener {
         private const val INTERVAL_RECOVERY = "runmoni.interval.recoverySeconds"
         private const val INTERVAL_REPEATS = "runmoni.interval.repeats"
         private const val INTERVAL_VIBRATION = "runmoni.interval.vibration"
+        private const val LESSON = "runmoni.lesson"
         const val START = "runmoni.START"; const val RECOVER = "runmoni.RECOVER"
         const val PAUSE = "runmoni.PAUSE"; const val RESUME = "runmoni.RESUME"; const val FINISH = "runmoni.FINISH"
         const val RETRY = "runmoni.RETRY"
@@ -591,10 +614,11 @@ class RunTrackingService : Service(), LocationListener {
                 it.getIntExtra(INTERVAL_REPEATS, 0), it.getBooleanExtra(INTERVAL_VIBRATION, false))
         }
         fun command(context: Context, action: String, expectedRunId: String? = null, goal: RunGoal? = null,
-            interval: RunIntervalPlan? = null): Boolean {
+            interval: RunIntervalPlan? = null, lesson: OutdoorTraining? = null): Boolean {
             val id = expectedRunId ?: (context.applicationContext as RunmoniApplication).runs.active.value.id
             val intent = Intent(context, RunTrackingService::class.java).setAction(action).putExtra(RunNotifications.RUN_ID, id)
             if (action == START && goal != null) intent.putExtra(GOAL_KIND, goal.kind.name).putExtra(GOAL_TARGET, goal.target)
+            if (action == START && lesson != null) intent.putExtra(LESSON, lesson.encode())
             if (action == START && interval != null) intent.putExtra(INTERVAL_RUN, interval.runSeconds)
                 .putExtra(INTERVAL_RECOVERY, interval.recoverySeconds).putExtra(INTERVAL_REPEATS, interval.repeats)
                 .putExtra(INTERVAL_VIBRATION, interval.vibration)

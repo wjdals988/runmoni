@@ -88,6 +88,7 @@ def main():
     report += ["", "Full artifact notices found in the cache are bundled in app/src/main/assets/open-source-licenses.json and shown offline in the app.", "", f"Artifacts: {len(entries)}; without a declared license name in the available cached POM chain: {len(unknown)}."]
     if unknown:
         report += ["", "## Metadata gaps", ""] + [f"- {item}" for item in unknown]
+    report += ["", "## Bundled fonts", "", "[Barlow Condensed Bold Italic](https://github.com/jpt/barlow), Copyright 2017 The Barlow Project Authors. [SIL Open Font License 1.1](app/src/main/assets/Barlow-OFL.txt)."]
     (ROOT / "THIRD_PARTY_NOTICES.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     print(json.dumps({"artifacts": len(entries), "metadata_gaps": unknown, "bundled_bytes": (assets / "open-source-licenses.json").stat().st_size}, ensure_ascii=False))
 

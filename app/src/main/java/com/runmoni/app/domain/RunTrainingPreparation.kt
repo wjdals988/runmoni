@@ -3,7 +3,7 @@ package com.runmoni.app.domain
 /** Authorizes a preparation draft from the exact saved training the runner selected. */
 internal object RunTrainingPreparation {
     fun available(state: AppState, expected: RunRecord): Boolean {
-        if (state.indoorTimer != null || expected.indoor != null || state.busy || !recorderReady(state.activeRun, state.runPersistence)) return false
+        if (state.indoorTimer != null || state.busy || !recorderReady(state.activeRun, state.runPersistence)) return false
         val current = state.records.singleOrNull { it.id == expected.id } ?: return false
         return matches(expected, current)
     }
@@ -16,10 +16,20 @@ internal object RunTrainingPreparation {
     fun matches(expected: RunRecord, saved: RunRecord): Boolean =
         expected.id.isNotBlank() && expected.id == saved.id && expected.startedAtMillis > 0 &&
             expected.startedAtMillis == saved.startedAtMillis && expected.finishedAtMillis >= expected.startedAtMillis &&
-            expected.finishedAtMillis == saved.finishedAtMillis && (saved.goal != null || saved.interval != null) &&
+            expected.finishedAtMillis == saved.finishedAtMillis && expected.indoor == saved.indoor &&
+            (saved.goal != null || saved.interval != null || saved.indoor != null && saved.activeDurationMillis in 60_000L..36_000_000L) &&
+            (saved.indoor == null || expected.activeDurationMillis == saved.activeDurationMillis) &&
             expected.goal == saved.goal && expected.interval == saved.interval
 
-    fun applyTo(state: AppState, saved: RunRecord): AppState = state.copy(
+    fun applyTo(state: AppState, saved: RunRecord): AppState = if (saved.indoor != null) state.copy(
+        prepareIndoor = true,
+        indoorGoal = saved.goal?.takeIf { it.kind == RunGoalKind.DURATION }
+            ?: RunGoal.fromStorage("DURATION", ((saved.activeDurationMillis + 30_000) / 60_000).toInt())
+                ?.takeIf { saved.interval == null },
+        indoorInterval = saved.interval?.copy(vibration = state.indoorInterval?.vibration ?: false),
+    ) else state.copy(
+        prepareIndoor = false,
+        trainingDraft = null,
         plannedRunGoal = saved.goal,
         plannedRunInterval = saved.interval?.copy(vibration = state.plannedRunInterval?.vibration ?: false),
     )

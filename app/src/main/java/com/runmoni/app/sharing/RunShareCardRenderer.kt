@@ -133,17 +133,27 @@ object RunShareCardRenderer {
                     .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE).setLineSpacing(4f, 1f).build()
                 if (caption != null) y = captionY + caption.height + 12f
                 y += 8f
-                line(content.distance, when (config.style) { RunShareStyle.CLEAN -> 124f; RunShareStyle.RECORD -> 180f; RunShareStyle.STAMP -> 104f }, true, true)
-                if (config.style == RunShareStyle.RECORD) {
-                    val column = (width - 40f) / 2
-                    y += 26f
-                    lines += Line("러닝 시간", 0f, y, column, 26f)
-                    lines += Line("평균 페이스 /km", column + 40f, y, column, 26f)
-                    y += 66f
-                    lines += Line(content.duration, 0f, y, column, 58f, true)
-                    lines += Line(content.pace, column + 40f, y, column, 58f, true)
-                    y += 14f
-                } else line("${content.duration}  ·  ${content.pace} /km", if (centered) 32f else 38f, true)
+                if (content.indoor) line("실내 러닝", 30f, true)
+                if (content.timeOnly) {
+                    line(content.duration, when (config.style) {
+                        RunShareStyle.CLEAN -> 124f
+                        RunShareStyle.RECORD -> 180f
+                        RunShareStyle.STAMP -> 104f
+                    }, true)
+                    line("러닝 시간", 32f)
+                } else {
+                    line(content.distance, when (config.style) { RunShareStyle.CLEAN -> 124f; RunShareStyle.RECORD -> 180f; RunShareStyle.STAMP -> 104f }, true, true)
+                    if (config.style == RunShareStyle.RECORD) {
+                        val column = (width - 40f) / 2
+                        y += 26f
+                        lines += Line("러닝 시간", 0f, y, column, 26f)
+                        lines += Line("평균 페이스 /km", column + 40f, y, column, 26f)
+                        y += 66f
+                        lines += Line(content.duration, 0f, y, column, 58f, true)
+                        lines += Line(content.pace, column + 40f, y, column, 58f, true)
+                        y += 14f
+                    } else line("${content.duration}  ·  ${content.pace} /km", if (centered) 32f else 38f, true)
+                }
                 if (content.interrupted) line("중단 구간 포함", 26f)
                 val routeY = if (config.showRoute) y + 12f else null
                 CardLayout(width, (routeY?.plus(160f) ?: y) + 12f, lines, caption, captionY, routeY)

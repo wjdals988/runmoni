@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,12 +43,33 @@ internal class ClosetLibrary(context: Context) {
         .mapNotNull { ClosetLook.decode(it) }.distinct())
         private set
 
+    var seen by mutableStateOf(prefs.getStringSet("seen",null).orEmpty().toSet())
+        private set
+    var recent by mutableStateOf(prefs.getString("recent","").orEmpty().split(',').filter(String::isNotBlank))
+        private set
+    var names by mutableStateOf(looks.associate { it.key to prefs.getString("name.${it.key}", "").orEmpty() })
+        private set
+
+    fun note(id: String) {
+        seen = seen + id
+        recent = (listOf(id) + (recent - id)).take(48)
+        prefs.edit().putStringSet("seen",seen).putString("recent",recent.joinToString(",")).apply()
+    }
+
+    fun rename(look: ClosetLook, value: String) {
+        if (look !in looks) return
+        val label = value.trim().take(24)
+        names = names + (look.key to label)
+        prefs.edit().putString("name.${look.key}",label).apply()
+    }
+
     fun toggleFavorite(id: String) {
         favorites = if (id in favorites) favorites - id else favorites + id
         prefs.edit().putStringSet("favorites", favorites).apply()
     }
 
     fun toggleLook(look: ClosetLook) {
+        if (look in looks) rename(look,"")
         looks = if (look in looks) looks - look else listOf(look) + looks
         prefs.edit().putString("looks", looks.joinToString(",") { it.key }).apply()
     }
@@ -61,6 +83,15 @@ internal fun ClosetLibrarySheet(
     onWear: (ClosetLook) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var editing by remember { mutableStateOf<ClosetLook?>(null) }
+    editing?.let { look ->
+        var label by remember(look) { mutableStateOf(library.names[look.key].orEmpty()) }
+        AlertDialog(onDismissRequest = { editing = null }, title = { Text("코디 이름") },
+            text = { OutlinedTextField(label, { if (it.length <= 24) label = it }, singleLine = true,
+                placeholder = { Text(look.preview(avatar).runningSet.label) }) },
+            confirmButton = { TextButton({ library.rename(look,label); editing = null }) { Text("저장") } },
+            dismissButton = { TextButton({ editing = null }) { Text("취소") } })
+    }
     val current = ClosetLook(avatar)
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = RunmoniColors.Cream) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = pageGutter()),
@@ -80,7 +111,7 @@ internal fun ClosetLibrarySheet(
                         verticalAlignment = Alignment.CenterVertically) {
                         MiniMi(style, Modifier.size(72.dp, 104.dp), description = null)
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                            Text(style.runningSet.label, style = MaterialTheme.typography.titleSmall)
+                            Text(library.names[look.key].orEmpty().ifBlank { style.runningSet.label }, style = MaterialTheme.typography.titleSmall)
                             Text(listOfNotNull(
                                 style.runningHeadwear.takeUnless { it == RunningHeadwear.NONE }?.label,
                                 style.goggles.takeUnless { it == RunningGoggles.NONE }?.label,
@@ -88,6 +119,9 @@ internal fun ClosetLibrarySheet(
                                 style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
                             if (current == look) Text("착용 중", style = MaterialTheme.typography.labelSmall)
                         }
+                    }
+                    IconButton({ editing = look }) {
+                        Icon(Icons.Outlined.Edit,"코디 이름 변경")
                     }
                     IconButton(onClick = { library.toggleLook(look) }, modifier = Modifier.testTag("closet_remove_${look.key}")) {
                         Icon(Icons.Outlined.BookmarkRemove, "${style.runningSet.label} 코디 저장 해제")

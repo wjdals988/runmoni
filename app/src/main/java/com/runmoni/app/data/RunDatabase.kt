@@ -34,6 +34,11 @@ data class StoredRun(
     val calories: Int? = null,
     val heartRate: Int? = null,
     val incline: Double? = null,
+    val originalIndoorMillis: Long? = null,
+    val originalIndoorMeters: Double? = null,
+    val indoorEditedAt: Long? = null,
+    val watchSource: String? = null,
+    val finishLook: String? = null,
 )
 @Entity(tableName = "track_points", primaryKeys = ["runId", "sequence"], foreignKeys = [ForeignKey(entity = StoredRun::class, parentColumns = ["id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE)])
 data class StoredPoint(val runId: String, val sequence: Int, val latitude: Double, val longitude: Double, val accuracyMeters: Float, val recordedAtMillis: Long, val segment: Int)
@@ -79,7 +84,7 @@ interface RunDao {
     }
 }
 
-@Database(entities = [StoredRun::class, StoredPoint::class, StoredCloudBackupOrigin::class], version = 6, exportSchema = false)
+@Database(entities = [StoredRun::class, StoredPoint::class, StoredCloudBackupOrigin::class], version = 7, exportSchema = false)
 abstract class RunDatabase : RoomDatabase() {
     abstract fun runs(): RunDao
     abstract fun cloudBackups(): CloudBackupDao
@@ -128,8 +133,17 @@ abstract class RunDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE runs ADD COLUMN incline REAL")
             }
         }
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE runs ADD COLUMN originalIndoorMillis INTEGER")
+                db.execSQL("ALTER TABLE runs ADD COLUMN originalIndoorMeters REAL")
+                db.execSQL("ALTER TABLE runs ADD COLUMN indoorEditedAt INTEGER")
+                db.execSQL("ALTER TABLE runs ADD COLUMN watchSource TEXT")
+                db.execSQL("ALTER TABLE runs ADD COLUMN finishLook TEXT")
+            }
+        }
         fun create(context: Context) = Room.databaseBuilder(context, RunDatabase::class.java, "runmoni-runs.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING).build()
     }
 }

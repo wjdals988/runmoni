@@ -24,7 +24,7 @@ class RunmoniApplication : Application() {
         acceptedUid = { if (getSharedPreferences("runmoni", MODE_PRIVATE).getString("communityBackend", BuildConfig.COMMUNITY_BACKEND) == "firebase") community.uid else "" }, publicProfile = {
             val name = community.currentNickname() ?: error("프로필 연결을 확인해 주세요")
             name to com.runmoni.app.data.LocalWallet(this).read().avatar
-        }, preferredUid = { sharingPreference.preferredUid() }) }
+        }, preferredUid = { sharingPreference.uidForRun(runs.active.value.id) }) }
     override fun onCreate() {
         super.onCreate()
         java.util.concurrent.ForkJoinPool.commonPool().execute {

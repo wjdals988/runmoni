@@ -35,7 +35,7 @@ import com.runmoni.app.domain.LocationAccess
 import com.runmoni.app.domain.RunTrainingPreset
 
 @Composable
-internal fun RunPreparationArtwork(avatar: AvatarStyle) {
+internal fun RunPreparationArtwork(avatar: AvatarStyle, lesson: com.runmoni.app.domain.OutdoorTraining? = null) {
     RunningMetricPanel(contentPadding = PaddingValues(16.dp), spacing = 8.dp,
         modifier = Modifier.testTag("run_preparation_artwork")) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -43,8 +43,8 @@ internal fun RunPreparationArtwork(avatar: AvatarStyle) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("화면을 꺼도 기록해요", color = RunmoniTrack.OnBoard, style = MaterialTheme.typography.titleLarge)
-                    Text("거리 · 시간 · GPS 경로", color = RunmoniTrack.Detail, style = MaterialTheme.typography.bodyMedium)
+                    Text(lesson?.lesson?.title ?: "화면을 꺼도 기록해요", color = RunmoniTrack.OnBoard, style = MaterialTheme.typography.titleLarge)
+                    Text(lesson?.summary() ?: "거리 · 시간 · GPS 경로", color = if (lesson != null) RunCoral else RunmoniTrack.Detail, style = MaterialTheme.typography.bodyMedium)
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Outlined.PhoneAndroid, null, tint = RunmoniTrack.Recovery,

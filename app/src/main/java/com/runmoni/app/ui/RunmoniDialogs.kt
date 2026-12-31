@@ -99,6 +99,10 @@ internal fun SettingsScreen(state: AppState, actions: AppActions, onDismiss: () 
                             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
                             modifier = Modifier.testTag("cloud_status").semantics { liveRegion = LiveRegionMode.Polite })
                         SmallNote(AUTOMATIC_BACKUP_PRIVACY)
+                        SmallNote("실내 운동·워치 운동·코디와 러닝화는 이 기기에만 저장돼요. Google에 저장한 요약으로 GPS 경로나 코디를 복구할 수 없어요.")
+                        val lastSaved = state.cloud.automaticBackup.lastSavedAtMillis
+                        if (state.cloud.uid.isNotBlank() && lastSaved > 0) SmallNote("마지막 요약 백업 · ${dateTime(lastSaved)}")
+                        LocalSummaryExport(state.records)
                         if (state.cloud.uid.isNotBlank() && state.cloud.automaticBackup.initialized) {
                             Text("백업 완료 ${state.cloud.automaticBackup.savedCount}개 · 대기 ${state.cloud.automaticBackup.waitingCount}개 · 확인 필요 ${state.cloud.automaticBackup.reviewCount}개",
                                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("automatic_cloud_backup_counts"))

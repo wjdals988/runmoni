@@ -47,6 +47,16 @@ class IndoorUiTest : RunmoniDesignTestBase() {
             assertEquals(entry.metrics,saved.indoor)
             assertTrue(saved.points.isEmpty())
             assertEquals(RunIntervalPlan.Default,saved.interval)
+            val correction = IndoorCommand.Correct(timer.id, null, 1_900_000, 4_000.0)
+            assertTrue(repo.indoor(correction, 3))
+            assertFalse(repo.indoor(correction.copy(meters = 3_000.0), 3))
+            val edited = repo.record(timer.id)!!
+            assertEquals(saved.finishedAtMillis, edited.finishedAtMillis)
+            assertEquals(1_900_000L, edited.activeDurationMillis)
+            assertEquals(1_800_000L, edited.indoor?.originalMillis)
+            assertEquals(5_000.0, edited.indoor?.originalMeters ?: -1.0, 0.0)
+            assertEquals(4_000.0, edited.distanceMeters, 0.0)
+            assertNotNull(edited.indoor?.editedAt)
             assertNull(db.cloudBackups().origin(timer.id))
         } finally { repo.close(); db.close() }
     }
@@ -73,6 +83,23 @@ class IndoorUiTest : RunmoniDesignTestBase() {
                 assertEquals(4, next.indoorTimer.value!!.boot)
             } finally { next.close() }
         } finally { db.close() }
+    }
+
+    @Test fun changingOnlyElapsedTimePromptsAndRestoringItDoesNot() {
+        val timer = IndoorTimer("inside",1,1_800_000,null,3,null,null)
+        var closed = false
+        compose.setContent {
+            RunmoniTheme {
+                IndoorEditor(timer, true, false, false, { closed = true }) { fail("unexpected save") }
+            }
+        }
+        compose.onNodeWithTag("indoor_time").performScrollTo().performTextReplacement("3024")
+        compose.onNodeWithContentDescription("닫기").performClick()
+        compose.onNodeWithText("계속 작성").performClick()
+        compose.runOnIdle { assertFalse(closed) }
+        compose.onNodeWithTag("indoor_time").performScrollTo().performTextReplacement("00:30:00")
+        compose.onNodeWithContentDescription("닫기").performClick()
+        compose.runOnIdle { assertTrue(closed) }
     }
 
     @Test fun manualEntryAndPhotoFallback() {

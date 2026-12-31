@@ -1,11 +1,11 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.runmoni.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -30,10 +30,10 @@ internal data class ProtectedCourse(
 )
 
 @Composable
-internal fun protectedCourse(record: RunRecord, radius: Int): ProtectedCourse? {
+internal fun protectedCourse(record: RunRecord, radius: Int, prior: RunRecord? = null): ProtectedCourse? {
     val app = LocalContext.current.applicationContext as RunmoniApplication
     // Clear the old preview synchronously on a radius change.
-    return key(record.id, record.points, radius) {
+    return key(record.id, record.points, radius, prior) {
         produceState<ProtectedCourse?>(null) {
             value = try {
                 withContext(Dispatchers.Default) {
@@ -43,7 +43,8 @@ internal fun protectedCourse(record: RunRecord, radius: Int): ProtectedCourse? {
                         app.runDatabase.runs().recentEndpoints().map {
                             it.runId to TrackPoint(it.sequence,it.latitude,it.longitude,it.accuracyMeters,it.recordedAtMillis,it.segment)
                         })
-                    val safe = RoutePrivacy.checkedSegments(points,radius,places)
+                    val previousEnds = prior?.points?.let { listOfNotNull(it.firstOrNull(), it.lastOrNull()) }.orEmpty()
+                    val safe = RoutePrivacy.checkedSegments(points,radius,places + previousEnds)
                     ProtectedCourse(true,RunShareRoute.outlineOf(safe),safe)
                 }
             } catch (cancelled: CancellationException) {
@@ -56,12 +57,13 @@ internal fun protectedCourse(record: RunRecord, radius: Int): ProtectedCourse? {
 }
 
 @Composable
-internal fun RoutePrivacyControl(radius: Int, course: ProtectedCourse?, enabled: Boolean, choose: (Int) -> Unit) {
+internal fun RoutePrivacyControl(radius: Int, course: ProtectedCourse?, enabled: Boolean, canDisable: Boolean = true, choose: (Int) -> Unit) {
     val ink = RunmoniColors.Ink
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("위치 보호 반경", style = MaterialTheme.typography.titleSmall)
-        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
+        FlowRow(Modifier.fillMaxWidth().selectableGroup()) {
             for ((meters,label) in listOf(200 to "200m", 500 to "500m", 1000 to "1km", 0 to "해제")) {
+                if (!canDisable && meters == 0) continue
                 InlineChoice(label, radius == meters, "privacy_$meters", enabled) {
                     if (meters != radius) choose(meters)
                 }
@@ -83,5 +85,48 @@ internal fun RoutePrivacyControl(radius: Int, course: ProtectedCourse?, enabled:
                 }
             }
         }
+    }
+}
+
+internal class ShareSession(val radius: MutableIntState, val original: MutableState<Boolean>)
+
+@Composable
+internal fun rememberShareSession(record: RunRecord): ShareSession {
+    // Only protected values survive editor switches. Disabling is local to each editor instance.
+    val radius = androidx.compose.runtime.saveable.rememberSaveable(record.id) { mutableIntStateOf(RoutePrivacy.DEFAULT) }
+    val original = androidx.compose.runtime.saveable.rememberSaveable(record.id) { mutableStateOf(record.finishLook != null) }
+    return remember(radius, original) { ShareSession(radius, original) }
+}
+
+@Composable
+internal fun LookPicker(record: RunRecord, session: ShareSession, enabled: Boolean) {
+    if (record.finishLook == null) {
+        Text("저장된 코디가 없어 현재 코디를 사용해요.", style = MaterialTheme.typography.bodySmall,
+            color = RunmoniColors.Muted)
+    } else {
+        FlowRow(Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceEvenly) {
+            InlineChoice("당시 코디", session.original.value, "finish_look", enabled) { session.original.value = true }
+            InlineChoice("현재 코디", !session.original.value, "current_look", enabled) { session.original.value = false }
+        }
+    }
+}
+
+@Composable
+internal fun ProtectedGpxControl(record: RunRecord, enabled: Boolean, export: (Int) -> Unit) {
+    var expanded by remember(record.id) { mutableStateOf(false) }
+    val excluded = remember(record.points) { record.points.count { !it.validForMap() } }
+    TextButton(enabled = enabled, onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (expanded) "보호 범위 접기" else "GPX 보호 사본 준비")
+    }
+    if (expanded) {
+        var radius by androidx.compose.runtime.saveable.rememberSaveable(record.id) { mutableIntStateOf(RoutePrivacy.DEFAULT) }
+        val course = protectedCourse(record, radius)
+        RoutePrivacyControl(radius, course, enabled, canDisable = false) { radius = it }
+        val count = course?.segments?.sumOf { it.size } ?: 0
+        Text("좌표·정확도 기준 미달 ${excluded}개 제외 · 시각 제거 · 공개 지점 ${count}개",
+            style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+        Button(enabled = enabled && count > 0, onClick = { export(radius) },
+            modifier = Modifier.fillMaxWidth().testTag("protected_gpx")) { Text("보호 사본 내보내기") }
     }
 }

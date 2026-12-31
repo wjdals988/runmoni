@@ -1,5 +1,6 @@
 package com.runmoni.app.data
 
+import androidx.room.withTransaction
 import android.content.Context
 import android.location.Location
 import android.os.SystemClock
@@ -23,7 +24,9 @@ class RunRepository internal constructor(
     private val completedBackup: () -> Unit = {},
     private val onRecoveryChecked: (ActiveRun, RunPersistenceState) -> Unit = { _, _ -> },
     private val currentBoot: () -> Int? = { null },
+    private val indoorCue: () -> Unit = {},
     private val indoorChanged: (IndoorTimer?) -> Unit = {},
+    private val finishAvatar: () -> AvatarStyle? = { null },
     private val onRunDeleted: (String) -> Unit = {},
 ) {
     constructor(context: Context) : this(localDatabase(context), credit = localCredit(context),
@@ -33,7 +36,9 @@ class RunRepository internal constructor(
             CloudSummaryBackupWorker.enqueue(context, uid)
         }, onRecoveryChecked = { run, storage -> RunWidgetPublisher.verified(context.applicationContext, run, storage) },
         currentBoot = { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) },
+        indoorCue = { vibrateIndoorStage(context.applicationContext) },
         indoorChanged = { timer -> RunWidgetPublisher.indoorChanged(context.applicationContext, timer) },
+        finishAvatar = { LocalWallet(context).read().avatar },
         onRunDeleted = { id -> RunWidgetPublisher.discardReceipt(context.applicationContext, id) })
 
     val cloudBackups by lazy { CloudBackupRoomLedger(database.cloudBackups()) }
@@ -102,6 +107,28 @@ class RunRepository internal constructor(
         }
     }
 
+    // One timer collector for the whole process. Wait only for the next edge;
+    // a delayed wake, recovery, pause or tab switch must never queue old cues.
+    init {
+        scope.launch {
+            indoorTimer.collectLatest { timer ->
+                val plan = timer?.interval ?: return@collectLatest
+                if (timer.since == null || !plan.vibration) return@collectLatest
+                fun stage() = plan.progress(timer.active(SystemClock.elapsedRealtime(), timer.boot))
+                var previous = stage()
+                while (isActive && previous.stage != RunIntervalStage.COMPLETE) {
+                    delay(previous.stageRemainingMillis.coerceAtLeast(1))
+                    previous = mutex.withLock {
+                        val next = stage()
+                        if (indoorTimer.value == timer && next.index == previous.index + 1 &&
+                            next.stageElapsedMillis <= 1_500) runCatching { indoorCue() }
+                        next
+                    }
+                }
+            }
+        }
+    }
+
     // For unfinished indoor records only, elapsedDurationMillis holds a fallback active
     // time. Keep the monotonic origin untouched so a checkpoint cannot stale a UI command.
     internal suspend fun checkpointIndoor(timer: IndoorTimer, elapsed: Long): Unit = mutex.withLock {
@@ -165,6 +192,11 @@ class RunRepository internal constructor(
             val now = android.os.SystemClock.elapsedRealtime()
             val wall = System.currentTimeMillis()
             val next = when (command) {
+                is IndoorCommand.Correct -> {
+                    if (current != null) return@withLock false
+                    val previous = dao.get(command.id) ?: return@withLock false
+                    previous.corrected(command, wall) ?: return@withLock false
+                }
                 is IndoorCommand.Start -> {
                     if (current != null || command.goal?.kind == RunGoalKind.DISTANCE) return@withLock false
                     val interval = command.interval
@@ -192,7 +224,7 @@ class RunRepository internal constructor(
                     val metrics = command.metrics
                     (current ?: StoredRun(command.id, start)).copy(startedAtMillis = start, finishedAtMillis = command.finished,
                         activeDurationMillis = command.millis, elapsedDurationMillis = command.finished - start,
-                        distanceMeters = command.meters, indoorSource = metrics.source.name, indoorSince = null,
+                        finishLook = captureLook(), distanceMeters = command.meters, indoorSource = metrics.source.name, indoorSince = null,
                         indoorBoot = null, calories = metrics.calories, heartRate = metrics.heartRate, incline = metrics.incline)
                 }
             }
@@ -354,7 +386,7 @@ class RunRepository internal constructor(
                 engine.tick(SystemClock.elapsedRealtime(), active.value.phase == RunPhase.RUNNING)
                 publish()
             }
-            val final = (stored ?: row).copy(finishedAtMillis = System.currentTimeMillis(), mileage = floor((stored ?: row).distanceMeters / 10).toInt())
+            val final = (stored ?: row).copy(finishLook = captureLook(), finishedAtMillis = System.currentTimeMillis(), mileage = floor((stored ?: row).distanceMeters / 10).toInt())
             // Freeze time, route and reward on the first finish attempt. A retry must not add time.
             pendingFinish = final
             pendingFinishBackupOwner = runCatching { backupOwner() }.getOrDefault("")
@@ -481,7 +513,7 @@ class RunRepository internal constructor(
             // Replaying the wallet's persistent run-id ledger is safe after process death.
             // A failed credit scan must not stop the unfinished-record recovery above.
             if (creditScanPending) {
-                dao.records().first().filter { it.indoorSource == null }.forEach { pendingCredits[it.id] = it.mileage }
+                dao.records().first().filter { it.indoorSource == null && it.watchSource == null }.forEach { pendingCredits[it.id] = it.mileage }
                 creditScanPending = false
             }
             val entries = pendingCredits.toMap()
@@ -513,6 +545,25 @@ class RunRepository internal constructor(
         gpsStatus(message)
         publish()
     }
+    // Import summaries locally. Do not register cloud origins or issue mileage.
+    internal suspend fun importWatch(rows: List<WatchWorkout>): Int = mutex.withLock {
+        database.withTransaction {
+            check(dao.unfinished() == null)
+            val history = dao.records().first().toMutableList()
+            rows.count { item ->
+                if (!item.valid(System.currentTimeMillis()) || dao.get(item.id) != null ||
+                    history.any { item.overlaps(it.startedAtMillis,it.finishedAtMillis) }) false
+                else {
+                    val stored = StoredRun(item.id,item.start,item.finish,item.meters ?: 0.0,item.elapsed,item.elapsed,
+                        watchSource = "Health Connect", indoorSource = if (item.treadmill) IndoorSource.WATCH.name else null)
+                    dao.save(stored)
+                    history.add(stored)
+                    true
+                }
+            }
+        }
+    }
+
     suspend fun delete(id: String) = mutex.withLock {
         check(id != active.value.id && id != indoorTimer.value?.id) { "진행 중인 기록은 먼저 종료해 주세요." }
         if (creditScanPending || id in pendingCredits) retryCredits()
@@ -547,13 +598,25 @@ class RunRepository internal constructor(
             currentSpeedMetersPerSecond = if (liveFix) engine.currentSpeedMetersPerSecond() else null,
             lastCompletedSplit = engine.splits.lastOrNull())
     }
+    // Capture once when finishing. Optional artwork metadata must never block saving a workout.
+    private fun captureLook(): String? = runCatching {
+        finishAvatar()?.let { PilotClient.encodeAvatar(it).put("lookVersion", 1).toString() }
+    }.getOrNull()
+
     private suspend fun toRecord(row: StoredRun) = recordWithPoints(row, dao.points(row.id).map { it.toDomain() })
     private fun recordWithPoints(row: StoredRun, points: List<TrackPoint>) = RunRecord(row.id, row.startedAtMillis,
         row.finishedAtMillis, row.distanceMeters, row.activeDurationMillis, row.elapsedDurationMillis, points,
         parseSplits(row.splitsJson), row.synced, row.interrupted, row.mileage,
         lapAnchors = parseLapAnchors(row.lapAnchorsJson),
         goal = row.runGoal(), interval = row.runInterval(),
-        indoor = row.indoorSource?.let { IndoorMetrics(IndoorSource.valueOf(it), row.calories, row.heartRate, row.incline) },
+        finishLook = row.finishLook?.let { encoded ->
+            runCatching { with(PilotClient) {
+                JSONObject(encoded).takeIf { it.optInt("lookVersion") == 1 }?.toAvatar()
+            } }.getOrNull()
+        },
+        watchSource = row.watchSource,
+        indoor = row.indoorSource?.let { IndoorMetrics(IndoorSource.valueOf(it), row.calories, row.heartRate, row.incline,
+            row.originalIndoorMillis, row.originalIndoorMeters, row.indoorEditedAt) },
         reflection = RunReflection.fromStorage(row.perceivedEffort, row.privateNote))
     private fun StoredRun.runGoal() = RunGoal.fromStorage(goalKind, goalTarget)
     private fun StoredRun.runInterval() =

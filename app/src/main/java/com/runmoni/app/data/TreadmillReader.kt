@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -26,9 +27,13 @@ internal object TreadmillReader {
         }
     }
 
-    suspend fun recognize(photo: Bitmap): Treadmill.Reading = withContext(Dispatchers.Default) {
+    data class Detection(val result: Treadmill.Reading, val regions: Map<String, Rect>)
+
+    suspend fun recognize(photo: Bitmap): Treadmill.Reading = detect(photo).result
+
+    suspend fun detect(photo: Bitmap): Detection = withContext(Dispatchers.Default) {
         val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        suspend fun parse(image: Bitmap): Treadmill.Reading {
+        suspend fun parse(image: Bitmap): Detection {
             val text = client.process(InputImage.fromBitmap(image,0)).await()
             // ML Kit often returns each console column as a separate block.
             val rows = mutableListOf<MutableList<com.google.mlkit.vision.text.Text.Line>>()
@@ -39,15 +44,35 @@ internal object TreadmillReader {
                     rows.add(mutableListOf())
                 rows.last().add(line)
             }
-            val aligned = Treadmill.read(rows.map { row ->
-                row.sortedBy { it.boundingBox?.left }.joinToString(" ") { it.text }
-            })
-            val blocks = Treadmill.read(text.text.lines())
-            return if (aligned.count >= blocks.count) aligned else blocks
+            val ordered = rows.map { row -> row.sortedBy { it.boundingBox?.left } }
+            // A missing column cannot shift values onto the adjacent header.
+            // Insert a separator where header/value rows do not overlap.
+            val lines = buildList {
+                ordered.forEachIndexed { index, row ->
+                    val above = ordered.getOrNull(index - 1)
+                    if (above != null && (above.size != row.size || above.zip(row).any { (label, value) ->
+                            val a = requireNotNull(label.boundingBox)
+                            val b = requireNotNull(value.boundingBox)
+                            a.right <= b.left || b.right <= a.left || b.top - a.bottom > max(a.height(), b.height()) * 3
+                        })) add("")
+                    add(row.joinToString(" ") { it.text })
+                }
+            }
+            val reading = Treadmill.read(lines)
+            val elements = ordered.flatten().flatMap { it.elements }
+            val regions = mutableMapOf<String, Rect>()
+            for (key in listOfNotNull(reading.time, reading.distance, reading.calories, reading.heart, reading.incline)) {
+                val matches = elements.filter {
+                    val raw = it.text.replace(',', '.').trimEnd { ch -> ch.isLetter() || ch == '%' }
+                    raw == key || (':' in key && Treadmill.seconds(raw) == Treadmill.seconds(key))
+                }
+                matches.singleOrNull()?.boundingBox?.let { regions[key] = Rect(it) }
+            }
+            return Detection(reading, regions)
         }
         try {
             val original = parse(photo)
-            if (original.distance != null && original.time != null) return@withContext original
+            if (original.result.distance != null && original.result.time != null) return@withContext original
             // A bright red or green LED can be almost black after ordinary grayscale conversion.
             val mono = Bitmap.createBitmap(photo.width, photo.height, Bitmap.Config.ARGB_8888)
             val row = IntArray(photo.width)
@@ -62,7 +87,7 @@ internal object TreadmillReader {
                 mono.setPixels(row,0,row.size,0,y,row.size,1)
             }
             val contrasted = parse(mono)
-            if (contrasted.count > original.count) contrasted else original
+            Detection(Treadmill.reconcile(original.result, contrasted.result), contrasted.regions + original.regions)
         } finally {
             client.close()
         }

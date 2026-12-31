@@ -36,7 +36,7 @@ internal fun RunPersonalRecordsSection(records: List<RunRecord>, throughMillis: 
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("history_personal_toggle")
                 .semantics { stateDescription = if (expanded) "펼쳐짐" else "접힘" },
             contentPadding = PaddingValues(vertical = 8.dp)) {
-            Text("개인 기록", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("개인 기록 · 전체 기간", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(24.dp))
         }
         if (expanded) {
@@ -45,7 +45,7 @@ internal fun RunPersonalRecordsSection(records: List<RunRecord>, throughMillis: 
                 personal = withContext(Dispatchers.Default) { RunPersonalRecords.from(records, throughMillis) }
             }
             val result = personal
-            Text(if (cached) "마지막으로 불러온 전체 기록 기준" else "저장된 전체 기록 기준",
+            Text(if (cached) "마지막으로 불러온 전체 기록 기준" else "야외 기록은 중단·수동 입력·워치 가져오기를 제외해요. 5km와 10km는 정지 없이 달린 첫 구간 기준이에요.",
                 style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted,
                 modifier = Modifier.padding(bottom = 8.dp).testTag("history_personal_scope"))
             if (result == null) {
@@ -61,6 +61,17 @@ internal fun RunPersonalRecordsSection(records: List<RunRecord>, throughMillis: 
                     PersonalRecordRow("가장 빠른 1km", quickest?.record, quickest?.let { "${formatResultPace(it.paceSeconds)} /km" },
                         quickest?.let { "${markDate(it.record, zone)} · ${it.kilometer - 1}–${it.kilometer} km" },
                         "측정된 1km 구간이 없어요.", "history_personal_quickest", onRecord)
+                    result.races.forEach { (km, best) ->
+                        HorizontalDivider(color = RunmoniColors.Line)
+                        PersonalRecordRow("야외 ${km}km 최고 기록", best.record, duration(best.durationMillis),
+                            markDate(best.record, zone), "", "personal_${km}km", onRecord)
+                    }
+                    val indoor = records.filter { it.indoor != null && it.finishedAtMillis in 1..throughMillis && it.activeDurationMillis > 0 }
+                    indoor.maxByOrNull { it.activeDurationMillis }?.let { best ->
+                        HorizontalDivider(color = RunmoniColors.Line)
+                        PersonalRecordRow("실내 최장 시간", best, duration(best.activeDurationMillis),
+                            "누적 ${duration(indoor.sumOf { it.activeDurationMillis })} · ${indoor.size}회", "", "personal_indoor", onRecord)
+                    }
                 }
             }
         }

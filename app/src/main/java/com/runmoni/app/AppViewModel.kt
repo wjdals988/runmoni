@@ -33,6 +33,7 @@ sealed interface UiRequest {
         val recover: Boolean,
         val goal: RunGoal? = null,
         val interval: RunIntervalPlan? = null,
+        val training: OutdoorTraining? = null,
     ) : UiRequest
     data class PreviewLocation(val weather: Boolean) : UiRequest
     data object ResumeRunPermission : UiRequest
@@ -97,9 +98,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     private val trainingPresetChanges = Mutex()
     private var focusedCrewForParties: String? = null
     private var connectionCheckGeneration = 0L
+    private val lastIndoorPlan = RunTrainingPreset.decode(preferences.getString("indoorDraft.v1", null)).firstOrNull()
     private val mutableState = MutableStateFlow(AppState(entry = entry.state.value, profile = readLocalProfile(), runPersistence = app.runs.persistence.value, apiUrl = api.baseUrl, signedIn = !firebaseMode && api.token.isNotBlank(), publicLocation = !firebaseMode && preferences.getBoolean("publicLocation", false), autoPause = preferences.getBoolean("autoPause", false), voiceGuidance = preferences.getBoolean("voiceGuidance", true), communityGuest = firebaseMode || preferences.getBoolean("communityGuest", false), communityBackend = if (firebaseMode) CommunityBackend.FIREBASE else CommunityBackend.HTTP,
         lapPaceGuidance = preferences.getBoolean("lapPaceGuidance", false),
         lapVibration = preferences.getBoolean("lapVibration", false),
+        indoorGoal = lastIndoorPlan?.goal?.takeIf { it.kind == RunGoalKind.DURATION },
+        indoorInterval = lastIndoorPlan?.interval,
         savedRunTrainings = RunTrainingPreset.decode(preferences.all[RunTrainingPreset.StorageKey] as? String)))
     val state: StateFlow<AppState> = mutableState.asStateFlow()
     val requests = MutableSharedFlow<UiRequest>(extraBufferCapacity = 8)
@@ -121,9 +125,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             mutableState.update { it.copy(indoorTimer = timer) }
         } }
         viewModelScope.launch { app.runs.active.collect { active ->
+            app.sharingPreference.updateRun(active.id,active.phase == RunPhase.RUNNING)
             mutableState.update { previous ->
                 val startedNewRun = previous.activeRun.phase == RunPhase.IDLE && active.phase == RunPhase.RUNNING
                 previous.copy(activeRun = active,
+                    singleRunSharing = app.sharingPreference.onceFor(previous.communityUid),
+                    sharingPreferenceEnabled = if (previous.singleRunSharing) app.sharingPreference.onceFor(previous.communityUid) else previous.sharingPreferenceEnabled,
+                    trainingDraft = previous.trainingDraft.takeUnless { startedNewRun },
                     plannedRunGoal = previous.plannedRunGoal.takeUnless { startedNewRun && it == active.goal },
                     plannedRunInterval = previous.plannedRunInterval.takeUnless { startedNewRun && it == active.interval },
                     sharingConsentRunId = previous.sharingConsentRunId?.takeIf { id ->
@@ -289,15 +297,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     }
     override fun openRunNotificationSettings() { requests.tryEmit(UiRequest.RunNotificationSettings) }
     override fun addRunWidget() { requests.tryEmit(UiRequest.PinRunWidget) }
-    private fun commandRun(action: String, expectedRunId: String? = null, goal: RunGoal? = null, interval: RunIntervalPlan? = null) {
-        if (!RunTrackingService.command(app, action, expectedRunId, goal, interval))
+    private fun commandRun(action: String, expectedRunId: String? = null, goal: RunGoal? = null,
+        interval: RunIntervalPlan? = null, training: OutdoorTraining? = null) {
+        val lesson = training?.takeIf { action == RunTrackingService.START && it.goal == goal && interval == null }
+        if (!RunTrackingService.command(app, action, expectedRunId, goal, interval, lesson))
             permissionDenied("러닝 화면을 열고 위치 권한을 확인한 뒤 다시 시도해 주세요.")
     }
-    fun beginWithPermission(recover: Boolean, goal: RunGoal? = null, interval: RunIntervalPlan? = null) {
+    fun beginWithPermission(recover: Boolean, goal: RunGoal? = null, interval: RunIntervalPlan? = null,
+        training: OutdoorTraining? = null) {
         commandRun(if (recover) RunTrackingService.RECOVER else RunTrackingService.START,
-            goal = goal.takeUnless { recover }, interval = interval.takeUnless { recover })
+            goal = goal.takeUnless { recover }, interval = interval.takeUnless { recover }, training = training)
     }
     fun resumeWithPermission() { commandRun(RunTrackingService.RESUME) }
+    override fun planIndoor(goal: RunGoal?, interval: RunIntervalPlan?, open: Boolean) {
+        if (app.runs.indoorTimer.value != null || goal?.kind == RunGoalKind.DISTANCE) return
+        val preset = if (goal == null && interval == null) emptyList() else listOf(RunTrainingPreset(goal, interval))
+        preferences.edit().putString("indoorDraft.v1", RunTrainingPreset.encode(preset)).apply()
+        mutableState.update { it.copy(indoorGoal = goal, indoorInterval = interval, prepareIndoor = open) }
+    }
+
     override suspend fun indoor(command: IndoorCommand): Boolean {
         val boot = android.provider.Settings.Global.getInt(app.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
         return app.runs.indoor(command, boot)
@@ -307,7 +325,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         if (app.runs.indoorTimer.value != null) return
         val current = state.value
         if (!current.runPersistence.blocksNewRun)
-            requests.tryEmit(UiRequest.RunPermission(false, current.plannedRunGoal, current.plannedRunInterval))
+            requests.tryEmit(UiRequest.RunPermission(false, current.plannedRunGoal, current.plannedRunInterval, current.trainingDraft))
     }
     override fun recoverRun() { if (!state.value.runPersistence.blocksNewRun) requests.tryEmit(UiRequest.RunPermission(true)) }
     override fun openLocationSettings() { requests.tryEmit(UiRequest.LocationSettings) }
@@ -340,11 +358,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         preferences.edit().putBoolean("lapVibration", enabled).apply()
         mutableState.update { it.copy(lapVibration = enabled) }
     }
+    override fun planOutdoor(plan: OutdoorTraining?) {
+        mutableState.update { current ->
+            if (current.activeRun.phase != RunPhase.IDLE || current.indoorTimer != null) current
+            else current.copy(prepareIndoor = false, trainingDraft = plan, plannedRunGoal = plan?.goal, plannedRunInterval = null)
+        }
+    }
     override fun setRunGoal(goal: RunGoal?) {
-        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunGoal = goal) else it }
+        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunGoal = goal, trainingDraft = null) else it }
     }
     override fun setRunInterval(interval: RunIntervalPlan?) {
-        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunInterval = interval) else it }
+        mutableState.update { if (it.activeRun.phase == RunPhase.IDLE) it.copy(plannedRunInterval = interval, trainingDraft = null) else it }
     }
     override fun saveRunTraining(preset: RunTrainingPreset) = changeRunTrainings { current ->
         val saved = current.savedRunTrainings
@@ -359,7 +383,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         if (app.runs.active.value.phase != RunPhase.IDLE) return
         mutableState.update { current ->
             if (current.activeRun.phase == RunPhase.IDLE && !current.runPersistence.finishing && preset in current.savedRunTrainings)
-                current.copy(plannedRunGoal = preset.goal, plannedRunInterval = preset.interval)
+                current.copy(plannedRunGoal = preset.goal, plannedRunInterval = preset.interval, trainingDraft = null)
             else current
         }
     }
@@ -406,7 +430,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             app.runnerSharing.stop()
             val cleared = app.sharingPreference.clear()
             preferences.edit().putBoolean("publicLocation", false).apply()
-            mutableState.update { it.copy(publicLocation = false, sharingPreferenceEnabled = false, sharingConsentRunId = null) }
+            mutableState.update { it.copy(publicLocation = false, singleRunSharing = false, sharingPreferenceEnabled = false, sharingConsentRunId = null) }
             if (!cleared) reportSharingPreferenceClearFailure()
             return
         }
@@ -418,19 +442,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         mutableState.update { it.copy(sharingConsentRunId = request, sharingConsentNonce = it.sharingConsentNonce + 1) }
     }
     override fun dismissSharingConsent(requestNonce: Long) { mutableState.update { if (it.sharingConsentNonce == requestNonce) it.copy(sharingConsentRunId = null) else it } }
-    override fun confirmPublicLocation(runId: String, adultConfirmed: Boolean, requestNonce: Long) {
+    override fun confirmPublicLocation(runId: String, adultConfirmed: Boolean, requestNonce: Long) =
+        confirmLocationScope(runId,adultConfirmed,requestNonce,false)
+    override fun confirmLocationScope(runId: String, adultConfirmed: Boolean, requestNonce: Long, once: Boolean) {
         val current = state.value
         if (!adultConfirmed || current.communityUid.isBlank() || current.communityUid != firebaseRooms.uid ||
             requestNonce != current.sharingConsentNonce || !firebaseMode || !current.signedIn ||
             current.sharingConsentRunId != runId || (runId != RunnerSharingPreferenceStore.NEXT_RUN &&
                 (current.activeRun.id != runId || current.activeRun.phase != RunPhase.RUNNING))) return
-        if (!app.sharingPreference.accept(current.communityUid, adultConfirmed)) {
+        val target = current.activeRun.id.takeIf { it.isNotBlank() && current.activeRun.phase != RunPhase.IDLE } ?: runId
+        val saved = if (once) app.sharingPreference.acceptOnce(current.communityUid,target,adultConfirmed)
+            else app.sharingPreference.accept(current.communityUid,adultConfirmed)
+        if (!saved) {
             permissionDenied("공유 설정을 저장하지 못했어요. 다시 시도해 주세요.")
             return
         }
         dismissSharingConsent(requestNonce)
         mutableState.update { if (it.communityUid == current.communityUid && firebaseRooms.uid == current.communityUid)
-            it.copy(sharingPreferenceEnabled = true) else it }
+            it.copy(singleRunSharing = once, sharingPreferenceEnabled = true) else it }
         if (current.activeRun.phase == RunPhase.RUNNING)
             app.runnerSharing.enable(current.activeRun.id, adultConfirmed, expectedUid = current.communityUid)
     }
@@ -769,15 +798,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun buyItem(slot: String, variant: Int) = equipItem(slot, variant)
     override fun deleteRun(id: String) = ignoreJob(work {
         val record = app.runs.record(id)
-        if (!firebaseMode && api.token.isNotBlank()) try { api.request("DELETE", "/v1/runs/$id") } catch (failure: PilotException) { if (failure.status != 404 || record?.synced == true) throw failure }
+        if (record != null && record.indoor == null && record.watchSource == null && !firebaseMode && api.token.isNotBlank()) try { api.request("DELETE", "/v1/runs/$id") } catch (failure: PilotException) { if (failure.status != 404 || record?.synced == true) throw failure }
         app.runs.delete(id)
-        if (record != null) withContext(Dispatchers.IO) { GpxCache.prune(app.cacheDir, record.startedAtMillis) }
+        TrainingJournal(app).forget(id)
+        if (record != null) withContext(Dispatchers.IO) { GpxCache.prune(app.cacheDir, record.startedAtMillis, deletedId = id) }
     })
     override suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean =
         app.runs.updateReflection(id, reflection)
     override fun canShareRun(record: RunRecord): Boolean = RunShareAccess.allowed(state.value, record)
     override fun canShareRunVideo(record: RunRecord, avatar: AvatarStyle): Boolean =
         RunShareAccess.allowedVideo(state.value, record, avatar)
+    override fun exportProtectedRun(id: String, radius: Int) = ignoreJob(work {
+        val record = app.runs.record(id) ?: error("기록이 없습니다.")
+        check(record.finishedAtMillis > 0 && record.points.isNotEmpty())
+        val file = withContext(Dispatchers.IO) {
+            val places = RoutePrivacy.frequentPlaces(app.runDatabase.runs().recentEndpoints().map {
+                it.runId to TrackPoint(it.sequence,it.latitude,it.longitude,it.accuracyMeters,it.recordedAtMillis,it.segment)
+            })
+            GpxCache.createProtected(app.cacheDir, record, radius, places)
+        }
+        check(app.runs.record(id)?.points == record.points)
+        requests.emit(UiRequest.ShareFile(FileProvider.getUriForFile(app, "${BuildConfig.APPLICATION_ID}.files", file)))
+    })
     override fun exportRun(id: String) = ignoreJob(work {
         val record = app.runs.record(id) ?: error("기록이 없습니다.")
         val file = withContext(Dispatchers.IO) { GpxCache.create(app.cacheDir, record) }
@@ -793,7 +835,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
                 app.sharingPreference.suppressAutomaticSharing()
                 app.runnerSharing.stop()
                 sharingChoiceCleared = app.sharingPreference.clear()
-                mutableState.update { it.copy(sharingPreferenceEnabled = false) }
+                mutableState.update { it.copy(singleRunSharing = false, sharingPreferenceEnabled = false) }
                 invalidateProfileConnection()
                 profileOperation++; nicknameCheckOperation++; nicknameCheckJob?.cancel()
                 mutableState.update { it.copy(communityUid = "", sharingConsentRunId = null,
@@ -929,7 +971,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         app.sharingPreference.suppressAutomaticSharing()
         app.runnerSharing.stop()
         val sharingChoiceCleared = app.sharingPreference.clear()
-        mutableState.update { it.copy(sharingPreferenceEnabled = false, publicLocation = false, sharingConsentRunId = null) }
+        mutableState.update { it.copy(singleRunSharing = false, sharingPreferenceEnabled = false, publicLocation = false, sharingConsentRunId = null) }
         invalidateProfileConnection()
         val logout = work {
             if (!sharingChoiceCleared) reportSharingPreferenceClearFailure()

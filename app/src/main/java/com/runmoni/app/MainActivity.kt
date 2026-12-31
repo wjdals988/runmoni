@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.lifecycleScope
 import com.runmoni.app.domain.RunGoal
+import com.runmoni.app.domain.OutdoorTraining
 import com.runmoni.app.domain.RunIntervalPlan
 import com.runmoni.app.tracking.RunNotifications
 import com.runmoni.app.ui.RunmoniRoot
@@ -47,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) || hasPermission(Manifest.permission.ACCESS_FINE_LOCATION))
             is UiRequest.RunPermission -> {
                 if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION))
-                    model.beginWithPermission(pending.recover, pending.goal, pending.interval)
+                    model.beginWithPermission(pending.recover, pending.goal, pending.interval, pending.training)
                 else model.permissionDenied("러닝 코스를 기록하려면 정밀 위치 권한이 필요합니다. 설정에서 허용해 주세요.")
             }
             UiRequest.ResumeRunPermission -> {
@@ -82,7 +83,8 @@ class MainActivity : ComponentActivity() {
             pendingPermission = UiRequest.RunPermission(pending.getBoolean("recover"),
                 RunGoal.fromStorage(pending.getString("goalKind"), pending.getInt("goalTarget")),
                 RunIntervalPlan.fromStorage(pending.getInt("intervalRunSeconds"), pending.getInt("intervalRecoverySeconds"),
-                    pending.getInt("intervalRepeats"), pending.getBoolean("intervalVibration")))
+                    pending.getInt("intervalRepeats"), pending.getBoolean("intervalVibration")),
+                OutdoorTraining.decode(pending.getString("training")))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) configurePlatformSplash()
         refreshLocationAccess()
@@ -164,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 putBoolean("recover", request.recover)
                 putString("goalKind", request.goal?.kind?.name)
                 putInt("goalTarget", request.goal?.target ?: 0)
+                putString("training", request.training?.encode())
                 request.interval?.let {
                     putInt("intervalRunSeconds", it.runSeconds)
                     putInt("intervalRecoverySeconds", it.recoverySeconds)
@@ -204,7 +207,7 @@ class MainActivity : ComponentActivity() {
             missing += Manifest.permission.POST_NOTIFICATIONS
         }
         if (missing.isNotEmpty()) requestPermissions(request, missing)
-        else if (request is UiRequest.RunPermission) model.beginWithPermission(request.recover, request.goal, request.interval)
+        else if (request is UiRequest.RunPermission) model.beginWithPermission(request.recover, request.goal, request.interval, request.training)
         else model.resumeWithPermission()
     }
     override fun onStart() {

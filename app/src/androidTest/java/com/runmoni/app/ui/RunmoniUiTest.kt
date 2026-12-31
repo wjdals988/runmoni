@@ -394,6 +394,9 @@ class RunmoniUiTest {
 
     /** UI fixture response model only; it does not verify AppViewModel or Firebase authorization. */
     internal class FakeActions(private val state: MutableState<AppState>) : AppActions {
+        override fun planIndoor(goal: RunGoal?, interval: RunIntervalPlan?, open: Boolean) {
+            state.value = state.value.copy(indoorGoal = goal, indoorInterval = interval, prepareIndoor = open)
+        }
         var starts = 0; var pauses = 0; var resumes = 0; var finishes = 0
         var locationSettings = 0; var permissionSettings = 0
         val exports = mutableListOf<String>()

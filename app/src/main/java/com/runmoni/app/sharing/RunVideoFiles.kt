@@ -12,6 +12,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.runmoni.app.R
 import com.runmoni.app.avatar.Stride
 import com.runmoni.app.domain.AvatarStyle
+import com.runmoni.app.domain.GhostReplay
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.TrackPoint
@@ -32,7 +33,7 @@ internal class RunVideoFiles(context: Context) {
 
     suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: List<List<TrackPoint>>?,
         source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, transparency: Int = 0,
-        onProgress: (Float) -> Unit): File {
+        replay: GhostReplay? = null, audio: Boolean = false, highRate: Boolean = false, onProgress: (Float) -> Unit): File {
         val content = requireNotNull(RunShareContent.from(record))
         require(when (mode) {
             RunVideoMode.CARD -> startMs == 0L && durationMs == 5_000L && source == null
@@ -57,8 +58,14 @@ internal class RunVideoFiles(context: Context) {
                 val mark = app.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(96, 96)
                 val map = if (mode == RunVideoMode.COURSE) RunVideoMapLoader(app).load(requireNotNull(route)) else null
                 try {
-                    val painter = RunVideoPainter(content, map, frames, mark, transparency)
-                    RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, onProgress)
+                    val window = replay?.let { requireNotNull(it.window(requireNotNull(route))) }
+                    val oldLook = replay?.previous?.finishLook
+                    val previousFrames = if (oldLook == null || oldLook == avatar) frames else List(Stride.COUNT) { index ->
+                        currentCoroutineContext().ensureActive()
+                        strideBitmap(app, oldLook, index)
+                    }
+                    val painter = RunVideoPainter(content, map, frames, mark, transparency, window, previousFrames)
+                    RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, audio, highRate, onProgress)
                 } finally {
                     map?.bitmap?.recycle()
                 }

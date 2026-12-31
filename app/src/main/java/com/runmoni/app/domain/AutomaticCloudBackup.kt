@@ -8,6 +8,7 @@ enum class AutomaticBackupRecordState { WAITING, SAVED, RETRYING, CONFLICT, EXCL
 data class AutomaticCloudBackupState(
     val records: Map<String, AutomaticBackupRecordState> = emptyMap(),
     val initialized: Boolean = false,
+    val lastSavedAtMillis: Long = 0,
 ) {
     val waitingCount get() = records.values.count { it == AutomaticBackupRecordState.WAITING || it == AutomaticBackupRecordState.RETRYING }
     val savedCount get() = records.values.count { it == AutomaticBackupRecordState.SAVED }

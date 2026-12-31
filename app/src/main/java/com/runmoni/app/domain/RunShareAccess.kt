@@ -9,7 +9,8 @@ object RunShareAccess {
         val current = state.records.firstOrNull { it.id == expected.id } ?: return false
         return current.startedAtMillis == expected.startedAtMillis && current.finishedAtMillis == expected.finishedAtMillis &&
             current.distanceMeters == expected.distanceMeters && current.activeDurationMillis == expected.activeDurationMillis &&
-            current.interrupted == expected.interrupted
+            current.interrupted == expected.interrupted && current.indoor == expected.indoor &&
+            current.watchSource == expected.watchSource && current.finishLook == expected.finishLook
     }
 
     fun allowedVideo(state: AppState, expected: RunRecord, avatar: AvatarStyle): Boolean =

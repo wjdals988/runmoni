@@ -255,6 +255,8 @@ def main(argv=None):
     parser.add_argument('--online', action='store_true', help='Only for missing dependency caches')
     args = parser.parse_args(argv)
     try:
+        if subprocess.run([sys.executable, ROOT / "scripts/sync-app-history.py"], cwd=ROOT).returncode:
+            raise ReleaseError("Check bundled notes and release version before building.")
         build(args)
         return 0
     except Exception as error:

@@ -2,13 +2,16 @@ package com.runmoni.app.domain
 
 import java.util.Locale
 
-enum class IndoorSource(val label: String) { TIMER("타이머"), PHOTO("사진 인식"), MANUAL("직접 입력") }
+enum class IndoorSource(val label: String) { TIMER("타이머"), PHOTO("사진 인식"), MANUAL("직접 입력"), WATCH("워치") }
 
 data class IndoorMetrics(
     val source: IndoorSource,
     val calories: Int? = null,
     val heartRate: Int? = null,
     val incline: Double? = null,
+    val originalMillis: Long? = null,
+    val originalMeters: Double? = null,
+    val editedAt: Long? = null,
 ) {
     fun valid() = (calories == null || calories in 0..20000) &&
         (heartRate == null || heartRate in 25..250) && (incline == null || incline in -20.0..50.0)
@@ -26,6 +29,10 @@ sealed interface IndoorCommand {
     data class Start(val goal: RunGoal?, val interval: RunIntervalPlan?) : IndoorCommand
     data class Toggle(val timer: IndoorTimer) : IndoorCommand
     data class Discard(val timer: IndoorTimer) : IndoorCommand
+    data class Correct(val id: String, val expectedEditedAt: Long?, val millis: Long, val meters: Double) : IndoorCommand {
+        fun valid() = id.isNotBlank() && millis in 1000L..86_400_000L && meters in 0.0..300_000.0 &&
+            meters * 3600 / millis <= 45
+    }
     data class Save(val id: String, val timer: IndoorTimer?, val finished: Long, val millis: Long,
         val meters: Double, val metrics: IndoorMetrics) : IndoorCommand {
         fun valid() = millis in 1000L..86_400_000L && finished > millis && meters in 0.0..300_000.0 &&
@@ -50,16 +57,48 @@ internal object Treadmill {
         val count get() = listOfNotNull(time,distance,calories,heart,incline).size
     }
 
+    // Retain only unambiguous evidence. If two passes disagree on a field
+    // leave it blank, even when one image yielded more unrelated fields.
+    fun reconcile(first: Reading, second: Reading): Reading {
+        fun agreed(a: String?, b: String?) = when {
+            a == null -> b
+            b == null || a == b -> a
+            else -> null
+        }
+        val both = first.distance != null && second.distance != null
+        val conflict = both && !first.confirmUnit && !second.confirmUnit && first.miles != second.miles
+        // One display digit can be interpreted as an incline on the original
+        // and a distance on the enhanced pass if a heading disappeared. Only
+        // retain two equal fields when a single pass actually saw both.
+        val row1 = listOf(first.distance, first.incline, first.calories, first.heart)
+        val row2 = listOf(second.distance, second.incline, second.calories, second.heart)
+        fun consistent(index: Int): String? {
+            val merged = agreed(row1[index], row2[index]) ?: return null
+            if (row1[index] != null && row2[index] != null) return merged
+            val other = if (row1[index] == null) row1 else row2
+            return merged.takeUnless { value ->
+                other.filterNotNull().any { it.toDoubleOrNull() == value.toDoubleOrNull() }
+            }
+        }
+        val distance = consistent(0).takeUnless { conflict }
+        val unit = if (first.distance == null || first.confirmUnit && both) second else first
+        return Reading(agreed(first.time, second.time), distance, distance != null && unit.miles,
+            consistent(2), consistent(3), consistent(1), distance != null && unit.confirmUnit)
+    }
+
     // Associate labels with their own values, or the aligned row immediately below.
     private val labels = Regex("""\b(TIME|DURATION|DISTANCE|DIST|KM|MILES?|MI|CALORIES|KCAL|CALS?|AVGHR|BPM|HR|PULSE|INCLINE|GRADE|SPEED|PACE|MPH|KPH)\b|운동시간|시간|거리|칼로리|심박수|경사|속도|페이스""")
     private val number = Regex("""(?<![\d.:])-?\d{1,5}(?::\d{2}){1,2}(?![\d:])|(?<![\d.:])-?\d{1,5}(?:\.\d{1,3})?(?![\d.:])""")
     fun read(lines: List<String>): Reading {
         val rows = lines.map { it.uppercase(Locale.ROOT).replace(',', '.')
+            .replace(Regex("""(?<![\d:])(\d{1,3})\s*분\s*(\d{1,2})\s*초""")) { m ->
+                m.groupValues[1] + ":" + m.groupValues[2].padStart(2, '0')
+            }
             .replace(Regex("""(\d)([A-Z])"""),"$1 $2")
             .replace(Regex("([^0-9\\s]):"),"$1 ").replace(Regex("""\s*:\s*"""),":")
             .replace(Regex("""\b(?:AVG|AVERAGE)\.?\s*(?:HEART\s*RATE|HR|BPM|PULSE)\b|평균\s*심박수?"""),"AVGHR ")
-            .replace(Regex("""\bKM\s*/\s*HR?\b"""),"KPH")
-            .replace(Regex("""\bMI\s*/\s*HR?\b"""),"MPH")
+            .replace(Regex("""\bKM(?:\s*/\s*|\s+)HR?\b"""),"KPH")
+            .replace(Regex("""\bMI(?:\s*/\s*|\s+)HR?\b"""),"MPH")
             .replace(Regex("""/\s*(?:KM|MILES?|MI)\b""")," PACE") }
         val times = mutableSetOf<Long>()
         val values = mutableMapOf<String, MutableSet<String>>()
@@ -82,8 +121,6 @@ internal object Treadmill {
             if (index == consumed) return@forEachIndexed
             val keys = labels.findAll(row).toList()
             val nums = number.findAll(row).toList()
-            if (keys.none { it.value in listOf("TIME","DURATION","시간","운동시간","PACE","페이스","SPEED","속도") })
-                nums.mapNotNullTo(times) { seconds(it.value) }
             val next = rows.getOrNull(index+1).orEmpty()
             if (nums.isEmpty() && keys.isNotEmpty() && !labels.containsMatchIn(next)) {
                 val below = number.findAll(next).toList()
@@ -91,15 +128,34 @@ internal object Treadmill {
                     keys.zip(below).forEach { (k,n) -> add(k.value,n.value) }
                     consumed = index + 1
                 }
-            } else if (keys.size > nums.size && nums.size > 1) {
-                nums.forEach { n ->
-                    val preceding = keys.lastOrNull { it.range.last < n.range.first }
-                    if (preceding != null) add(preceding.value,n.value)
+            } else {
+                // A unit belongs to the number on its left. A title belongs to the
+                // next number only when there is no intervening title or number.
+                val units = setOf("KM", "MILES", "MILE", "MI", "KCAL", "CAL", "CALS", "BPM", "KPH", "MPH")
+                val blocked = setOf("SPEED", "속도", "PACE", "페이스", "KPH", "MPH")
+                val timeLabels = setOf("TIME", "DURATION", "운동시간", "시간")
+                nums.forEachIndexed { i, n ->
+                    val start = nums.getOrNull(i-1)?.range?.last ?: -1
+                    val end = nums.getOrNull(i+1)?.range?.first ?: row.length
+                    val before = keys.lastOrNull { it.range.first > start && it.range.last < n.range.first }?.value
+                    val after = keys.firstOrNull { it.range.first > n.range.last && it.range.last < end }?.value
+                    val prefix = before?.takeUnless { i > 0 && it in units }
+                    when {
+                        prefix in blocked || after in blocked && after in units -> Unit
+                        ':' in n.value -> {
+                            if (prefix in timeLabels || after in timeLabels ||
+                                keys.none { it.value in blocked || it.value in timeLabels })
+                                seconds(n.value)?.let { times.add(it) }
+                        }
+                        after == "BPM" -> if (prefix == "AVGHR") add(prefix,n.value)
+                        after in setOf("KM", "MILES", "MILE", "MI") -> {
+                            if (prefix == null || prefix in setOf("DISTANCE", "DIST", "거리") ||
+                                prefix in timeLabels && i > 0) add("DISTANCE",n.value)
+                        }
+                        after != null && after in units -> add(after,n.value)
+                        prefix != null -> add(prefix,n.value)
+                    }
                 }
-            } else if (keys.size == nums.size) {
-                keys.zip(nums).forEach { (k,n) -> add(k.value,n.value) }
-            } else if (nums.size == 1 && keys.none { it.value in listOf("SPEED","PACE","속도","페이스","KPH","MPH") }) {
-                keys.forEach { add(it.value,nums.single().value) }
             }
         }
         fun field(name: String) = values[name]?.singleOrNull()

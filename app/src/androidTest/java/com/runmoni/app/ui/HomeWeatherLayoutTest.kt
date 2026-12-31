@@ -15,29 +15,28 @@ import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /** Synthetic forecast/viewport fixtures; no actual location, weather or server request. */
 class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
     private fun snapshot(now: Long = System.currentTimeMillis()) = RunningWeatherSnapshot(
         WeatherLocation(3757, 12698), now, now, now, 7.0, 7.2, 3.6, WeatherCondition.RAIN)
 
-    @Test fun departureCompactsAroundTheUnchangedStandardAvatarAndWeatherAction() {
+    @Test fun departureKeepsWeatherAboveTheRunnerAndThePrimaryActionInView() {
         compose.setContent { RunmoniTheme { ViewportBox(Viewport(480, 1f)) {
             HomeScreen(AppState(), {}, {}, {})
         } } }
         val host = compose.onNodeWithTag("audit_viewport").getUnclippedBoundsInRoot()
         val avatar = compose.onNodeWithTag("home_avatar").assertIsDisplayed()
-            .assertWidthIsEqualTo(96.dp).assertHeightIsEqualTo(144.dp).getUnclippedBoundsInRoot()
+            .assertWidthIsEqualTo(116.dp).assertHeightIsEqualTo(174.dp).getUnclippedBoundsInRoot()
         val runAction = compose.onNodeWithTag("home_start_run").assertIsDisplayed().assertHeightIsAtLeast(64.dp)
             .getUnclippedBoundsInRoot()
         val weather = compose.onNodeWithTag("refresh_home_weather").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()
         assertTrue("Primary action fits in the upper half of the usable home with the full-size sprite",
             runAction.top - host.top <= 288.dp)
-        assertEquals(avatar.left.value, runAction.left.value, 1f)
-        val centerDelta = (weather.top + weather.bottom - avatar.top - avatar.bottom).value / 2
-        assertTrue("Empty weather uses the same vertical center as the full-size sprite", abs(centerDelta) <= 1f)
+        assertEquals(avatar.right.value, runAction.right.value, 1f)
+        assertTrue("The weather action stays above the running card", weather.bottom <= avatar.top)
+        assertTrue("The avatar and action never overlap", avatar.bottom <= runAction.top + 1.dp)
     }
 
     @Test fun activeSessionAppearsBeforeDepartureAndOpensTheSameRun() {
@@ -161,7 +160,7 @@ class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
         compose.onNodeWithTag("recent_run_totals").assertDoesNotExist()
     }
 
-    @Test fun valuesStayBesideTheAvatarAtPhoneWidthsAndReflowWithLargeText() {
+    @Test fun weatherHeaderPrecedesTheAvatarAndReflowsWithLargeText() {
         val viewport = mutableStateOf(Viewport(320, 1f))
         val state = AppState(weather = RunningWeatherState(WeatherPhase.READY, snapshot()))
         var entries = 0
@@ -182,14 +181,15 @@ class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
                 compose.onNodeWithTag("home_avatar_conditions_row").assertExists()
                 compose.onNodeWithTag("home_avatar_conditions_stacked").assertDoesNotExist()
                 val weather = compose.onNodeWithTag("home_departure_weather").getUnclippedBoundsInRoot()
-                assertTrue("Avatar must precede weather at $width", avatar.right <= weather.left)
-                assertTrue("Avatar and weather must align at top at $width", abs(avatar.top.value - weather.top.value) <= 1f)
+                assertTrue("Weather header must precede avatar at $width", weather.bottom <= avatar.top)
+                val number = compose.onNodeWithTag("home_plan_value").getUnclippedBoundsInRoot()
+                assertTrue("Hero number must not overlap the avatar at $width", number.right <= avatar.left)
                 val action = compose.onNodeWithTag("home_start_run").getUnclippedBoundsInRoot()
                 assertTrue("Departure conditions precede the run action", weather.bottom <= action.top)
                 compose.onNodeWithTag("home_environment_score").assertExists()
                 val temperature = compose.onNodeWithTag("home_weather_temperature").assertIsDisplayed().getUnclippedBoundsInRoot()
-                assertTrue("The current temperature is inside the first fold next to the avatar",
-                    temperature.left >= avatar.right && temperature.bottom <= action.top)
+                assertTrue("The current temperature is inside the first fold above the avatar",
+                    temperature.left >= weather.left && temperature.bottom <= avatar.top)
                 if (width == 320) capture("home-weather-beside-320-fixture")
                 if (width == 411) capture("home-departure-fresh-411-fixture")
             } else {

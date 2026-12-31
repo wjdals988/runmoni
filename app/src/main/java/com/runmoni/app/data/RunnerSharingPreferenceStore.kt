@@ -5,9 +5,40 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** A durable, UID-bound choice; it is never evidence of a live public location. */
 class RunnerSharingPreferenceStore(private val preferences: SharedPreferences) {
-    private class Gate(val suppressed: Boolean, val acceptedUid: String? = null)
+    private class Gate(val suppressed: Boolean, val acceptedUid: String? = null, val single: SingleRun? = null)
     private val gate = AtomicReference(Gate(suppressed = false))
     private val writeLock = Any()
+    private data class SingleRun(val uid: String, val id: String)
+
+    // One-shot consent is never persisted. It can bind exactly once and
+    // cannot be inherited by another recording, even without a UI collector.
+    fun acceptOnce(uid: String, runId: String, adultConfirmed: Boolean): Boolean {
+        if (!adultConfirmed || uid.isBlank() || runId.isBlank()) return false
+        val operation = Gate(true)
+        gate.set(operation)
+        return synchronized(writeLock) {
+            if (gate.get() !== operation) return@synchronized false
+            val saved = try { preferences.edit().remove(KEY_UID).remove(KEY_VERSION).commit() }
+                catch (_: Exception) { false }
+            saved && gate.compareAndSet(operation, Gate(true, single = SingleRun(uid, runId)))
+        }
+    }
+    fun uidForRun(id: String): String {
+        val before = gate.get()
+        val once = before.single ?: return preferredUid()
+        if (id.isBlank()) return ""
+        if (once.id == NEXT_RUN) gate.compareAndSet(before, Gate(true, single = once.copy(id = id)))
+        return gate.get().single?.takeIf { it.id == id }?.uid.orEmpty()
+    }
+    fun updateRun(id: String, running: Boolean) {
+        val before = gate.get()
+        val once = before.single ?: return
+        if (once.id == NEXT_RUN) {
+            if (running && id.isNotBlank()) gate.compareAndSet(before, Gate(true, single = once.copy(id = id)))
+        } else if (once.id != id) gate.compareAndSet(before, Gate(true))
+    }
+    fun onceFor(uid: String) = uid.isNotBlank() && gate.get().single?.uid == uid
+
 
     fun preferredUid(): String {
         val before = gate.get()
@@ -19,7 +50,7 @@ class RunnerSharingPreferenceStore(private val preferences: SharedPreferences) {
         return saved.takeIf { gate.get() === before && (before.acceptedUid == null || before.acceptedUid == it) }.orEmpty()
     }
 
-    fun enabledFor(uid: String): Boolean = uid.isNotBlank() && preferredUid() == uid
+    fun enabledFor(uid: String): Boolean = uid.isNotBlank() && (onceFor(uid) || preferredUid() == uid)
 
     /** No disk access or writer lock: callers suppress before stopping sharing. */
     fun suppressAutomaticSharing() { gate.set(Gate(suppressed = true)) }

@@ -8,7 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -55,22 +55,27 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
     val crew = state.crews.firstOrNull { it.id == crewId }
     val canNotice = if (state.communityBackend == CommunityBackend.FIREBASE) state.chatCanNotice else state.crews.any { it.id == crewId && (it.isOwner || it.isDj) } || state.parties.any { "party:${it.id}" == state.openedRoomId && it.isOrganizer }
     val messages = state.messages.filter { it.roomId == state.openedRoomId && (!noticesOnly || it.notice) }.sortedBy { it.createdAtMillis }
-    val scroll = key(state.openedRoomId, noticesOnly) { rememberScrollState() }
+    val scroll = key(state.openedRoomId, noticesOnly) { rememberLazyListState() }
     var followLatest by remember(state.openedRoomId, noticesOnly) { mutableStateOf(true) }
-    var hasNewMessages by remember(state.openedRoomId, noticesOnly) { mutableStateOf(false) }
-    val bottomThreshold = with(LocalDensity.current) { 48.dp.toPx() }
+    var unread by remember(state.openedRoomId, noticesOnly) { mutableIntStateOf(0) }
+    var lastId by remember(state.openedRoomId, noticesOnly) { mutableStateOf<String?>(null) }
+    var challenge by remember { mutableStateOf(false) }
+    var retryDraft by remember { mutableStateOf<String?>(null) }
+    if (challenge) CrewChallenge(state, { input = it; notice = false }, { challenge = false })
     val scope = rememberCoroutineScope()
     LaunchedEffect(scroll) {
-        snapshotFlow { scroll.value }.collect { position ->
-            followLatest = scroll.maxValue - position <= bottomThreshold
-            if (followLatest) hasNewMessages = false
+        snapshotFlow { scroll.isScrollInProgress to scroll.canScrollForward }.collect { (moving,more) ->
+            if (moving || !more) followLatest = !more
+            if (!more) unread = 0
         }
     }
-    LaunchedEffect(scroll, messages.lastOrNull()?.id) {
+    LaunchedEffect(scroll,messages.lastOrNull()?.id) {
+        val previous = messages.indexOfLast { it.id == lastId }
+        lastId = messages.lastOrNull()?.id
         if (followLatest) {
             withFrameNanos { }
-            scroll.scrollTo(scroll.maxValue)
-        } else hasNewMessages = true
+            scroll.scrollToItem(messages.size)
+        } else if (messages.isNotEmpty()) unread += if (previous < 0) 1 else messages.lastIndex-previous
     }
     var menuExpanded by remember(state.openedRoomId) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -86,7 +91,7 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
         val compact = imeVisible || maxHeight < 480.dp ||
             (LocalDensity.current.fontScale >= 1.3f && maxHeight < 720.dp)
         val composerMaxLines = if (maxHeight < 300.dp) 1 else if (compact) 2 else 4
-        LaunchedEffect(maxHeight, compact) { if (followLatest) { withFrameNanos { }; scroll.scrollTo(scroll.maxValue) } }
+        LaunchedEffect(maxHeight, compact) { if (followLatest) { withFrameNanos { }; scroll.scrollToItem(messages.size) } }
         Surface(Modifier.widthIn(max = RunmoniLayout.ContentWidth).fillMaxSize().align(Alignment.Center).testTag("chat_dialog").semantics {
             testTagsAsResourceId = true; paneTitle = "채팅 · ${state.openedRoomTitle}"
         }, color = RunmoniColors.Cream) {
@@ -95,6 +100,9 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(onClick = close, modifier = Modifier.size(48.dp).testTag("close_chat")) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, "채팅 닫기")
+                    }
+                    IconButton({ challenge = true },enabled = !sending && input.isBlank()) {
+                        Icon(Icons.Outlined.EmojiEvents,"챌린지 · 러닝 인증")
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(if (notice) "공지 작성 · ${state.openedRoomTitle}" else state.openedRoomTitle,
@@ -120,12 +128,12 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
                 }
                 if (compact) HorizontalDivider(color = RunmoniColors.Line)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(scroll).testTag("chat_history"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (messages.isEmpty()) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("chat_history"), state = scroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (messages.isEmpty()) item {
                             if (state.communityBackend == CommunityBackend.FIREBASE && state.chatFromCache) EmptyCard("메시지 불러오는 중", "")
                             else EmptyCard(if (noticesOnly) "아직 공지가 없어요" else "첫 메시지를 보내보세요", "")
                         }
-                        messages.forEach { message ->
+                        items(messages, key = { it.id }) { message ->
                             key(message.id) {
                                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.mine && !message.notice) Alignment.End else Alignment.Start,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -149,21 +157,21 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(24.dp))
+                        item { Spacer(Modifier.height(24.dp)) }
                     }
                     // Keep the action available in small windows without taking
                     // height away from the message composer when the IME is open.
-                    if (hasNewMessages) TextButton(shape = RunmoniShapes.Action,
+                    if (unread > 0) TextButton(shape = RunmoniShapes.Action,
                         colors = ButtonDefaults.textButtonColors(containerColor = RunmoniColors.Paper, contentColor = RunmoniColors.Primary),
-                        onClick = { followLatest = true; hasNewMessages = false; scope.launch {
-                            if (ValueAnimator.areAnimatorsEnabled()) scroll.animateScrollTo(scroll.maxValue) else scroll.scrollTo(scroll.maxValue)
+                        onClick = { followLatest = true; unread = 0; scope.launch {
+                            if (ValueAnimator.areAnimatorsEnabled()) scroll.animateScrollToItem(messages.size) else scroll.scrollToItem(messages.size)
                         } },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).heightIn(min = 48.dp)
                             .border(1.dp, RunmoniColors.Outline, RunmoniShapes.Action).testTag("chat_jump_latest")
                             .semantics { contentDescription = "새 메시지 · 맨 아래로" }) {
                         Icon(Icons.Outlined.ArrowDownward, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("새 메시지")
+                        Text("새 메시지 ${unread}개")
                     }
                 }
                 HorizontalDivider(color = RunmoniColors.Line)
@@ -177,7 +185,18 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
                     TextField(value = input, onValueChange = { if (it.length <= if (state.communityBackend == CommunityBackend.FIREBASE) 1000 else 2000) input = it }, label = { Text(if (notice) "공지 작성" else "메시지 작성") }, modifier = Modifier.weight(1f).testTag("chat_input"), textStyle = MaterialTheme.typography.bodyLarge, maxLines = composerMaxLines, shape = RunmoniShapes.Input)
                     FilledIconButton(shape = RunmoniShapes.Action, onClick = {
                         if (sending || input.isBlank()) return@FilledIconButton
+                        if (sendUnconfirmed && input == retryDraft && state.messages.any {
+                            it.roomId == state.openedRoomId && it.mine && it.body == input.trim()
+                        }) {
+                            sendUnconfirmed = false
+                            retryDraft = null
+                            input = ""
+                            followLatest = true
+                            scope.launch { scroll.scrollToItem(messages.size) }
+                            return@FilledIconButton
+                        }
                         val draft = input
+                        retryDraft = draft
                         val sendNotice = notice && canNotice
                         followLatest = true
                         sending = true

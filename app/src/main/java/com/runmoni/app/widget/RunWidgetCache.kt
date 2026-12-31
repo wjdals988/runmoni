@@ -3,6 +3,7 @@ package com.runmoni.app.widget
 import android.content.Context
 import android.content.SharedPreferences
 import com.runmoni.app.domain.RunPhase
+import com.runmoni.app.domain.IndoorWidgetTime
 import com.runmoni.app.domain.RunWidgetSnapshot
 import org.json.JSONObject
 
@@ -33,8 +34,17 @@ internal class RunWidgetCache(private val preferences: SharedPreferences) {
 
     // null means no indoor session, false means a paused session.
     fun indoorRunning(): Boolean? = if (preferences.contains(INDOOR)) preferences.getBoolean(INDOOR, false) else null
-    fun setIndoor(running: Boolean?) {
-        val edit = preferences.edit()
+    fun indoorClock(): IndoorWidgetTime? {
+        if (!preferences.contains("indoor.accumulated")) return null
+        return IndoorWidgetTime(preferences.getLong("indoor.accumulated", 0L),
+            preferences.getLong("indoor.since", -1L).takeIf { it >= 0 }, preferences.getInt("indoor.boot", -1))
+    }
+    fun setIndoor(running: Boolean?, clock: IndoorWidgetTime? = null) {
+        val edit = preferences.edit().remove("indoor.accumulated").remove("indoor.since").remove("indoor.boot")
+        if (running != null && clock != null) {
+            edit.putLong("indoor.accumulated", clock.accumulated).putLong("indoor.since", clock.since ?: -1)
+                .putInt("indoor.boot", clock.boot)
+        }
         if (running == null) edit.remove(INDOOR)
         else edit.putBoolean(INDOOR, running).remove(START_TOKEN).remove(SAVED_RUN_ID)
         edit.apply()
