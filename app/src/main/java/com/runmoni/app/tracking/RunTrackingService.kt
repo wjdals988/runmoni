@@ -69,7 +69,7 @@ class RunTrackingService : Service(), LocationListener {
     private var locationSubscribed = false
     private var lastNotificationAt = 0L
     private val autoPause = AutoPauseController()
-    private val lapCueTracker = RunLapCueTracker()
+    private val coach by lazy { com.runmoni.app.data.CoachStore(journal.prefs) }
     private val intervalCueTracker = RunIntervalCueTracker()
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val lapSpeechAttributes = AudioAttributes.Builder()
@@ -231,15 +231,15 @@ class RunTrackingService : Service(), LocationListener {
                     turnPlan?.let { turns.begin(run,it) }
                 }
                 turnRoute = null
-                turns.plan(run.id)?.source?.takeIf { it.isNotEmpty() }?.let { id ->
-                    turnRoute = withContext(Dispatchers.IO) { repository.record(id)?.let { TurnRoute.from(it) } }
+                turns.plan(run.id)?.takeIf { it.source.isNotEmpty() }?.let { plan ->
+                    turnRoute = withContext(Dispatchers.IO) { turns.resolve(plan) { repository.record(it) } }
                 }
                 distancePlan = journal.lesson(run.id)?.takeIf { it.lesson == OutdoorLesson.REPEATS && run.interval == null }
                 boundary = journal.boundary(run.id)
                 autoPause.reset()
                 lastGnssAt = -60000L
                 reminders.start(run, distancePlan, boundary)
-                lapCueTracker.start(run)
+                coach.start(run,command.action == START,widget == null && lesson == null && run.interval == null && turnPlan == null)
                 intervalCueTracker.start(run)
                 lastIntervalVibrationAt = null
                 syncResources(); startTicker(); startPresence()
@@ -335,7 +335,7 @@ class RunTrackingService : Service(), LocationListener {
                         autoPause.reset()
                         repository.interruptLocation("정밀 위치 권한이 해제됐어요. 앱에서 권한을 확인해 주세요.")
                         repository.pause(expectedRunId = recordingRunId)
-                    } else if (run.interval == null && distancePlan == null) {
+                    } else if (run.interval == null && distancePlan == null && !coach.config.custom) {
                         applyAutoPause(autoPause.onTick(SystemClock.elapsedRealtime(),
                             preferences.getBoolean("autoPause", false), run.phase, run.pauseReason))
                     }
@@ -380,7 +380,8 @@ class RunTrackingService : Service(), LocationListener {
         val intervalVibration = run.interval?.vibration == true || distancePlan != null && lapVibration
         if (!live || !voice) stopLapSpeech()
         if (!live || (!lapVibration && !intervalVibration)) stopLapVibration()
-        val lap = lapCueTracker.observe(run, live, voice, preferences.getBoolean("lapPaceGuidance", false), lapVibration)
+        val mixed = if (live && run.id == recordingRunId) coach.change(run) else null
+        val lap = if (live && run.phase == RunPhase.RUNNING) coach.lap(run, voice, preferences.getBoolean("lapPaceGuidance", false), lapVibration) else null
         val interval = distancePlan?.takeIf { live && run.id == recordingRunId }?.let { plan ->
             val next = boundary.advance(run, plan)
             if (next == boundary) null else {
@@ -398,14 +399,14 @@ class RunTrackingService : Service(), LocationListener {
         val reminder = if (live && run.id == recordingRunId) reminders.observe(run,distancePlan,boundary,
             journal.prefs.getInt("fuelMinutes",0),journal.prefs.getBoolean("fuelSnack",false)) else null
         val turn = if (live && run.id == recordingRunId) turns.observe(run,turnRoute) else null
-        if (turn == null && lap == null && reminder == null && (interval == null || (!voice && !intervalVibration))) return
+        if (mixed == null && turn == null && lap == null && reminder == null && (interval == null || (!voice && !intervalVibration))) return
         val interruptionFilter = runCatching {
             getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
         }.getOrNull()
         if (interruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE ||
             interruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALARMS) return
         val now = SystemClock.elapsedRealtime()
-        if ((interval != null && intervalVibration) || ((turn != null || reminder != null) && lapVibration)) {
+        if ((interval != null && intervalVibration) || ((turn != null || mixed != null || reminder != null) && lapVibration)) {
             deliverLapVibration(turn?.takeIf { lapVibration })
             lastIntervalVibrationAt = now
         } else if (lap?.vibrate == true &&
@@ -421,7 +422,7 @@ class RunTrackingService : Service(), LocationListener {
                     RunIntervalStage.COMPLETE -> if (distancePlan?.bookends == true) "5분 동안 천천히 정리 운동을 해요." else "인터벌 훈련을 마쳤어요."
                 }
             }
-            val speech = listOfNotNull(turn?.speech, stageMessage, reminder, lap?.speech).joinToString(" ")
+            val speech = listOfNotNull(turn?.speech?.takeIf { coach.speakTurn }, mixed, stageMessage, reminder, lap?.speech).joinToString(" ")
             if (speech.isNotEmpty()) {
                 if (turn == null && lapSpeech?.utteranceId?.startsWith("turn:")==true) {
                     afterTurnSpeech = listOfNotNull(afterTurnSpeech,speech).joinToString(" ")
@@ -554,7 +555,7 @@ class RunTrackingService : Service(), LocationListener {
                 if (fresh && location.provider == LocationManager.GPS_PROVIDER && location.hasAccuracy() &&
                     location.accuracy in 0f..30f) lastGnssAt = now
                 if (location.provider == LocationManager.NETWORK_PROVIDER && now-lastGnssAt in 0..3000) return@recorderOperation
-                if (run.interval == null && distancePlan == null) applyAutoPause(autoPause.onLocation(now, preferences.getBoolean("autoPause", false), run.phase, run.pauseReason,
+                if (run.interval == null && distancePlan == null && !coach.config.custom) applyAutoPause(autoPause.onLocation(now, preferences.getBoolean("autoPause", false), run.phase, run.pauseReason,
                     location.speed.takeIf { fresh && location.hasSpeed() }, location.accuracy.takeIf { fresh && location.hasAccuracy() }))
                 repository.location(location)
             }

@@ -653,7 +653,7 @@ private fun ShareSettingsRow(title: String, tag: String, content: @Composable Ro
     }
     Column(Modifier.fillMaxWidth().testTag(tag)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth < 330.dp || LocalDensity.current.fontScale > 1.12f) {
+            if (maxWidth < 330.dp || (tag == "run_share_style_choices" && maxWidth < 430.dp) || LocalDensity.current.fontScale > 1.12f) {
                 Column {
                     label()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = content)
@@ -683,7 +683,7 @@ private fun ShareRail(title: String, tag: String, labels: List<String>, selected
     val threshold = with(LocalDensity.current) { 28.dp.toPx() }
     var travel by remember { mutableFloatStateOf(0f) }
     ShareSettingsRow(title, "run_share_${tag}_choices") {
-        Row(Modifier.fillMaxWidth().selectableGroup().draggable(
+        Column(Modifier.fillMaxWidth().selectableGroup().draggable(
             state = rememberDraggableState { travel += it }, orientation = Orientation.Horizontal, enabled = enabled,
             onDragStarted = { travel = 0f },
             onDragStopped = {
@@ -694,36 +694,48 @@ private fun ShareRail(title: String, tag: String, labels: List<String>, selected
                 }
                 if (next in labels.indices && next != selected) select(next)
             }
-        ), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { index, label ->
-                val active = index == selected
-                val ink = if (active) RunmoniColors.Ink else RunmoniColors.Muted
-                Column(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .selectable(active, enabled, Role.RadioButton) { if (!active) select(index) }
-                    .testTag("run_share_${tag}_$index"), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-                    Canvas(Modifier.size(28.dp, 18.dp)) {
-                        if (tag == "ratio") {
-                            val w = size.height * RunShareRatio.entries[index].aspectRatio
-                            drawRect(ink, Offset((size.width - w) / 2, 0f), androidx.compose.ui.geometry.Size(w, size.height),
-                                style = Stroke(if (active) 2.dp.toPx() else 1.dp.toPx()))
-                        } else {
-                            // The three marks echo left-aligned, split-metric and centered type layouts.
-                            fun line(start: Float, end: Float, y: Float, weight: Float) {
-                                drawLine(ink, Offset(size.width * start, size.height * y),
-                                    Offset(size.width * end, size.height * y), weight.dp.toPx())
+        ), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            labels.indices.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    row.forEach { index ->
+                        val label = labels[index]
+                        val active = index == selected
+                        val ink = if (active) RunmoniColors.Ink else RunmoniColors.Muted
+                        Column(Modifier.weight(1f).heightIn(min = 48.dp)
+                            .selectable(active, enabled, Role.RadioButton) { if (!active) select(index) }
+                            .testTag("run_share_${tag}_$index"), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+                            Canvas(Modifier.size(28.dp, 18.dp)) {
+                                if (tag == "ratio") {
+                                    val w = size.height * RunShareRatio.entries[index].aspectRatio
+                                    drawRect(ink, Offset((size.width - w) / 2, 0f), androidx.compose.ui.geometry.Size(w, size.height),
+                                        style = Stroke(if (active) 2.dp.toPx() else 1.dp.toPx()))
+                                } else {
+                                    // Mirror the hierarchy of the exported type layouts.
+                                    fun line(start: Float, end: Float, y: Float, weight: Float) {
+                                        drawLine(ink, Offset(size.width * start, size.height * y),
+                                            Offset(size.width * end, size.height * y), weight.dp.toPx())
+                                    }
+                                    val style = RunShareStyle.entries[index]
+                                    val stamp = style == RunShareStyle.STAMP
+                                    line(if (stamp) .3f else .08f, if (stamp) .7f else if (style == RunShareStyle.MAGAZINE) .95f else .48f,
+                                        .12f, if (style == RunShareStyle.MAGAZINE) 3f else 1f)
+                                    line(.08f, if (style == RunShareStyle.CLEAN) .72f else .92f, .49f, when (style) {
+                                        RunShareStyle.MINIMAL -> 2f
+                                        RunShareStyle.TYPOGRAPHY -> 8f
+                                        else -> 5f
+                                    })
+                                    if (style == RunShareStyle.RECORD || style == RunShareStyle.MAGAZINE) {
+                                        line(.08f, .44f, .85f, 2f)
+                                        line(.56f, .92f, .85f, 2f)
+                                    } else line(if (stamp) .24f else .08f, if (stamp) .76f else .89f, .85f, 1f)
+                                }
                             }
-                            line(if (index == 2) .3f else .08f, if (index == 2) .7f else .48f, .12f, 1f)
-                            line(.08f, if (index == 0) .72f else .92f, .49f, 5f)
-                            if (index == 1) {
-                                line(.08f, .44f, .85f, 2f)
-                                line(.56f, .92f, .85f, 2f)
-                            } else line(if (index == 2) .24f else .08f, if (index == 2) .76f else .89f, .85f, 1f)
+                            Text(label, color = ink, style = MaterialTheme.typography.labelMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Spacer(Modifier.size(24.dp, 2.dp).background(if (active) ink else Color.Transparent))
                         }
                     }
-                    Text(label, color = ink, style = MaterialTheme.typography.labelMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Spacer(Modifier.size(24.dp, 2.dp).background(if (active) ink else Color.Transparent))
                 }
             }
         }

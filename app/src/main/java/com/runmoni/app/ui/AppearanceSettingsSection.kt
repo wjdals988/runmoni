@@ -50,6 +50,8 @@ internal fun AppearanceSettingsSection(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().testTag("appearance_settings"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("화면 테마", style = MaterialTheme.typography.titleLarge)
         Text("이 기기에 저장돼요", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+        val prefs=rememberJournal().prefs
+        ToggleRow("OLED 블랙","어두운 테마 배경을 차콜에서 검정으로 변경",prefs.getBoolean("oled",false),{ prefs.edit().putBoolean("oled",it).apply() })
         Column(Modifier.fillMaxWidth().selectableGroup()) {
             AppAppearance.entries.forEach { mode ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)

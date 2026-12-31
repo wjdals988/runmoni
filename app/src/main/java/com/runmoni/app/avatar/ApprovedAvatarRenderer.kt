@@ -202,9 +202,9 @@ class ApprovedAvatarRenderer(context: Context) {
         renderStride(if (running) Math.floorMod(frame, FRAMES) * Stride.STEPS else 0, style)
 
     @Synchronized
-    internal fun renderStride(selected: Int, style: AvatarStyle): Bitmap {
-        val key = "runner-sd|$selected|${style.gender}|${style.runningSet}|${style.eyewear}|${style.runningHeadwear}"
+    internal fun renderStride(selected: Int, style: AvatarStyle, finish: RaceFinish = RaceFinish()): Bitmap {
+        val key = "runner-sd|$selected|${style.gender}|${style.runningSet}|${style.eyewear}|${style.runningHeadwear}|$finish"
         colored.get(key)?.let { return it }
-        return runner.draw(style, selected).also { colored.put(key, it) }
+        return runner.draw(style, selected, finish).also { colored.put(key, it) }
     }
 }

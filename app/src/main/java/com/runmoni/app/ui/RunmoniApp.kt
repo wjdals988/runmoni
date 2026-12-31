@@ -310,7 +310,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     }
                     Column {
                         HorizontalDivider(color = RunmoniColors.Line)
-                        BoxWithConstraints(Modifier.fillMaxWidth().testTag("main_navigation")
+                        BoxWithConstraints(Modifier.fillMaxWidth().glassRail().testTag("main_navigation")
                             .windowInsetsPadding(NavigationBarDefaults.windowInsets.union(WindowInsets.displayCutout)
                                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                             val navDensity = LocalDensity.current
@@ -416,7 +416,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             }
         }
         }
-        if (rootPage == "closet") ClosetDialog(state.profile, actions) { closet = false }
+        if (rootPage == "closet") ClosetDialog(state.profile, actions, state.records.sumOf { it.distanceMeters }/1000) { closet = false }
         if (rootPage == "settings") SettingsScreen(state, actions, onDismiss = { settings = false }, onSignIn = { profileFromSettings = true; settings = false; signIn = true }, onAppInformation = { appInformationFromSettings = true; settings = false; appInformation = true }, updates = updates, onOpenProfile = { profileFromSettings = true; settings = false; signIn = true }, scrollState = settingsScroll)
         if (rootPage == "information") AppInformationDialog(updates, onCheckUpdates, onDismiss = { appInformation = false; if (appInformationFromSettings) settings = true; appInformationFromSettings = false }, promptUpdateInitially = updates.updateAvailable, onExternalLink = onExternalAppLink)
         if (rootPage == "profile") SignInDialog(state, actions) { signIn = false; if (profileFromSettings) settings = true; profileFromSettings = false }
@@ -548,6 +548,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                 Surface(Modifier.fillMaxSize(), color = RunmoniColors.Cream) {
                     Column(Modifier.safeDrawingPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         TextButton(onClick = ::closeRecord, modifier = Modifier.heightIn(min = 48.dp).testTag("close_record")) { Text("뒤로") }
+                        if (!state.runPersistence.initialized) LoadingTrack()
                         Text(if (state.runPersistence.initialized) "이 기기에서 기록을 찾을 수 없어요." else "기록을 불러오는 중이에요.",
                             style = MaterialTheme.typography.bodyLarge)
                     }
@@ -642,9 +643,9 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     }
                 } else Text("내 위치 비공개", color=RunmoniColors.Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-                    TextButton({if (lockActive) asking=true else locked=true}) {
+                    if (!lockActive) TextButton({locked=true}) {
                         Icon(Icons.Outlined.Lock,null)
-                        Text(if(lockActive) "잠금 해제" else "터치 잠금")
+                        Text("터치 잠금")
                     }
                     if (!lockActive) LapButton(run)
                 }
@@ -685,6 +686,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         if (state.preParty == null) TurnSetupRow(state,actions)
                         ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
                             ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
+                        CoachRow(state.trainingDraft!=null || state.plannedRunInterval!=null || state.turnPlan!=null)
                         if (state.trainingDraft == null) RunTrainingPresets(state, actions)
                     }
                 }
@@ -706,8 +708,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                                 Text("달린 거리 (km)", color = RunmoniTrack.Detail, style = MaterialTheme.typography.bodyMedium)
                                 DistanceNumber(distance(run.distanceMeters), RunmoniTrack.Highlight, Modifier.testTag("run_distance"))
                             }
-                            if (showAvatar) AvatarMini(state.profile.avatar, Modifier.width(64.dp).height(96.dp)
-                                .testTag("run_avatar"), running = run.phase == RunPhase.RUNNING, decorative = true)
+                            if (showAvatar) PersonalRunner(state.profile.avatar, Modifier.width(64.dp).height(96.dp)
+                                .testTag("run_avatar"), moving = run.phase == RunPhase.RUNNING, seconds=currentPace)
                         }
                     }
                     HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
@@ -716,6 +718,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         UiMetric(if (compactLive) "페이스" else "현재 페이스", pace(currentPace), "/km", "run_pace")),
                         onDark = true, compact = compactLive)
                     TurnLive(run,state.profile.avatar)
+                    CoachLive(run,lockActive,state.profile.avatar)
                     OutdoorCoaching(run)
                     run.interval?.let { RunIntervalLive(it, run.activeDurationMillis) }
                     if (compactLive) run.goal?.let { ActiveRunGoal(it, run.distanceMeters, run.activeDurationMillis, compact = true) }
@@ -807,11 +810,12 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         Text(if (persistence.saving) "기기에 저장 중" else "저장 다시 시도", style = MaterialTheme.typography.titleMedium)
                     }
                 } else if (lockActive) {
-                    TextButton({asking=true},Modifier.fillMaxWidth().heightIn(min=60.dp)) { Text("터치 잠금 중 · 잠금 해제") }
+                    SlideToUnlock({locked=false},{asking=true})
                 } else if (run.phase == RunPhase.IDLE) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         RunStartLocation(state.locationAccess, actions, Modifier.heightIn(min = 32.dp))
-                        Button(onClick = actions::startRun,
+                        CountdownStarter(!persistence.blocksNewRun && !(persistence.saving && persistence.issue!=null), actions::startRun) { begin ->
+                        Button(onClick = begin,
                             colors = ButtonDefaults.buttonColors(containerColor = RunCoral, contentColor = Color.Black),
                             enabled = !persistence.blocksNewRun && !(persistence.saving && persistence.issue != null),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start_run"),
@@ -819,6 +823,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                             Icon(Icons.Outlined.PlayArrow, null)
                             Spacer(Modifier.width(8.dp))
                             Text("러닝 시작", style = MaterialTheme.typography.titleMedium)
+                        }
                         }
                     }
                 } else AdaptiveActions(
@@ -834,12 +839,13 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
             }
             }
         }
+    val touchFeedback=androidx.compose.ui.platform.LocalView.current
     var replaceTraining by remember(state.trainingDraft, run.phase) { mutableStateOf<(() -> Unit)?>(null) }
     if (goalPickerOpen && run.phase == RunPhase.IDLE) RunGoalPicker(state.plannedRunGoal, onSelect = { goal ->
         goalPickerOpen = false
         if (goal != state.plannedRunGoal) {
-            if (state.trainingDraft != null) replaceTraining = { actions.setRunGoal(goal) }
-            else actions.setRunGoal(goal)
+            if (state.trainingDraft != null) replaceTraining = { actions.setRunGoal(goal);touchFeedback.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) }
+            else {actions.setRunGoal(goal);touchFeedback.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)}
         }
     }, onDismiss = { goalPickerOpen = false })
     if (intervalPickerOpen && run.phase == RunPhase.IDLE) RunIntervalPicker(state.plannedRunInterval, onSelect = { interval ->
@@ -1033,9 +1039,10 @@ internal fun RunLapSettings(state: AppState, actions: AppActions) {
     WidgetSchedules()
     ReminderSettings()
     ToggleRow("음성 기록 안내", "거리와 목표 달성, 훈련 전환과 보급 시간을 알려줘요", state.voiceGuidance, actions::setVoiceGuidance)
-    ToggleRow("구간 페이스 음성", "거리와 함께 방금 달린 1km 페이스를 들어요", state.lapPaceGuidance,
+    VoiceRows(state.voiceGuidance)
+    ToggleRow("구간 페이스 음성", "자동 랩마다 구간 페이스를 들어요", state.lapPaceGuidance,
         actions::setLapPaceGuidance, enabled = state.voiceGuidance, tag = "run_lap_pace_guidance")
-    ToggleRow("구간 진동", "1km, 훈련 전환과 보급 시간에 진동해요", state.lapVibration,
+    ToggleRow("구간 진동", "자동 랩, 훈련 전환과 보급 시간에 진동해요", state.lapVibration,
         actions::setLapVibration, tag = "run_lap_vibration")
 }
 

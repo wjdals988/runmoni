@@ -4,30 +4,33 @@ import java.time.*
 import java.util.Locale
 import kotlin.math.*
 
-enum class TurnKind(val label: String) { DISTANCE("거리"), TIME("시간"), DEADLINE("귀가"), POINT("지점") }
+enum class TurnKind(val label: String) { DISTANCE("거리"), TIME("시간"), DEADLINE("귀가"), POINT("지점"), FOLLOW("정방향"), REVERSE("역방향") }
 
 // Units are metres, active minutes, or minutes since local midnight. A route reference
-// always points into a local record. Coordinates never go into intents or preferences.
+// points into a local record or a device-only course file. Coordinates never go into intents or preferences.
 data class TurnPlan(
     val kind: TurnKind, val target: Int, val preview: Boolean = true,
     val source: String = "", val index: Int = -1, val tail: Int = 0,
     val margin: Int = 5,
 ) {
+    val follows get() = kind == TurnKind.FOLLOW || kind == TurnKind.REVERSE
     val meters get() = (target - tail) / 2.0
     val summary get() = when (kind) {
         TurnKind.TIME -> "${target}분"
         TurnKind.DEADLINE -> "%02d:%02d 귀가".format(Locale.ROOT, target / 60, target % 60)
         TurnKind.POINT -> "${km(target.toDouble())} 지점"
+        TurnKind.FOLLOW, TurnKind.REVERSE -> "${kind.label} · ${km(target.toDouble())}"
         else -> km(target.toDouble()) + if (tail > 0) " · 도착지 별도" else ""
     }
     fun valid() = margin in 0..30 && source.length <= 128 && source.none { it == '|' } &&
-        (if (kind == TurnKind.POINT || tail != 0) source.isNotBlank() && index > 0
+        (if (follows || kind == TurnKind.POINT || tail != 0) source.isNotBlank() && index > 0
         else source.isEmpty() && index == -1) && (tail == 0 || kind == TurnKind.DISTANCE && tail >= 100) &&
         when (kind) {
             TurnKind.DISTANCE -> target in 500..200000 && target - tail >= 400
             TurnKind.TIME -> target in 4..720
             TurnKind.DEADLINE -> target in 0..1439
             TurnKind.POINT -> target in 200..100000
+            TurnKind.FOLLOW, TurnKind.REVERSE -> target in 100..200000
         }
     fun encode() = listOf(kind.name,target,preview,source,index,tail,margin).joinToString("|")
     fun deadline(start: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
@@ -52,7 +55,17 @@ data class TurnCue(val speech: String, val main: Boolean)
 
 internal class TurnRoute private constructor(val record: RunRecord, val progress: DoubleArray) {
     val points get() = record.points
+    val follower by lazy { CourseFollower(this) }
+    fun forDirection(reverse: Boolean): TurnRoute {
+        if (!reverse) return this
+        val reversed = points.asReversed().mapIndexed { i, p ->
+            p.copy(sequence = i, recordedAtMillis = i.toLong())
+        }
+        return TurnRoute(record.copy(points = reversed),
+            DoubleArray(progress.size) { progress.last() - progress[progress.lastIndex - it] })
+    }
     fun accepts(plan: TurnPlan) = record.id == plan.source &&
+        (!plan.follows || plan.index == points.lastIndex) &&
         progress.getOrNull(plan.index)?.roundToInt() == (if (plan.tail > 0) plan.tail else plan.target)
 
     // Consecutive increasing matches to a small part of the selected track. Reject
@@ -85,6 +98,22 @@ internal class TurnRoute private constructor(val record: RunRecord, val progress
     }
 
     companion object {
+        // Planned vertices have no GPS sampling clock. Never treat them as recorded fixes.
+        fun planned(id: String, vertices: List<TrackPoint>): TurnRoute? {
+            if (vertices.size !in 2..MAX_VERTICES || vertices.any {
+                    !it.validForMap() || abs(it.latitude) > Mercator.MAX_LATITUDE || it.segment != 0
+                }) return null
+            val lengths = DoubleArray(vertices.size)
+            for (i in 1..vertices.lastIndex) {
+                val delta = gap(vertices[i-1], vertices[i])
+                if (!delta.isFinite() || delta > 5000.0) return null
+                lengths[i] = lengths[i-1] + delta
+            }
+            if (lengths.last() !in 100.0..200000.0) return null
+            val line = vertices.mapIndexed { i,p -> p.copy(sequence = i, recordedAtMillis = i.toLong()) }
+            return TurnRoute(RunRecord(id, 0L, distanceMeters = lengths.last(), points = line), lengths)
+        }
+        const val MAX_VERTICES = 12000
         fun gap(a: TrackPoint,b: TrackPoint) = RunEngine.haversineMeters(a.latitude,a.longitude,b.latitude,b.longitude)
         fun from(record: RunRecord): TurnRoute? {
             if (record.interrupted || record.indoor != null || record.points.size < 3 ||
@@ -125,11 +154,13 @@ internal object TurnLogic {
             val left = 2 * mark.meters - meters
             val tail = plan.tail.takeIf { routeState == 1 } ?: 0
             val total = km(2*mark.meters+tail)
+            val estimate = returnEstimate(run,mark,tail,now)
+            val detail = listOfNotNull("같은 길 기준 예상 $total · 직접 종료",estimate).joinToString(" · ")
             return TurnStatus(3,when {
                 left > 0 -> "복귀 약 ${km(left)}"
                 tail > 0 -> "도착지까지 약 ${km(max(0.0,left+tail))}"
                 else -> "왕복 거리 도달"
-            },"같은 길 기준 예상 $total · 직접 종료", (1-left/max(1.0,mark.meters)).toFloat().coerceIn(0f,1f))
+            },detail,(1-(left+tail)/max(1.0,mark.meters+tail)).toFloat().coerceIn(0f,1f))
         }
         if (sent >= 2) return TurnStatus(2,"반환 시점 도달","안전한 곳에서 돌아가세요",1f)
         fun waitFor(hint: String) = TurnStatus(-1,"반환 안내 대기",hint,0f)

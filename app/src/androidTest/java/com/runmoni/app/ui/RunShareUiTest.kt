@@ -403,6 +403,10 @@ class RunShareUiTest : RunmoniDesignTestBase() {
             compose.onNodeWithTag("run_share_ratio_1").assertIsSelected()
             compose.onNodeWithTag("run_share_style_1").performScrollTo().performTouchInput { swipeLeft() }
             compose.onNodeWithTag("run_share_style_1").assertIsSelected()
+            for (style in listOf(RunShareStyle.MAGAZINE, RunShareStyle.TYPOGRAPHY, RunShareStyle.MINIMAL)) {
+                choose("run_share_style_choices", "run_share_style_${style.ordinal}")
+                compose.runOnIdle { assertEquals(original.copy(ratio = RunShareRatio.POST, style = style), draft.value) }
+            }
             choose("run_share_style_choices", "run_share_style_0")
             // Ratio belongs to the canvas, so a person need not leave the tool they are editing.
             choose("run_share_ratio_choices", "run_share_ratio_2")

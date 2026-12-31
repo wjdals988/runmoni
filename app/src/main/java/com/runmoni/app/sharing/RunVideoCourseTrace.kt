@@ -9,11 +9,12 @@ import kotlin.math.hypot
 internal data class RunVideoMap(val bitmap: Bitmap, val attribution: String, val segments: List<List<RunShareRoutePoint>>)
 
 /** Playback weight is illustrative. Only the sampled, recorded segments are painted. */
-internal class RunVideoCourseTrace(map: RunVideoMap) {
+internal class RunVideoCourseTrace(outline: List<List<RunShareRoutePoint>>, pixelWidth: Int, pixelHeight: Int) {
+    constructor(map: RunVideoMap) : this(map.segments, map.bitmap.width, map.bitmap.height)
     data class Position(val x: Float, val y: Float, val facingLeft: Boolean = false, val betweenSegments: Boolean = false)
     private data class Leg(val start: Position, val end: Position, val weight: Float, val gap: Boolean)
-    private val segments = map.segments.map { segment ->
-        segment.map { point -> Position(point.x * map.bitmap.width, point.y * map.bitmap.height) }
+    private val segments = outline.map { segment ->
+        segment.map { point -> Position(point.x * pixelWidth, point.y * pixelHeight) }
     }
     private val points = segments.flatten()
     private val left = points.minOf { it.x }

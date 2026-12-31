@@ -103,6 +103,7 @@ internal fun OutdoorRunPanel(
 
         val round = journal.prefs.contains("turn.plan.${run.id}")
         TurnLive(run,avatar,locked)
+        CoachLive(run,locked,avatar)
         if (stage != null) {
             LiveStage(stage, avatar, run.phase == RunPhase.RUNNING)
         } else if (interval != null && progress != null && timingInterval) {

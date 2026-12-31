@@ -84,6 +84,7 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
                 ComparisonMetric("평균 페이스", currentPace?.let { "${formatResultPace(it)} /km" },
                     previousPace?.let { "${formatResultPace(it)} /km" },
                     if (mixed) null else paceDifference(currentPace, previousPace))
+                if (!mixed && !previous.interrupted && !current.interrupted) OverlayPaces(current, previous)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

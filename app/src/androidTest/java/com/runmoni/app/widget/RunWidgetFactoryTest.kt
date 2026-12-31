@@ -55,6 +55,24 @@ class RunWidgetFactoryTest {
 
     private fun snapshot(active: ActiveRun = run) = RunWidgetSnapshot.from(active, storage, 1000)
 
+    @Test fun idleLooksKeepTheirStartControlAndYieldToRunningControls() {
+        val display = context.createConfigurationContext(Configuration(context.resources.configuration).apply { fontScale = 1f })
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            for (look in RunWidgetLook.entries) {
+                val face = WidgetFace(look, "42.20 km")
+                val root = RunWidgetViews.forSize(display, snapshot(ActiveRun()), false, 300, 72,
+                    RunWidgetActions(needsApp = true), face).apply(display, FrameLayout(display))
+                assertEquals(look == RunWidgetLook.WEEK, root.findViewById<View>(R.id.run_widget_week).visibility == View.VISIBLE)
+                assertEquals(look == RunWidgetLook.RUNNER, root.findViewById<View>(R.id.run_widget_runner).visibility == View.VISIBLE)
+                assertEquals(display.getString(R.string.run_widget_prepare), root.findViewById<Button>(R.id.run_widget_open).text.toString())
+                val active = RunWidgetViews.forSize(display, snapshot(), true, 300, 72,
+                    RunWidgetActions(), face).apply(display, FrameLayout(display))
+                assertNull(active.findViewById<View>(R.id.run_widget_week))
+                assertNotNull(active.findViewById<View>(R.id.run_widget_duration))
+            }
+        }
+    }
+
     private fun installedProvider() = AppWidgetManager.getInstance(context).installedProviders.single {
         it.provider == ComponentName(context, RunWidgetProvider::class.java)
     }

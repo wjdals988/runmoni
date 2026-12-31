@@ -17,6 +17,7 @@ import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.domain.RunVideoMonth
 import com.runmoni.app.ui.strideBitmap
 import java.io.File
 import java.io.IOException
@@ -34,9 +35,11 @@ internal class RunVideoFiles(context: Context) {
     suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: List<List<TrackPoint>>?,
         source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, transparency: Int = 0,
         replay: GhostReplay? = null, audio: Boolean = false, highRate: Boolean = false,
-        placement: FootagePlacement? = null, onProgress: (Float) -> Unit): File {
+        placement: FootagePlacement? = null, month: RunVideoMonth? = null, onProgress: (Float) -> Unit): File {
         val content = requireNotNull(RunShareContent.from(record))
         require(when (mode) {
+            RunVideoMode.MONTH -> month != null && startMs == 0L && durationMs == 10_000L &&
+                source == null && route == null && replay == null && !audio
             RunVideoMode.CARD -> startMs == 0L && durationMs == 5_000L && source == null
             RunVideoMode.COURSE -> startMs == 0L && durationMs == 10_000L && source == null && !route.isNullOrEmpty()
             RunVideoMode.FOOTAGE -> startMs >= 0 && durationMs in 1..30_000 && source?.scheme == "content"
@@ -65,7 +68,7 @@ internal class RunVideoFiles(context: Context) {
                         currentCoroutineContext().ensureActive()
                         strideBitmap(app, oldLook, index)
                     }
-                    val painter = RunVideoPainter(content, map, frames, mark, transparency, window, previousFrames, placement)
+                    val painter = RunVideoPainter(content, map, frames, mark, transparency, window, previousFrames, placement, month)
                     RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, audio, highRate, onProgress)
                 } finally {
                     map?.bitmap?.recycle()

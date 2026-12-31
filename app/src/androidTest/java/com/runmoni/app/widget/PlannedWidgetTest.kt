@@ -28,6 +28,24 @@ class PlannedWidgetTest {
     private fun actions(context: Context) = RunWidgetPublisher.plannedActions(context, 713,
         RunWidgetActions(start = "oneTimeToken", savedRunId = "unrelated"))
 
+    @Test fun appearanceIsIndependentFromTheTrainingSlotAndWeekStatsAreOptIn() = withFixture { context ->
+        val now = System.currentTimeMillis()
+        val rows = listOf(RunRecord("private-id", now, now + 10000, 2580.0, 10000))
+        assertEquals(RunWidgetLook.MINIMAL, WidgetLooks.selected(context, 713))
+        assertFalse(WidgetLooks.recordTotal(context, rows, LocalDate.now()))
+        WidgetLooks.choose(context, 713, RunWidgetLook.WEEK)
+        WidgetLooks.choose(context, 714, RunWidgetLook.RUNNER)
+        assertTrue(RunWidgetPublisher.configured(context, 713))
+        assertTrue(WidgetLooks.recordTotal(context, rows + rows, LocalDate.now()))
+        assertEquals("2.58 km", WidgetLooks.face(context, 713).week)
+        assertEquals(RunWidgetLook.RUNNER, WidgetLooks.selected(context, 714))
+        val prefs = context.getSharedPreferences("widget_modes", Context.MODE_PRIVATE)
+        assertFalse(prefs.all.toString().contains("private-id"))
+        WidgetLooks.choose(context, 713, null)
+        assertFalse(prefs.contains("week"))
+        assertTrue(RunWidgetPublisher.configured(context, 713))
+    }
+
     @Test fun completedAndDeletedTrainingRenderTheSameAvailabilityAsTheApp() = withFixture { context ->
         val journal = TrainingJournal(context)
         val today = LocalDate.now()
@@ -55,7 +73,7 @@ class PlannedWidgetTest {
     @Test fun returnTicketDoesNotReuseCompletedLessonOrPersistAnOldPlan() = withFixture { context ->
         val turn = TurnStore(context)
         turn.widget(713,true)
-        assertEquals("왕복 설정 확인",actions(context).planStatus)
+        assertEquals("저장 코스 확인",actions(context).planStatus)
         turn.save(TurnPlan(TurnKind.DISTANCE,10000),"test")
         val issued = requireNotNull(actions(context).training)
         assertTrue(issued.startsWith("713|turn|"))

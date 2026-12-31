@@ -46,6 +46,7 @@ import com.runmoni.app.domain.CloudAccountState
 import com.runmoni.app.domain.AutomaticBackupRecordState
 import com.runmoni.app.domain.RunPersistenceIssue
 import com.runmoni.app.domain.RunPersistenceState
+import com.runmoni.app.domain.PaceInsights
 import com.runmoni.app.domain.RunHalfPace
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RouteGeometry
@@ -149,6 +150,13 @@ private fun RunRecordPageContent(
             latestPrepareAgain?.invoke()
     }
     val analysis = remember(record) { RunResultAnalysis.from(record) }
+    val newlySaved = remember(record.id) { showNewlySavedMotion }
+    val availableHistory = if (persistence.initialized && !persistence.historyUnavailable) comparisonRecords else emptyList()
+    val insights by produceState<PaceInsights?>(null, record, availableHistory) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            PaceInsights.from(record, availableHistory)
+        }
+    }
     val geometry = remember(record.points) { RouteGeometry.from(record.points) }
     val hasRoute = geometry.segments.any { it.size >= 2 }
     var selectedKilometer by rememberSaveable { mutableIntStateOf(0) }
@@ -228,6 +236,7 @@ private fun RunRecordPageContent(
                     Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = RunmoniLayout.ContentGap),
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         RunRecordSummary(record, analysis.elapsedMillis, showNewlySavedMotion, onNewlySavedMotionShown)
+                        insights?.let { RunAwards(record, it.awards, newlySaved) }
                         TurnReview(record)
                         ManualLapSummary(record)
                         TrainingReview(record, comparisonRecords, onPrepareAgain?.let { if (operationBusy) null else prepareAgainAction })
@@ -244,6 +253,10 @@ private fun RunRecordPageContent(
                         }
                     }
 
+                    Column(Modifier.fillMaxWidth().padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CoachSummary(record)
+                        insights?.let { PaceExplorer(record, analysis, it) }
+                    }
                     analysis.halfPace?.let { RunRecordHalfPace(it, Modifier.padding(horizontal = gutter)) }
 
                     val fastest = analysis.fastestSplits.firstOrNull()
@@ -363,7 +376,10 @@ private fun RunRecordPageContent(
                         }
                     }
 
-                    Column(Modifier.padding(horizontal = gutter)) { TrainingShoeRow(record) }
+                    Column(Modifier.padding(horizontal = gutter)) {
+                        TrainingShoeRow(record)
+                        if (hasRecordId && !operationBusy && !persistence.historyUnavailable) RunConditionEntry(record)
+                    }
                     RunReflectionSection(record, actions, Modifier.padding(horizontal = gutter),
                         enabled = !operationBusy && !persistence.historyUnavailable)
 

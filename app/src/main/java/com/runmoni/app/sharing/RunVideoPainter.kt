@@ -14,6 +14,7 @@ import com.runmoni.app.avatar.Stride
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.GhostReplay
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.domain.RunVideoMonth
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -28,9 +29,11 @@ internal class RunVideoPainter(
     private val replay: GhostReplay.Window? = null,
     private val previousFrames: List<Bitmap> = emptyList(),
     private val placement: FootagePlacement? = null,
+    private val month: RunVideoMonth? = null,
 ) {
     private val frames = avatarFrames.toList()
     private val trace = map?.let(::RunVideoCourseTrace)
+    private val monthTrace = month?.outline?.let { RunVideoCourseTrace(it.segments, 400, 400) }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pixel = Paint()
     private val filtered = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -69,6 +72,7 @@ internal class RunVideoPainter(
             canvas.clipRect(0f, 0f, VideoWidth, VideoHeight)
             val fraction = (time.toDouble() / duration).toFloat()
             when (mode) {
+                RunVideoMode.MONTH -> drawMonth(canvas, requireNotNull(month), time, fraction)
                 RunVideoMode.CARD -> drawCard(canvas, time, duration, fraction)
                 RunVideoMode.COURSE -> drawCourse(canvas, time, duration, fraction)
                 RunVideoMode.FOOTAGE -> Unit
@@ -76,6 +80,60 @@ internal class RunVideoPainter(
         } finally {
             canvas.restoreToCount(state)
         }
+    }
+
+    private fun drawMonth(canvas: Canvas, summary: RunVideoMonth, time: Long, fraction: Float) {
+        val coral = 0xffff937f.toInt()
+        val rule = 0xff434346.toInt()
+        brand(canvas, 52f, 59f)
+        text(canvas, "MONTHLY   /   RECAP", 666f, 93f, 23f, coral, Strong, alignRight = true)
+        rectangle(canvas, 54f, 125f, 666f, 127f, rule)
+        text(canvas, "${summary.title}   /   월간 결산", 54f, 185f, 32f, LightInk, Strong)
+        val distance = summary.kilometers
+        metricValue(canvas, distance ?: summary.runs.toString(), if (distance == null) "회" else "km",
+            48f, 333f, 162f, 616f, LightInk, Black)
+        val twoClocks = summary.activeTime != null && summary.watchElapsed != null
+        val headline = if (distance == null) "월간 러닝 횟수" else "러닝 ${summary.runs}회"
+        text(canvas, if (twoClocks) "$headline    ·    달린 날 ${summary.days}일" else headline,
+            54f, 397f, 32f, coral, Strong)
+        val progress = (fraction / .86f).coerceIn(0f, 1f)
+        val motionTime = min(time, 8600L)
+        val route = monthTrace
+        if (route != null) {
+            val state = canvas.save()
+            canvas.translate(160f, 580f)
+            courseLine.color = rule
+            courseLine.strokeWidth = 11f
+            canvas.drawPath(route.pathThrough(1f), courseLine)
+            courseLine.color = coral
+            canvas.drawPath(route.pathThrough(progress), courseLine)
+            val marker = route.position(progress)
+            if (!marker.betweenSegments) {
+                circle(canvas, marker.x, marker.y, 12f, LightInk)
+                avatar(canvas, marker.x - 53f, marker.y - 155f, 106f, motionTime, marker.facingLeft)
+            }
+            canvas.restoreToCount(state)
+        } else {
+            // A straight progress bar, never a fictional route.
+            val x = mix(152f, 568f, progress)
+            for (i in 0..4) {
+                val y = 806f + i * 17f
+                rectangle(canvas, 54f, y, 666f, y + 3f, rule)
+                rectangle(canvas, 54f, y, x, y + 3f, coral)
+            }
+            avatar(canvas, x - 100f, 536f, 200f, motionTime)
+        }
+        rectangle(canvas, 54f, 1020f, 666f, 1022f, rule)
+        fun stat(x: Float, label: String, value: String) {
+            text(canvas, label, x, 1082f, 26f, SoftInk, Strong)
+            metricValue(canvas, value, "", x, 1152f, 57f, 292f, LightInk, Condensed)
+        }
+        summary.activeTime?.let { stat(54f, "러닝 시간", it) }
+        summary.watchElapsed?.let { stat(if (summary.activeTime == null) 54f else 370f, "워치 전체 경과", it) }
+        if (!twoClocks) stat(if (summary.activeTime == null && summary.watchElapsed == null) 54f else 370f,
+            "달린 날", "${summary.days}일")
+        text(canvas, if (route == null) "MONTH IN MOTION" else "대표 코스  /  보호 구간 제외", 54f, 1218f, 22f, SoftInk)
+        if (summary.interrupted) text(canvas, "중단 기록 포함", 666f, 1218f, 22f, SoftInk, alignRight = true)
     }
 
     private fun drawCard(canvas: Canvas, time: Long, duration: Long, fraction: Float) {

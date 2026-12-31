@@ -70,8 +70,10 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
     val forecastStillPresent by rememberUpdatedState(hasForecast)
     val activeRun = state.activeRun.takeIf { it.id.isNotBlank() && it.phase != RunPhase.IDLE }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var alertShoe by rememberSaveable { mutableStateOf<Int?>(null) }
     if (actions != null) page?.let {
-        TrainingHub(it, state, actions, onDismiss = { page = null }, onRun = onRun, onRecord = onRecord)
+        TrainingHub(it, state, actions, onDismiss = { page = null; alertShoe = null },
+            onRun = onRun, onRecord = onRecord, initialShoe = alertShoe)
     }
     ScreenContent(spacing = RunmoniLayout.ContentGap, topPadding = RunmoniLayout.ContentGap) {
         if (activeRun != null) HomeActiveRun(activeRun, state.runPersistence, onRun)
@@ -111,17 +113,21 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
             }
         }
         RunPersistenceNotice(state.runPersistence, onRetrySave)
-        if (actions != null && recentActivity.availability == RecentRunAvailability.READY) {
-            WeeklyOverview(state, today, { page = "weekly" }, { page = "shoes" })
-        }
-        if (todayActivity != null) HomeTodaySummary(todayActivity)
-        RecentRunActivitySection(recentActivity, onRecord, Modifier.testTag("home_recent_activity"), shortcuts = {
+        val shortcuts: @Composable () -> Unit = {
             if (onCloset != null) DestinationRow("미니미 옷장", "", Icons.Outlined.Checkroom, onCloset, Modifier.testTag("home_closet"))
             if (actions != null) {
                 ValueRow("훈련 플랜", "5 km 도전", "home_plan") { page = "plan" }
                 ValueRow("러닝화 관리", "누적 거리", "home_shoes") { page = "shoes" }
             }
-        })
+        }
+        if (actions != null && recentActivity.availability == RecentRunAvailability.READY) {
+            RunnerDashboard(state, today, recentActivity, onRecord, openWeekly = { page = "weekly" },
+                openShoe = { id -> alertShoe = id; page = "shoes" },
+                todaySummary = { if (todayActivity != null) HomeTodaySummary(todayActivity) }, shortcuts = shortcuts)
+        } else {
+            if (todayActivity != null) HomeTodaySummary(todayActivity)
+            RecentRunActivitySection(recentActivity, onRecord, Modifier.testTag("home_recent_activity"), shortcuts)
+        }
         if (hasForecast) {
             val hasCurrentForecast = state.weather.currentHomeForecast(homeClock) != null
             var headingFocused by remember { mutableStateOf(false) }

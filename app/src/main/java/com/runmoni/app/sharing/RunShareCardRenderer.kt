@@ -22,11 +22,18 @@ object RunShareCardRenderer {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<BoundsKey, Rect?>?) = size > 8
     }
     private data class Line(val text: String, val x: Float, val baseline: Float, val width: Float,
-        val size: Float, val bold: Boolean = false, val centered: Boolean = false, val distance: Boolean = false)
+        val size: Float, val bold: Boolean = false, val centered: Boolean = false, val distance: Boolean = false, val display: Boolean = false)
     private data class LayoutKey(val content: RunShareContent, val style: RunShareStyle,
         val tone: RunShareTextTone, val caption: String, val date: Boolean, val name: String, val showRoute: Boolean)
     private data class CardLayout(val width: Float, val height: Float, val lines: List<Line>,
-        val caption: StaticLayout?, val captionY: Float, val routeY: Float?)
+        val caption: StaticLayout?, val captionY: Float, val routeY: Float?) {
+        // Long captions and a route must still move as one complete object on a square photo.
+        fun scale(config: RunShareDraft) = min(1f, (config.ratio.height - .09f * config.ratio.width) / height)
+        fun bounds(config: RunShareDraft): RunSharePhotoRect {
+            val factor = scale(config)
+            return RunShareRecordPlacement.rect(config.ratio.width, config.ratio.height, width * factor, height * factor, config)
+        }
+    }
     private val layoutCache = object : LinkedHashMap<LayoutKey, CardLayout>(8, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LayoutKey, CardLayout>?) = size > 8
     }
@@ -48,7 +55,7 @@ object RunShareCardRenderer {
     fun recordBounds(content: RunShareContent, draft: RunShareDraft, runnerName: String = ""): RunSharePhotoRect {
         val config = draft.normalized()
         val layout = layout(content, config, if (config.showName) RunShareText.clean(runnerName, 32) else "")
-        return RunShareRecordPlacement.rect(config.ratio.width, config.ratio.height, layout.width, layout.height, config)
+        return layout.bounds(config)
     }
 
     fun render(content: RunShareContent, draft: RunShareDraft, photo: Bitmap?, avatar: Bitmap?, runnerName: String = "",
@@ -76,15 +83,22 @@ object RunShareCardRenderer {
             }
             val name = if (config.showName) RunShareText.clean(runnerName, 32) else ""
             val layout = layout(content, config, name)
-            val rect = RunShareRecordPlacement.rect(result.width, result.height, layout.width, layout.height, config)
+            val rect = layout.bounds(config)
             canvas.save()
             canvas.translate(rect.left, rect.top)
+            val factor = layout.scale(config)
+            canvas.scale(factor, factor)
             if (config.recordTransparency < 100) {
                 val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = backgroundColor(outline(config.textTone), config.recordTransparency)
                 }
                 canvas.drawRoundRect(-12f, -8f, layout.width + 12f, (layout.routeY ?: layout.height) - 4f,
                     16f, 16f, plate)
+            }
+            if (config.style == RunShareStyle.MAGAZINE) {
+                val rule = Paint().apply { color = ink(config.textTone) }
+                canvas.drawRect(0f, 77f, layout.width, 81f, rule)
+                canvas.drawRect(layout.width - 124f, 69f, layout.width, 81f, rule)
             }
             for (line in layout.lines) drawLine(canvas, line, config.textTone)
             layout.caption?.let { caption ->
@@ -113,15 +127,32 @@ object RunShareCardRenderer {
         return synchronized(layoutCache) {
             layoutCache[key] ?: run {
                 val centered = config.style == RunShareStyle.STAMP
-                val width = when (config.style) { RunShareStyle.CLEAN -> 800f; RunShareStyle.RECORD -> 880f; RunShareStyle.STAMP -> 620f }
+                val (width, figureSize) = when (config.style) {
+                    RunShareStyle.CLEAN -> 800f to 124f
+                    RunShareStyle.RECORD -> 880f to 180f
+                    RunShareStyle.STAMP -> 620f to 104f
+                    RunShareStyle.MAGAZINE -> 830f to 145f
+                    RunShareStyle.TYPOGRAPHY -> 910f to 222f
+                    RunShareStyle.MINIMAL -> 720f to 78f
+                }
+                val display = config.style == RunShareStyle.TYPOGRAPHY
                 val lines = mutableListOf<Line>()
                 var y = 0f
-                fun line(text: String, size: Float, bold: Boolean = false, distance: Boolean = false) {
+                fun line(text: String, size: Float, bold: Boolean = false, distance: Boolean = false, headline: Boolean = false) {
                     y += size
-                    lines += Line(text, 0f, y, width, size, bold, centered, distance)
+                    lines += Line(text, 0f, y, width, size, bold, centered, distance, headline)
                     y += if (distance) 14f else 10f
                 }
-                line("runmoni", if (centered) 26f else 28f, true)
+                when (config.style) {
+                    RunShareStyle.MAGAZINE -> {
+                        lines += Line("RUNMONI", 0f, 64f, 520f, 68f, bold = true, display = true)
+                        lines += Line("SPORTS   /   RUN", width - 220f, 60f, 220f, 26f, bold = true)
+                        y = 92f
+                    }
+                    RunShareStyle.TYPOGRAPHY -> line("R   U   N   M   O   N   I", 30f, true)
+                    RunShareStyle.MINIMAL -> line("runmoni", 24f)
+                    else -> line("runmoni", if (centered) 26f else 28f, true)
+                }
                 if (config.showDate) line(content.date, 26f)
                 if (name.isNotBlank()) line(name, 28f)
                 val captionY = y + 6f
@@ -137,14 +168,10 @@ object RunShareCardRenderer {
                 if (content.watchElapsed && !content.timeOnly && config.style != RunShareStyle.RECORD)
                     line("워치 · 전체 경과 기준", 28f)
                 if (content.timeOnly) {
-                    line(content.duration, when (config.style) {
-                        RunShareStyle.CLEAN -> 124f
-                        RunShareStyle.RECORD -> 180f
-                        RunShareStyle.STAMP -> 104f
-                    }, true)
+                    line(content.duration, figureSize, true, headline = display)
                     line(content.timeLabel, 32f)
                 } else {
-                    line(content.distance, when (config.style) { RunShareStyle.CLEAN -> 124f; RunShareStyle.RECORD -> 180f; RunShareStyle.STAMP -> 104f }, true, true)
+                    line(content.distance, figureSize, config.style != RunShareStyle.MINIMAL, distance = true, headline = display)
                     if (config.style == RunShareStyle.RECORD) {
                         val column = (width - 40f) / 2
                         y += 26f
@@ -154,7 +181,17 @@ object RunShareCardRenderer {
                         lines += Line(content.duration, 0f, y, column, 58f, true)
                         lines += Line(content.pace, column + 40f, y, column, 58f, true)
                         y += 14f
-                    } else line("${content.duration}  ·  ${content.pace} /km", if (centered) 32f else 38f, true)
+                    } else when (config.style) {
+                        RunShareStyle.MAGAZINE -> {
+                            y += 44f
+                            lines += Line("TIME   /   ${content.duration}", 0f, y, 386f, 36f, bold = true)
+                            lines += Line("PACE   /   ${content.pace} /km", 408f, y, width - 408f, 36f, bold = true)
+                            y += 14f
+                        }
+                        RunShareStyle.TYPOGRAPHY -> line("${content.duration}   /   ${content.pace} /km", 58f, true, headline = true)
+                        RunShareStyle.MINIMAL -> line("${content.duration}    ·    ${content.pace} /km", 30f)
+                        else -> line("${content.duration}  ·  ${content.pace} /km", if (centered) 32f else 38f, true)
+                    }
                 }
                 if (content.interrupted) line("중단 구간 포함", 26f)
                 val routeY = if (config.showRoute) y + 12f else null
@@ -186,6 +223,10 @@ object RunShareCardRenderer {
 
     private fun drawLine(canvas: Canvas, line: Line, tone: RunShareTextTone) {
         val paint = textPaint(line.size, ink(tone), line.bold)
+        if (line.display) {
+            paint.typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+            paint.letterSpacing = -.04f
+        }
         val unit = if (line.distance) textPaint(line.size * .32f, ink(tone), false) else null
         val unitWidth = unit?.measureText("km") ?: 0f
         val gap = if (line.distance) 14f else 0f

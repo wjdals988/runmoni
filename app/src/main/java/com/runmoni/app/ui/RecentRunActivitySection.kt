@@ -70,9 +70,12 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
         ScreenSection("최근 7일", Modifier.testTag("recent_run_activity")) {
             val totals = activity.totals
             when {
-                activity.availability == RecentRunAvailability.LOADING -> Text("저장된 기록을 불러오는 중이에요.",
+                activity.availability == RecentRunAvailability.LOADING -> Column {
+                    LoadingTrack()
+                    Text("저장된 기록을 불러오는 중이에요.",
                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
                     modifier = Modifier.testTag("recent_run_activity_loading"))
+                }
                 totals == null -> Text("최근 7일의 합계를 표시할 수 없어요. 기록 목록을 다시 확인해 주세요.",
                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
                     modifier = Modifier.testTag("recent_run_activity_unavailable"))

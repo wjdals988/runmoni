@@ -121,7 +121,7 @@ internal fun TrainingPlanRow(state: AppState, actions: AppActions) {
 
 @Composable
 internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, onDismiss: () -> Unit, onRun: () -> Unit,
-    onRecord: ((RunRecord) -> Unit)? = null) {
+    onRecord: ((RunRecord) -> Unit)? = null, initialShoe: Int? = null) {
     var page by rememberSaveable(initial) { mutableStateOf(initial) }
     val today = LocalDate.now()
     val journal = rememberJournal()
@@ -210,7 +210,7 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
     }) {
         Spacer(Modifier.height(12.dp))
         when (page) {
-            "shoes" -> ShoeManager(state.records, journal, onRecord?.let { callback -> { record -> onDismiss(); callback(record) } })
+            "shoes" -> ShoeManager(state.records, journal, initialShoe, onRecord?.let { callback -> { record -> onDismiss(); callback(record) } })
             "weeklyTarget" -> {
                 NumberEntry("주간 거리 목표", weeklyTarget, "km", newTarget != null, "weekly_input") { weeklyTarget = it }
                 NumberEntry("주간 시간 목표", weeklyMinutes, "분", minuteGoal != null, "weekly_minutes") { weeklyMinutes = it }
@@ -399,10 +399,10 @@ internal fun TrainingShoeRow(record: RunRecord) {
 }
 
 @Composable
-private fun ShoeManager(records: List<RunRecord>, journal: TrainingJournal, openRecord: ((RunRecord) -> Unit)?) {
+private fun ShoeManager(records: List<RunRecord>, journal: TrainingJournal, initialShoe: Int?, openRecord: ((RunRecord) -> Unit)?) {
     val prefs = journal.prefs
     val activeShoes = journal.activeShoes()
-    var slot by rememberSaveable { mutableIntStateOf(activeShoes.indexOf(prefs.getInt("defaultShoe", 1)).coerceAtLeast(0)) }
+    var slot by rememberSaveable { mutableIntStateOf(activeShoes.indexOf(initialShoe ?: prefs.getInt("defaultShoe", 1)).coerceAtLeast(0)) }
     val id = activeShoes[slot]
     DestinationTabs(listOf("01", "02", "03"), slot, { slot = it }, "shoe_slot")
     val history = remember(records, journal, id) {
@@ -432,10 +432,11 @@ private fun ShoeManager(records: List<RunRecord>, journal: TrainingJournal, open
         color = RunCoral, modifier = Modifier.fillMaxWidth())
     SmallNote(if (meters >= threshold * 1000) "설정한 거리에 도달했어요. 밑창과 쿠션 상태를 확인해 보세요."
         else "점검까지 ${distance(threshold * 1000 - meters)} km")
+    ShoeSnooze(prefs, ShoeAlert(id, meters, threshold))
     ValueRow("점검 기준 거리", "$threshold km", "shoe_alert") { editLimit = !editLimit }
     if (editLimit) {
         NumberEntry("점검 기준 거리", limit, "km", newLimit != null, "shoe_limit") { limit = it }
-        TextButton(onClick = { prefs.edit().putInt("limit.$id", newLimit ?: return@TextButton).apply(); editLimit = false },
+        TextButton(onClick = { prefs.edit().remove("inspectAfter.$id").putInt("limit.$id", newLimit ?: return@TextButton).apply(); editLimit = false },
             enabled = newLimit != null) { Text("점검 기준 저장") }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {

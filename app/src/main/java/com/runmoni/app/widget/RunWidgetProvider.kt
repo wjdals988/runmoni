@@ -62,6 +62,7 @@ class RunWidgetProvider : AppWidgetProvider() {
     override fun onDeleted(context: Context, ids: IntArray) {
         ids.forEach {
             com.runmoni.app.data.TurnStore(context).widget(it, false)
+            RunWidgetPublisher.configureLook(context, it, null)
             RunWidgetPublisher.configure(context, it, false)
         }
     }

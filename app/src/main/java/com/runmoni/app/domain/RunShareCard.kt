@@ -15,7 +15,10 @@ enum class RunShareRatio(val height: Int, val label: String) {
 
 enum class RunShareTheme(val label: String) { FOREST("초록"), INK("검정"), PAPER("밝게"), CORAL("코랄") }
 enum class RunSharePlacement(val label: String) { BOTTOM("하단"), TOP("상단") }
-enum class RunShareStyle(val label: String) { CLEAN("클린"), RECORD("기록 강조"), STAMP("스탬프") }
+enum class RunShareStyle(val label: String) {
+    CLEAN("클린"), RECORD("기록 강조"), STAMP("스탬프"),
+    MAGAZINE("스포츠 매거진"), TYPOGRAPHY("타이포그래피"), MINIMAL("미니멀"),
+}
 enum class RunShareTextTone(val label: String) { LIGHT("밝은 글씨"), DARK("어두운 글씨") }
 
 /** Editor coordinates are fractions of the complete output canvas, not GPS or source-photo coordinates. */
