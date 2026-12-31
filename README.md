@@ -1,10 +1,10 @@
 # 런모니 / Runmoni
 
-현재 공개 APK는 **0.34.0-dev (빌드 69)** 서명 개발 프리뷰입니다. Android 10 이상을 지원합니다.
+현재 공개 APK는 **0.35.0-dev (빌드 70)** 서명 개발 프리뷰입니다. Android 10 이상을 지원합니다.
 
-[APK 다운로드](https://github.com/wjdals988/runmoni/releases/download/v0.34.0-dev/runmoni-0.34.0-dev.apk) · [대시보드](https://coldbrewventi.vercel.app/projects/runmoni) · [개선 40건과 검증 범위](docs/ROADMAP_034.md)
+[APK 다운로드](https://github.com/wjdals988/runmoni/releases/download/v0.35.0-dev/runmoni-0.35.0-dev.apk) · [대시보드](https://coldbrewventi.vercel.app/projects/runmoni) · [개선 37건과 검증 범위](docs/ROADMAP_035.md)
 
-홈에서 오늘의 훈련을 준비하고 달리는 동안 남은 거리와 회복 시간을 확인하세요. 완주 후에는 세트별 기록과 지난 훈련을 비교할 수 있습니다. 야외 GPS, 실제 워치, 제조사별 절전 동작은 실기기 확인이 필요합니다.
+야외 러닝 준비에서 코스를 열고 거리, 운동 시간, 귀가 시각 또는 저장 경로의 지점으로 반환 알림을 설정하세요. 실제 회차는 안전한 곳에서 직접 표시하세요. GPS와 페이스를 바탕으로 한 예상이며 실외 경로와 기기별 알림 동작은 현장 확인이 필요합니다.
 
 ### 0.7.0-dev 당시의 기록
 
