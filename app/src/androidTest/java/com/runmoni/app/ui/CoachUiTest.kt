@@ -47,7 +47,7 @@ class CoachUiTest:RunmoniDesignTestBase() {
     }
 
     @Test fun studioPreviewAndUnlocks() {
-        compose.setContent { ViewportBox(Viewport()) { RunnerStudio(AvatarStyle(gender=AvatarGender.FEMALE),55.0) {} } }
+        compose.setContent { RunmoniTheme(true) { RunnerStudio(AvatarStyle(gender=AvatarGender.FEMALE),55.0) {} } }
         compose.onNodeWithTag("studio_0_3").assertIsNotEnabled()
         compose.onNodeWithTag("studio_0_2").performScrollTo().performClick()
         compose.onNodeWithTag("studio_tab_1").performClick()
