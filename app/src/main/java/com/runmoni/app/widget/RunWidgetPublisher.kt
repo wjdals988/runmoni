@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.runmoni.app.data.AppEntryStore
 import com.runmoni.app.domain.ActiveRun
 import com.runmoni.app.domain.IndoorTimer
+import com.runmoni.app.domain.IndoorWidgetTime
 import com.runmoni.app.domain.AppEntryChoice
 import com.runmoni.app.domain.RunPersistenceIssue
 import com.runmoni.app.domain.RunPersistenceState
@@ -40,8 +41,9 @@ object RunWidgetPublisher {
     @Synchronized internal fun indoorChanged(context: Context, timer: IndoorTimer?) {
         val cache = RunWidgetCache.from(context)
         val running = timer?.let { it.since != null }
-        if (cache.indoorRunning() == running) return
-        cache.setIndoor(running)
+        val clock = timer?.let { IndoorWidgetTime(it.accumulated, it.since, it.boot) }
+        if (cache.indoorRunning() == running && cache.indoorClock() == clock) return
+        cache.setIndoor(running, clock)
         if (running == null && !starting && appRequiredFor != "" && cache.read()?.phase == RunPhase.IDLE)
             cache.writeStartToken(UUID.randomUUID().toString())
         renderGeneration++
@@ -210,7 +212,11 @@ object RunWidgetPublisher {
                 val needsApp = (appRequiredFor != null && appRequiredFor == snapshot?.runId.orEmpty()) ||
                     ((idle || snapshot == null) && !starting && startToken == null)
                 val indoor = cache.indoorRunning()
-                val actions = if (indoor != null) RunWidgetActions(needsApp = true, indoorRunning = indoor)
+                val actions = if (indoor != null) {
+                    val boot = android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+                    val clock = cache.indoorClock()?.takeIf { it.current(boot, elapsed) }
+                    RunWidgetActions(needsApp = true, indoorRunning = indoor && clock?.since != null, indoorClock = clock)
+                }
                 else if (needsApp) RunWidgetActions(needsApp = true, savedRunId = if (idle) cache.savedRunId() else null)
                 else liveActions.copy(
                     start = startToken,

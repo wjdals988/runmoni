@@ -179,7 +179,7 @@ internal fun DistanceNumber(value: String, color: Color, modifier: Modifier = Mo
         val size = ((maxWidth - unitWidth).value / (value.length.coerceAtLeast(1) * 0.68f * fontScale)).coerceIn(20f, maxSize)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
             Text(value, modifier.alignByBaseline(), color = color, fontSize = size.sp, lineHeight = (size * 1.15f).sp,
-                fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
+                fontFamily = RunNumberFont, style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
             unit?.let { Text(it, Modifier.alignByBaseline(), style = unitStyle, color = RunmoniTrack.Detail) }
         }
     }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/run_widget_root" android:forceDarkAllowed="false"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:id="@+id/run_widget_panel" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_gravity="center_vertical"
+        android:background="@drawable/run_widget_surface" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingStart="4dp" android:paddingEnd="2dp" android:orientation="vertical">
+            <TextView android:id="@+id/run_widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textStyle="bold" android:textColor="@color/run_widget_primary" android:maxLines="1" />
+            <Chronometer android:id="@+id/run_widget_indoor_clock" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-condensed" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/run_widget_text"
+                android:fontFeatureSettings="tnum" android:maxLines="1" />
+            <TextView android:id="@+id/run_widget_duration" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-condensed" android:textSize="20sp" android:textStyle="bold" android:textColor="@color/run_widget_text"
+                android:fontFeatureSettings="tnum" android:maxLines="1" android:visibility="gone" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/run_widget_open" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/run_widget_forward" android:background="@drawable/run_widget_action"
+            android:contentDescription="@string/run_widget_indoor" />
+    </LinearLayout>
+</FrameLayout>

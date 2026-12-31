@@ -191,7 +191,7 @@ internal fun RunnerDiscoveryScreen(state: AppState, actions: AppActions, onProfi
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canLookup && !sharingEnabled) DiscoveryAction(if (state.sharing.busy) "연결 중…" else "러닝 위치 공유 설정",
                     { actions.setPublicLocation(true) }, "toggle_runner_sharing", enabled = !state.sharing.busy)
-                if (sharingPrepared) Text("러닝을 시작하면 약 100m 단위 위치를 공유해요.",
+                if (sharingPrepared) Text(if (state.singleRunSharing) "이번 야외 러닝에만 약 100m 단위로 공유해요." else "러닝을 시작하면 약 100m 단위 위치를 공유해요.",
                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                 state.sharing.error?.let { Text(it, color = RunmoniColors.CoralInk, style = MaterialTheme.typography.bodySmall) }
             }
@@ -274,12 +274,21 @@ private fun RunnerDiscoveryStatus(state: AppState, lookupActive: Boolean, runner
 internal fun RunnerSharingConsent(state: AppState, actions: AppActions) {
     val runId = state.sharingConsentRunId ?: return
     val requestNonce = state.sharingConsentNonce
+    var once by remember(runId, requestNonce) { mutableStateOf(true) }
     var adult by remember(runId, requestNonce) { mutableStateOf(false) }
     DismissibleAlertDialog(onDismissRequest = { actions.dismissSharingConsent(requestNonce) }, title = { Text("근처 위치를 공유할까요?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("러닝 중 닉네임·미니미와 약 100m 단위 위치를 다른 연결 사용자에게 보여줘요. 정확한 GPS 경로와 포인트는 공유하지 않아요.")
-                Text("이 계정의 선택을 기억해요. 다음 러닝을 시작하면 공유하고, 일시정지·종료하면 위치 전송을 멈춰요. 연결이 끊기면 이전 위치가 최장 75초 남을 수 있어요.")
+                listOf(true,false).forEach { single ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(once == single,role = Role.RadioButton) { once = single },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(once == single, null)
+                        Text(if (!single) "이 계정으로 매번 공유" else if (state.activeRun.id.isBlank()) "다음 야외 러닝 한 번만" else "이번 러닝만")
+                    }
+                }
+                Text("일시정지·종료하면 전송을 멈춰요. 연결이 끊기면 이전 위치가 최장 75초 남을 수 있어요.")
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .toggleable(adult, role = Role.Checkbox, onValueChange = { adult = it }),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -288,7 +297,7 @@ internal fun RunnerSharingConsent(state: AppState, actions: AppActions) {
                 }
             }
         }, confirmButton = {
-            TextButton(onClick = { actions.confirmPublicLocation(runId, adult, requestNonce) }, enabled = adult,
+            TextButton(onClick = { actions.confirmLocationScope(runId, adult, requestNonce, once) }, enabled = adult,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_runner_sharing")) { Text(if (runId == com.runmoni.app.data.RunnerSharingPreferenceStore.NEXT_RUN) "설정 저장" else "공유 시작") }
         }, dismissButton = { TextButton(onClick = { actions.dismissSharingConsent(requestNonce) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("취소") } })
 }

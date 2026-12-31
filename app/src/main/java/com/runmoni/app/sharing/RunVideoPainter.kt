@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import com.runmoni.app.avatar.Stride
 import com.runmoni.app.domain.RunShareContent
+import com.runmoni.app.domain.GhostReplay
 import com.runmoni.app.domain.RunVideoMode
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -24,6 +25,8 @@ internal class RunVideoPainter(
     avatarFrames: List<Bitmap>,
     private val brandMark: Bitmap? = null,
     private val transparency: Int = 0,
+    private val replay: GhostReplay.Window? = null,
+    private val previousFrames: List<Bitmap> = emptyList(),
 ) {
     private val frames = avatarFrames.toList()
     private val trace = map?.let(::RunVideoCourseTrace)
@@ -82,16 +85,20 @@ internal class RunVideoPainter(
         drawWaterfrontForeground(canvas, travel)
         canvas.drawRect(0f,0f,VideoWidth,440f,cardShade)
         brand(canvas, 52f, 59f)
-        text(canvas, "러닝 하이라이트", 665f, 93f, 23f, SoftInk, alignRight = true)
+        text(canvas, if (content.indoor) "실내 러닝" else "러닝 하이라이트", 665f, 93f, 23f, SoftInk, alignRight = true)
         rectangle(canvas, 54f, 125f, 666f, 126f, 0xff525252.toInt())
-        text(canvas, DistanceLabel, 52f, 177f, 27f, LightInk, Strong)
-        metricValue(canvas, content.distance, "km", 45f, 320f, 154f, 605f, LightInk, Black)
+        text(canvas, if (content.timeOnly) "러닝 시간" else DistanceLabel, 52f, 177f, 27f, LightInk, Strong)
+        metricValue(canvas, if (content.timeOnly) content.duration else content.distance, if (content.timeOnly) "" else "km", 45f, 320f, 154f, 605f, LightInk, Black)
         val runnerX = 80f + travel * 347f
         if (frames.isNotEmpty()) {
             oval(canvas, runnerX + 36, 831f, runnerX + 204, 851f, 0xff344747.toInt())
             avatar(canvas, runnerX, 520f, 220f, motionTime)
         }
         rectangle(canvas, 0f, 955f, VideoWidth, 960f, LightInk)
+        if (content.timeOnly) {
+            text(canvas, if (content.indoor) "실내 러닝 완료" else "러닝 완료", 54f, 1084f, 45f, LightInk, Strong)
+            return
+        }
         text(canvas, "러닝 시간", 54f, 1036f, 25f, SoftInk)
         text(canvas, "평균 페이스", 385f, 1036f, 25f, SoftInk)
         metricValue(canvas, content.duration, "", 51f, 1124f, 74f, 311f, LightInk, Condensed)
@@ -145,7 +152,7 @@ internal class RunVideoPainter(
         val routeTrace = requireNotNull(trace) { "재생할 러닝 경로가 없어요." }
         val snapshot = requireNotNull(map)
         brand(canvas, 47f, 32f)
-        text(canvas, "코스 드론뷰", 46f, 142f, 55f, LightInk, Black)
+        text(canvas, if (replay == null) "코스 드론뷰" else "고스트 러너 · 위치 보간", 46f, 142f, 55f, LightInk, Black)
         metricValue(canvas, snapshot.attribution, "", 46f, 185f, 21f, 630f, SoftInk, Regular)
         val progress = smooth((fraction - .024f) / .745f)
         val wide = smooth((fraction - .67f) / .175f)
@@ -180,6 +187,17 @@ internal class RunVideoPainter(
         canvas.drawPath(traveled, courseLine)
         circle(canvas, routeTrace.start.x, routeTrace.start.y, 9f / zoom, 0xfffff6dc.toInt())
         circle(canvas, routeTrace.start.x, routeTrace.start.y, 6f / zoom, 0xff163e3e.toInt())
+        val clock = replay?.frameAt(progress)
+        if (clock != null) {
+            val prior = replay.previousPosition(clock)?.let { routeTrace.position(it) }
+            if (prior != null && !prior.betweenSegments) {
+                val width = 57f / zoom
+                filtered.alpha = 158
+                avatar(canvas, prior.x - width, prior.y - width * 1.6f, width, min(time, (duration * .78).toLong()),
+                    prior.facingLeft, previousFrames)
+                filtered.alpha = 255
+            }
+        }
         // The camera crosses gaps alone; only the recorded trace carries a runner.
         if (!current.betweenSegments) {
             if (frames.isEmpty()) {
@@ -196,11 +214,13 @@ internal class RunVideoPainter(
 
         roundRectangle(canvas, 28f, 229f, 266f, 287f, 27f, VideoBoard)
         val progressLabel = when {
+            replay != null && progress >= 1f -> "완주 · ${replay.finish.leadLabel}"
+            clock != null -> clock.leadLabel
             progress >= 1f -> "재생 완료"
             current.betweenSegments -> "다음 기록 구간"
             else -> "경로 재생 " + (progress * 100).toInt() + "%"
         }
-        text(canvas, progressLabel, 52f, 267f, 25f, LightInk, Strong)
+        metricValue(canvas, progressLabel, "", 52f, 267f, 25f, 196f, LightInk, Strong)
         rectangle(canvas, 0f, 1050f, VideoWidth, 1055f, 0xff404040.toInt())
         rectangle(canvas, 0f, 1050f, VideoWidth * progress, 1055f, LightInk)
         text(canvas, DistanceLabel, 48f, 1128f, 23f, SoftInk)
@@ -228,12 +248,17 @@ internal class RunVideoPainter(
             roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, backgroundColor(0xff101010.toInt(), transparency))
         }
         ink.setShadowLayer(3f, 0f, 1f, 0xff000000.toInt())
-        text(canvas, DistanceLabel, x + 21, y + 36, 24f, SoftInk)
-        metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
-        text(canvas, "러닝 시간", x + 21, y + 137, 19f, SoftInk)
-        text(canvas, "평균 페이스", x + 154, y + 137, 19f, SoftInk)
-        metricValue(canvas, content.duration, "", x + 21, y + 177, 34f, 126f, LightInk, Condensed)
-        metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 177, 34f, 135f, LightInk, Condensed)
+        if (content.timeOnly) {
+            text(canvas, if (content.indoor) "실내 러닝" else "러닝 시간", x + 21, y + 45, 24f, SoftInk)
+            metricValue(canvas, content.duration, "", x + 20, y + 143, 78f, panelWidth - 39, LightInk, Black)
+        } else {
+            text(canvas, if (content.indoor) "실내 거리" else DistanceLabel, x + 21, y + 36, 24f, SoftInk)
+            metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
+            text(canvas, "러닝 시간", x + 21, y + 137, 19f, SoftInk)
+            text(canvas, "평균 페이스", x + 154, y + 137, 19f, SoftInk)
+            metricValue(canvas, content.duration, "", x + 21, y + 177, 34f, 126f, LightInk, Condensed)
+            metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 177, 34f, 135f, LightInk, Condensed)
+        }
         ink.clearShadowLayer()
         if (frames.isNotEmpty()) {
             val runnerWidth = 172f
@@ -253,8 +278,8 @@ internal class RunVideoPainter(
         text(canvas, "runmoni", x + if (logo == null) 0f else 55f, top + 34f, 32f, LightInk, Black)
     }
 
-    private fun avatar(canvas: Canvas, x: Float, y: Float, width: Float, time: Long, mirror: Boolean = false) {
-        val bitmap = frames.getOrNull(Stride.index(time, frames.size)) ?: return
+    private fun avatar(canvas: Canvas, x: Float, y: Float, width: Float, time: Long, mirror: Boolean = false, poses: List<Bitmap> = frames) {
+        val bitmap = poses.getOrNull(Stride.index(time, poses.size)) ?: return
         if (bitmap.isRecycled) return
         target.set(x, y, 0f, 0f)
         target.right = target.left + width

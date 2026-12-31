@@ -2,9 +2,9 @@
     <color name="run_widget_surface">#FFFFFF</color>
     <color name="run_widget_text">#111111</color>
     <color name="run_widget_muted">#545454</color>
-    <color name="run_widget_primary">#111111</color>
+    <color name="run_widget_primary">#AB341F</color>
     <color name="run_widget_on_primary">#FFFFFF</color>
-    <color name="run_widget_primary_pressed">#363636</color>
+    <color name="run_widget_primary_pressed">#882B1A</color>
     <color name="run_widget_secondary">#EAEAEA</color>
     <color name="run_widget_secondary_pressed">#D7D7D7</color>
     <color name="run_widget_split">#CF493C</color>

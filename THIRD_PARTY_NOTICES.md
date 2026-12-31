@@ -147,3 +147,7 @@ Google SDK and OpenFreeMap service/data terms may be separate from open-source l
 Full artifact notices found in the cache are bundled in app/src/main/assets/open-source-licenses.json and shown offline in the app.
 
 Artifacts: 138; without a declared license name in the available cached POM chain: 0.
+
+## Bundled fonts
+
+[Barlow Condensed Bold Italic](https://github.com/jpt/barlow), Copyright 2017 The Barlow Project Authors. [SIL Open Font License 1.1](app/src/main/assets/Barlow-OFL.txt).

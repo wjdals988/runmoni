@@ -27,6 +27,37 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         return node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
     }
 
+    @Test fun protectedRadiusAndFinishLookFollowFormatButDisablingPrivacyDoesNot() {
+        val points = (0..40).map { TrackPoint(it, 37.0, 127.0 + it*.001, 4f, 1000L + it * 20_000L) }
+        val record = RunRecord("cross-format",1000L,801000L,3540.0,800000L,800000L,points,
+            finishLook = AvatarStyle(gender = AvatarGender.FEMALE))
+        val video = mutableStateOf(false)
+        compose.setContent {
+            RunmoniTheme {
+                ViewportBox(Viewport(390,1f)) {
+                    val session = rememberShareSession(record)
+                    if (video.value) RunVideoScreen(record, AvatarStyle(), true, authorize = { true },
+                        onOpenPhoto = { video.value = false }, session = session, onBack = {})
+                    else RunShareScreen(record, AvatarStyle(), "러너", true, authorize = { true },
+                        onOpenVideo = { video.value = true }, session = session, onBack = {})
+                }
+            }
+        }
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("privacy_1000").fetchSemanticsNodes().isNotEmpty() }
+        action("privacy_1000",true).performClick()
+        action("finish_look",true).assertIsSelected()
+        action("current_look",true).performClick()
+        action("make_video_from_image").performClick()
+        compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag("run_video_mode_course") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        action("run_video_mode_course",true).performClick()
+        action("privacy_1000",true).assertIsSelected()
+        action("current_look",true).assertIsSelected()
+        action("privacy_0",true).performClick()
+        action("share_photo_tab").performClick()
+        compose.waitUntil(30_000) { compose.onAllNodesWithTag("privacy_1000").fetchSemanticsNodes().isNotEmpty() }
+        action("privacy_1000",true).assertIsSelected()
+    }
+
     @Test fun privateCoursePreviewResetsConsentAndBlocksShortRoutes() {
         val points = (0..14).map { TrackPoint(it, 37.0, 127.0 + it*.001, 4f, 1000L + it * 20_000L) }
         val record = RunRecord("privacy-test",1000L,301000L,1240.0,300000L,300000L,points)

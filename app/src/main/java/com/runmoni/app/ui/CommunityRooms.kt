@@ -27,7 +27,7 @@ import java.util.Locale
 
 @Composable
 internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialCrewId: String? = null,
-    initialPartyId: String? = null, navigationEpoch: Int = 0, onSubpageChanged: (Boolean) -> Unit = {}) {
+    initialPartyId: String? = null, navigationEpoch: Int = 0, onRun: () -> Unit = {}, onSubpageChanged: (Boolean) -> Unit = {}) {
     val clock = LocalPartyWallClock.current
     var chosenSection by rememberSaveable { mutableStateOf<Int?>(null) }
     val section = chosenSection ?: if (state.crews.any { it.joined }) 0 else 1
@@ -153,7 +153,7 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
     }
     if (selectedParty != null) {
         pageStates.SaveableStateProvider("party_${selectedParty.id}") {
-            PartyDialog(state, selectedParty, actions, onSignIn = { pending = "party:${selectedParty.id}"; connecting = true }) { selectedPartyId = null }
+            PartyDialog(state, selectedParty, actions, onRun = onRun, onSignIn = { pending = "party:${selectedParty.id}"; connecting = true }) { selectedPartyId = null }
         }
         return
     }
@@ -239,7 +239,12 @@ internal fun CommunityRoomsScreen(state: AppState, actions: AppActions, initialC
                                             .testTag("join_next_party_${nextParty.id}")) { Text("파티 참가하기") }
                                     }
                                 }
-                                if (selected.joined) TextButton(shape = RunmoniShapes.Action, onClick = { newParty = true }, enabled = !state.busy,
+                                if (selected.joined) {
+                                DestinationRow("월간 크루 챌린지", "크루 채팅에서 거리 합산 · 500km", Icons.Outlined.Groups,
+                                    { actions.openChat("crew:${selected.id}", selected.name) })
+                                CrewUniform(selected,state.profile.avatar,actions)
+                            }
+                            if (selected.joined) TextButton(shape = RunmoniShapes.Action, onClick = { newParty = true }, enabled = !state.busy,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("create_party_${selected.id}")) {
                                     Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("파티 만들기")
                                 }

@@ -31,6 +31,8 @@ data class RunRecord(
     val lapAnchors: List<RunLapAnchor> = emptyList(),
     val indoor: IndoorMetrics? = null,
     val reflection: RunReflection? = null,
+    val watchSource: String? = null,
+    val finishLook: AvatarStyle? = null,
 )
 data class ActiveRun(
     val id: String = "",
@@ -119,6 +121,9 @@ data class AudioUiState(
 data class AppState(
     val profile: Profile = Profile(),
     val indoorTimer: IndoorTimer? = null,
+    val prepareIndoor: Boolean = false,
+    val indoorGoal: RunGoal? = null,
+    val indoorInterval: RunIntervalPlan? = null,
     val activeRun: ActiveRun = ActiveRun(),
     // Screen fixtures are ready by default; AppViewModel injects the repository's actual initial state.
     val runPersistence: RunPersistenceState = RunPersistenceState(initialized = true),
@@ -138,6 +143,7 @@ data class AppState(
     val signedIn: Boolean = false,
     val serverStatus: String = "기기 내 기록 모드",
     val publicLocation: Boolean = false,
+    val singleRunSharing: Boolean = false,
     val sharingPreferenceEnabled: Boolean = false,
     val communityProfileConnection: CommunityProfileConnectionState = CommunityProfileConnectionState(),
     val autoPause: Boolean = false,
@@ -168,6 +174,7 @@ data class AppState(
     val sharingConsentNonce: Long = 0,
     val exploreLocationFailureSerial: Long = 0,
     val plannedRunGoal: RunGoal? = null,
+    val trainingDraft: OutdoorTraining? = null,
     val lapPaceGuidance: Boolean = false,
     val lapVibration: Boolean = false,
     val plannedRunInterval: RunIntervalPlan? = null,

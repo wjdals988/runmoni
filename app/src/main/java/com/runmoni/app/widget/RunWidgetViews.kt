@@ -80,6 +80,22 @@ internal object RunWidgetViews {
             fits(context, confirmation(context, snapshot.runId), widthDp, heightDp)
         val maxStripHeight = if (widthDp < 208) 128 else 112
         val candidates = sequence {
+            if (actions.indoorRunning != null && actions.indoorClock != null) {
+                val clock = actions.indoorClock
+                val base = clock.base
+                val open = RunWidgetIntents.prepare(context)
+                yield(RemoteViews(context.packageName, R.layout.run_widget_indoor).apply {
+                    setOnClickPendingIntent(R.id.run_widget_root, open)
+                    setOnClickPendingIntent(R.id.run_widget_open, open)
+                    setTextViewText(R.id.run_widget_title, actions.status(context))
+                    if (base != null) setChronometer(R.id.run_widget_indoor_clock, base, null, true)
+                    else {
+                        setViewVisibility(R.id.run_widget_indoor_clock, View.GONE)
+                        setViewVisibility(R.id.run_widget_duration, View.VISIBLE)
+                        setTextViewText(R.id.run_widget_duration, android.text.format.DateUtils.formatElapsedTime(clock.accumulated / 1000))
+                    }
+                })
+            }
             if (actions.confirmation != null && directFinish) {
                 yield(confirmation(context, snapshot.runId, actions.confirmation, content))
                 yield(confirmation(context, snapshot.runId, actions.confirmation))

@@ -27,11 +27,26 @@ import kotlin.math.roundToInt
 /** Call on an IO worker. Only inputs with a readable video track and duration are offered for editing. */
 fun videoDurationMs(context: Context, uri: Uri): Long = readVideoMetadata(context, uri).durationMs
 
-internal data class RunVideoInput(val durationMs: Long, val outputAspect: Float)
+internal data class RunVideoInput(val durationMs: Long, val outputAspect: Float, val hasAudio: Boolean, val supports30: Boolean)
 
 internal fun inspectRunVideoInput(context: Context, uri: Uri): RunVideoInput {
     val metadata = readVideoMetadata(context, uri)
-    return RunVideoInput(metadata.durationMs, boundedFootageAspect(metadata.displayAspect))
+    val source = MediaExtractor()
+    return try {
+        source.setDataSource(context, uri, null)
+        val video = source.getTrackFormat(source.videoTrack())
+        val sourceRate = runCatching { video.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat() }
+            .getOrElse { runCatching { video.getFloat(MediaFormat.KEY_FRAME_RATE) }.getOrDefault(0f) }
+        val supports30 = sourceRate >= 29.5f && runCatching {
+            val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            try {
+                val caps = requireNotNull(codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities)
+                val size = footageOutputSize(metadata.displayAspect, caps.widthAlignment, caps.heightAlignment)
+                caps.areSizeAndRateSupported(size.width, size.height, 30.0)
+            } finally { codec.release() }
+        }.getOrDefault(false)
+        RunVideoInput(metadata.durationMs, boundedFootageAspect(metadata.displayAspect), source.aacTrack() != null, supports30)
+    } finally { source.release() }
 }
 
 private data class VideoMetadata(val durationMs: Long, val rotation: Int, val displayAspect: Float)
@@ -85,11 +100,58 @@ private fun MediaExtractor.videoTrack(): Int = (0 until trackCount).firstOrNull 
     getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
 } ?: throw IllegalArgumentException("동영상을 선택해 주세요.")
 
+private fun MediaExtractor.aacTrack(): Int? = (0 until trackCount).firstOrNull {
+    getTrackFormat(it).getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC
+}
+
+/** Opt-in passthrough of complete in-window AAC packets. Never copy container tags or a second track. */
+private class TrimmedAudio(context: Context, uri: Uri, private val startUs: Long) : Closeable {
+    private val source = MediaExtractor()
+    private var track = -1
+    init {
+        try {
+            source.setDataSource(context, uri, null)
+            val index = requireNotNull(source.aacTrack())
+            source.selectTrack(index)
+            source.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        } catch (failure: Throwable) {
+            source.release()
+            throw failure
+        }
+    }
+    fun attach(out: MediaMuxer) {
+        track = out.addTrack(source.getTrackFormat(requireNotNull(source.aacTrack())))
+    }
+    fun copy(out: MediaMuxer, durationUs: Long, checkActive: () -> Unit) {
+        val buffer = ByteBuffer.allocateDirect(256 * 1024)
+        val info = MediaCodec.BufferInfo()
+        var last = -1L
+        while (source.sampleTime >= 0) {
+            checkActive()
+            val pts = source.sampleTime - startUs
+            if (pts >= durationUs) break
+            if (pts < 0) { if (!source.advance()) break; continue }
+            require(source.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED == 0 &&
+                source.sampleSize in 1..buffer.capacity().toLong())
+            buffer.clear()
+            val bytes = source.readSampleData(buffer, 0)
+            // The next timestamp supplies a conservative upper boundary for each packet.
+            if (!source.advance() || source.sampleTime - startUs > durationUs) break
+            require(bytes > 0 && pts > last && source.sampleTime - startUs > pts)
+            info.set(0, bytes, pts, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+            out.writeSampleData(track, buffer, info)
+            last = pts
+        }
+        check(last >= 0) { "선택 구간에 복사할 소리가 없어요. 소리 포함을 꺼 주세요." }
+    }
+    override fun close() = source.release()
+}
+
 internal class RunVideoEncoder(context: Context) {
     private val context = context.applicationContext
 
     suspend fun encode(output: File, mode: RunVideoMode, painter: RunVideoPainter, source: Uri?, startMs: Long,
-        durationMs: Long, overlayRight: Boolean, onProgress: (Float) -> Unit) {
+        durationMs: Long, overlayRight: Boolean, audio: Boolean = false, highRate: Boolean = false, onProgress: (Float) -> Unit) {
         require(durationMs in 1..30_000 && startMs >= 0) { "내보낼 영상은 30초 이하여야 해요." }
         var staging: File? = null
         try {
@@ -108,45 +170,48 @@ internal class RunVideoEncoder(context: Context) {
                 val frameRate = when (mode) {
                     RunVideoMode.COURSE -> 60
                     RunVideoMode.CARD -> 30
-                    RunVideoMode.FOOTAGE -> 24
+                    RunVideoMode.FOOTAGE -> if (highRate) 30 else 24
                 }
-                AvcVideoWriter(file, frameRate, metadata?.displayAspect).use { writer ->
-                    VideoRenderSurface(writer.surface, writer.size.width, writer.size.height).use { renderer ->
-                        var frameIndex = 0
-                        fun nextTimeUs() = frameIndex * 1_000_000L / frameRate
-                        fun frame(background: ClipSurface?) {
-                            cancellation.ensureActive()
-                            val timeUs = nextTimeUs()
-                            writer.drain(cancellation::ensureActive)
-                            renderer.frame(timeUs, background) { canvas ->
-                                painter.draw(canvas, mode, timeUs / 1_000, durationMs, overlayRight)
-                            }
-                            writer.drain(cancellation::ensureActive)
-                            frameIndex++
-                            onProgress((nextTimeUs().toFloat() / durationUs).coerceAtMost(.99f))
-                        }
-                        if (clip == null) {
-                            while (nextTimeUs() < durationUs) frame(null)
-                        } else {
-                            val startUs = startMs * 1_000
-                            renderer.openClip(requireNotNull(metadata).rotation).use { background ->
-                                var hasFrame = false
-                                decodeClip(context, clip, startUs, background, cancellation::ensureActive) { decodedUs ->
-                                    val relativeUs = decodedUs - startUs
-                                    while (hasFrame && nextTimeUs() < minOf(relativeUs, durationUs)) frame(background)
-                                    if (relativeUs >= durationUs || nextTimeUs() >= durationUs) false else {
-                                        // If the clip's first frame starts inside the trimmed window,
-                                        // use it from zero and keep all later timing relative to the cut.
-                                        hasFrame = true
-                                        true
-                                    }
+                val audioTrack = if (audio) TrimmedAudio(context, requireNotNull(clip), startMs * 1000) else null
+                audioTrack.use {
+                    AvcVideoWriter(file, frameRate, metadata?.displayAspect, audioTrack).use { writer ->
+                        VideoRenderSurface(writer.surface, writer.size.width, writer.size.height).use { renderer ->
+                            var frameIndex = 0
+                            fun nextTimeUs() = frameIndex * 1_000_000L / frameRate
+                            fun frame(background: ClipSurface?) {
+                                cancellation.ensureActive()
+                                val timeUs = nextTimeUs()
+                                writer.drain(cancellation::ensureActive)
+                                renderer.frame(timeUs, background) { canvas ->
+                                    painter.draw(canvas, mode, timeUs / 1_000, durationMs, overlayRight)
                                 }
-                                require(hasFrame) { "선택한 영상의 화면을 읽지 못했어요." }
-                                while (nextTimeUs() < durationUs) frame(background)
+                                writer.drain(cancellation::ensureActive)
+                                frameIndex++
+                                onProgress((nextTimeUs().toFloat() / durationUs).coerceAtMost(.99f))
+                            }
+                            if (clip == null) {
+                                while (nextTimeUs() < durationUs) frame(null)
+                            } else {
+                                val startUs = startMs * 1_000
+                                renderer.openClip(requireNotNull(metadata).rotation).use { background ->
+                                    var hasFrame = false
+                                    decodeClip(context, clip, startUs, background, cancellation::ensureActive) { decodedUs ->
+                                        val relativeUs = decodedUs - startUs
+                                        while (hasFrame && nextTimeUs() < minOf(relativeUs, durationUs)) frame(background)
+                                        if (relativeUs >= durationUs || nextTimeUs() >= durationUs) false else {
+                                            // If the clip's first frame starts inside the trimmed window,
+                                            // use it from zero and keep all later timing relative to the cut.
+                                            hasFrame = true
+                                            true
+                                        }
+                                    }
+                                    require(hasFrame) { "선택한 영상의 화면을 읽지 못했어요." }
+                                    while (nextTimeUs() < durationUs) frame(background)
+                                }
                             }
                         }
+                        writer.finish(durationUs, cancellation::ensureActive)
                     }
-                    writer.finish(durationUs, cancellation::ensureActive)
                 }
             }
             currentCoroutineContext().ensureActive()
@@ -209,7 +274,7 @@ internal suspend fun footageStartFrame(context: Context, uri: Uri, startMs: Long
         }
     }
 
-private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?) : Closeable {
+private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?, private val audio: TrimmedAudio?) : Closeable {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     private val info = MediaCodec.BufferInfo()
     private var muxer: MediaMuxer? = null
@@ -258,6 +323,7 @@ private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?) 
                 MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     check(!muxing)
                     track = output.addTrack(codec.outputFormat)
+                    audio?.attach(output)
                     output.start()
                     muxing = true
                     lastActivity = SystemClock.elapsedRealtime()
@@ -287,6 +353,7 @@ private class AvcVideoWriter(path: File, frameRate: Int, footageAspect: Float?) 
         // For MP4 an empty terminal sample defines the last real frame's duration.
         val end = MediaCodec.BufferInfo().apply { set(0, 0, durationUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM) }
         requireNotNull(muxer).writeSampleData(track, ByteBuffer.allocateDirect(0), end)
+        audio?.copy(requireNotNull(muxer), durationUs, checkActive)
         requireNotNull(muxer).stop()
         muxing = false
     }

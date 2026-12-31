@@ -36,7 +36,7 @@ private fun Party.calendarDraft() = Intent(Intent.ACTION_INSERT, CalendarContrac
 }
 
 @Composable
-internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, onSignIn: () -> Unit = {}, onDismiss: () -> Unit) {
+internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, onRun: () -> Unit = {}, onSignIn: () -> Unit = {}, onDismiss: () -> Unit) {
     val party = state.parties.firstOrNull { it.id == original.id } ?: original
     val crew = state.crews.firstOrNull { it.id == party.crewId }
     val context = LocalContext.current
@@ -157,7 +157,27 @@ internal fun PartyDialog(state: AppState, original: Party, actions: AppActions, 
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(if (party.kind == PartyKind.LOCAL) "현장 러닝" else "각자의 장소에서 함께 뛰기",
                             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                        SmallNote("러닝 탭에서 각자 기록을 시작해요. 파티 참가만으로 GPS 위치가 공유되지는 않아요.")
+                        if ((party.joined || party.isOrganizer) && !party.cancelled && crew?.joined == true) {
+                            val km = party.distanceKm
+                            val goal = if (km.isFinite() && km.toInt().toDouble() == km)
+                                RunGoal.fromStorage("DISTANCE",km.toInt()) else null
+                            Button(onClick = {
+                                val current = latestState.parties.firstOrNull { it.id == party.id && !it.cancelled && (it.joined || it.isOrganizer) }
+                                if (current != null && latestContext === interactionContext) {
+                                    if (latestState.activeRun.phase == RunPhase.IDLE && latestState.indoorTimer == null) {
+                                        actions.setRunInterval(null)
+                                        actions.setRunGoal(goal)
+                                    }
+                                    onDismiss()
+                                    onRun()
+                                }
+                            },modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Text(if (state.activeRun.phase != RunPhase.IDLE || state.indoorTimer != null) "러닝으로 돌아가기"
+                                    else (goal?.let { "${it.label} " } ?: "")+"러닝 준비")
+                            }
+                            SmallNote("일정 알림은 내 캘린더에서 정할 수 있어요. 완주 후 파티 채팅에서 직접 기록을 인증해요.")
+                        }
+                        SmallNote("파티 참가만으로 GPS 위치가 공유되지는 않아요.")
                     }
                     if (!party.cancelled && crew != null && !party.isOrganizer && party.joined) {
                         TextButton(shape = RunmoniShapes.Action, onClick = { if (!state.signedIn) onSignIn() else actions.leaveParty(party.id) },

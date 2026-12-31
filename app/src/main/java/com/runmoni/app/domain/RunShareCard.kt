@@ -114,6 +114,8 @@ data class RunShareContent private constructor(
     val duration: String,
     val pace: String,
     val interrupted: Boolean,
+    val indoor: Boolean,
+    val timeOnly: Boolean,
 ) {
     companion object {
         /** Invalid/in-progress records return null. Older completed records may have elapsedDurationMillis=0. */
@@ -130,7 +132,9 @@ data class RunShareContent private constructor(
             if (distance.length > 18 || duration.length > 16 || pace.length > 16) return null
             val date = Instant.ofEpochMilli(record.startedAtMillis).atZone(zoneId)
                 .format(DateTimeFormatter.ofPattern("yyyy.MM.dd (E)", Locale.KOREAN))
-            return RunShareContent(date, distance, duration, pace, record.interrupted)
+            val timeOnly = (record.indoor != null || record.watchSource != null) && record.distanceMeters == 0.0
+            return RunShareContent(date, if (timeOnly) "" else distance, duration, if (timeOnly) "" else pace,
+                record.interrupted, record.indoor != null, timeOnly)
         }
 
         private fun durationText(millis: Long): String {

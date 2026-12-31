@@ -18,7 +18,14 @@ internal data class RunWidgetActions(
     val needsApp: Boolean = false,
     val resumeNeedsApp: Boolean = false,
     val indoorRunning: Boolean? = null,
+    val indoorClock: IndoorWidgetTime? = null,
 )
+
+internal data class IndoorWidgetTime(val accumulated: Long, val since: Long?, val boot: Int) {
+    fun current(bootCount: Int, elapsed: Long): Boolean =
+        accumulated in 0L..86_400_000L && (since == null || boot >= 0 && bootCount == boot && since in 0L..elapsed)
+    val base get() = since?.minus(accumulated)
+}
 
 /** Only the last widget metrics. No locations, route, profile, or credentials. */
 internal data class RunWidgetSnapshot(

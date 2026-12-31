@@ -5,12 +5,18 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -35,7 +41,8 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private data class Scan(val picture: Bitmap, val result: Treadmill.Reading, val taken: Long?)
+private data class Scan(val picture: Bitmap, val result: Treadmill.Reading, val taken: Long?,
+    val regions: Map<String, Rect>)
 
 @Composable
 internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, error: Boolean,
@@ -43,8 +50,10 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val id = rememberSaveable { timer?.id ?: UUID.randomUUID().toString() }
-    var finish by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
-    var rawTime by rememberSaveable { mutableStateOf(timer?.let { Treadmill.time(it.accumulated/1000) }.orEmpty()) }
+    val originalFinish = rememberSaveable { System.currentTimeMillis() }
+    val originalTime = rememberSaveable { timer?.let { Treadmill.time(it.accumulated/1000) }.orEmpty() }
+    var finish by rememberSaveable { mutableLongStateOf(originalFinish) }
+    var rawTime by rememberSaveable { mutableStateOf(originalTime) }
     var distance by rememberSaveable { mutableStateOf("") }
     var miles by rememberSaveable { mutableStateOf(false) }
     var confirmUnit by rememberSaveable { mutableStateOf(false) }
@@ -53,7 +62,9 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
     var heart by rememberSaveable { mutableStateOf("") }
     var incline by rememberSaveable { mutableStateOf("") }
     var extra by rememberSaveable { mutableStateOf(false) }
-    var picture by remember { mutableStateOf<Bitmap?>(null) }
+    var accepted by remember { mutableStateOf<Scan?>(null) }
+    val picture = accepted?.picture
+    var zoom by remember { mutableStateOf(false) }
     var recognized by rememberSaveable { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
@@ -81,13 +92,13 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
         (heart.isBlank() || metrics.heartRate != null) && (incline.isBlank() || metrics.incline != null)
     fun back() {
         if (busy) return
-        if (recognized || distance.isNotBlank() || timer == null && rawTime.isNotBlank() ||
+        if (finish != originalFinish || rawTime != originalTime || distance.isNotBlank() ||
             kcal.isNotBlank() || heart.isNotBlank() || incline.isNotBlank()) discard = true else close()
     }
     BackHandler { back() }
     fun applyScan(scan: Scan) {
         val result = scan.result
-        picture = scan.picture
+        accepted = scan
         recognized = true
         scan.taken?.let { finish = it }
         result.time?.let { rawTime = it }
@@ -122,11 +133,12 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                     taken?.takeIf { it in 1..System.currentTimeMillis() }
                 } else null
                 val bitmap = TreadmillReader.load(context,uri)
-                val result = TreadmillReader.recognize(bitmap)
+                val detection = TreadmillReader.detect(bitmap)
+                val result = detection.result
                 if (result.count > 0) {
                     val hasInput = recognized || rawTime.isNotBlank() || distance.isNotBlank() ||
                         kcal.isNotBlank() || heart.isNotBlank() || incline.isNotBlank()
-                    val scan = Scan(bitmap, result, if (hasInput) null else photoDate)
+                    val scan = Scan(bitmap, result, if (hasInput) null else photoDate, detection.regions)
                     if (hasInput) review = scan else applyScan(scan)
                 } else message = "숫자를 구분하지 못했어요. 입력값을 유지했어요. 직접 입력하거나 다시 촬영하세요."
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -168,7 +180,15 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
         Box(Modifier.weight(1f)) {
             ScreenContent(spacing = 12.dp,topPadding = 8.dp) {
                 if (photo) {
-                    picture?.let { Image(it.asImageBitmap(),"러닝머신 화면",Modifier.fillMaxWidth().heightIn(max = 188.dp)) }
+                    picture?.let {
+                        val title = when {
+                            rawTime.isNotBlank() && distance.isBlank() -> "거리만 확인해 주세요"
+                            else -> "인식한 기록을 확인해 주세요"
+                        }
+                        Text(title, style = MaterialTheme.typography.headlineSmall)
+                        Image(it.asImageBitmap(), "러닝머신 사진 확대", Modifier.fillMaxWidth().heightIn(max = 188.dp)
+                            .clickable { zoom = true })
+                    }
                     if (picture == null) SmallNote("시간과 거리, 단위가 함께 보이게 촬영하세요. 사진은 기기에서만 분석해요.")
                     Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton({
@@ -195,17 +215,21 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                     if (enabled) DatePickerDialog(context,{ _,y,m,d ->
                         TimePickerDialog(context,{ _,h,min ->
                             dateSet = true
-                            finish = LocalDate.of(y,m+1,d).atTime(h,min).atZone(zone).toInstant().toEpochMilli()
+                            val picked = LocalDate.of(y,m+1,d).atTime(h,min)
+                            val initial = Instant.ofEpochMilli(originalFinish).atZone(zone).toLocalDateTime().withSecond(0).withNano(0)
+                            finish = if (picked == initial) originalFinish else picked.atZone(zone).toInstant().toEpochMilli()
                         },date.hour,date.minute,true).show()
                     },date.year,date.monthValue-1,date.dayOfMonth).apply {
                         datePicker.maxDate = System.currentTimeMillis()
                     }.show()
                 }
                 if (finish > System.currentTimeMillis()) SmallNote("현재보다 이른 시간을 선택하세요.")
+                ScanDetail(accepted, accepted?.result?.time, "시간")
                 IndoorField("운동 시간",rawTime,"indoor_time",enabled,KeyboardType.Number,
                     if (millis > 0) duration(millis) else "예시  3024 → 30분 24초",rawTime.isNotBlank() && millis == 0L) {
                     if (it.length <= 8 && it.all { c -> c.isDigit() || c == ':' }) rawTime = it
                 }
+                ScanDetail(accepted, accepted?.result?.distance, "거리")
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         IndoorField("거리 (선택)",distance,"indoor_distance",enabled,KeyboardType.Decimal,
@@ -221,12 +245,16 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                     else Text("${pace((millis/meters).roundToInt())} /km     ·     ${"%.2f".format(meters*3600/millis)} km/h",
                         style = MaterialTheme.typography.titleLarge)
                 }
+                if (distance.isBlank() && millis > 0) SmallNote("거리는 나중에 추가할 수 있어요. 지금은 시간만 기록해요.")
                 ValueRow("칼로리 · 평균 심박 · 경사",if (extra) "접기" else "선택","indoor_extra") { extra = !extra }
                 if (extra) {
+                    ScanDetail(accepted, accepted?.result?.calories, "칼로리")
                     IndoorField("칼로리",kcal,"indoor_kcal",enabled,KeyboardType.Number,"0~20,000 kcal",
                         kcal.isNotEmpty() && kcal.toIntOrNull() !in 0..20000) { kcal = it.take(5) }
+                    ScanDetail(accepted, accepted?.result?.heart, "평균 심박수")
                     IndoorField("평균 심박수",heart,"indoor_heart",enabled,KeyboardType.Number,"25~250 bpm",
                         heart.isNotEmpty() && heart.toIntOrNull() !in 25..250) { heart = it.take(3) }
+                    ScanDetail(accepted, accepted?.result?.incline, "경사도")
                     IndoorField("경사도",incline,"indoor_incline",enabled,KeyboardType.Text,"−20~50 %",
                         incline.isNotEmpty() && (incline.toDoubleOrNull() ?: 100.0) !in -20.0..50.0) { incline = it.take(6) }
                 }
@@ -237,6 +265,21 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
         Button({ save(command) },Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 56.dp).testTag("indoor_save"),
             enabled = enabled && valid && finish <= System.currentTimeMillis(),shape = RunmoniShapes.Action) {
             Text(when { busy -> "저장 중"; distance.isBlank() -> "시간만 저장"; else -> "기록 저장" })
+        }
+    }
+    if (zoom && picture != null) androidx.compose.ui.window.Dialog(onDismissRequest = { zoom = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        val transform = rememberTransformableState { factor, delta, _ ->
+            scale = (scale * factor).coerceIn(1f, 5f)
+            offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + delta
+        }
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+            Image(picture.asImageBitmap(), "러닝머신 사진", Modifier.fillMaxSize().graphicsLayer(
+                scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y
+            ).transformable(transform))
+            FilledTonalButton({ zoom = false }, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp)) { Text("닫기") }
         }
     }
     review?.let { scan ->
@@ -274,4 +317,108 @@ private fun IndoorField(label: String, value: String, tag: String, enabled: Bool
     TextField(value,{ update(it.trim().replace(',','.')) }, Modifier.fillMaxWidth().testTag(tag),enabled = enabled,
         singleLine = true,label = { Text(label) }, supportingText = { Text(help) },isError = invalid,
         keyboardOptions = KeyboardOptions(keyboardType = type))
+}
+
+@Composable
+internal fun IndoorCorrectionRow(
+    record: RunRecord, history: List<RunRecord>, actions: AppActions, enabled: Boolean,
+) {
+    val info = record.indoor ?: return
+    var editing by rememberSaveable(record.id, info.editedAt) { mutableStateOf(false) }
+    if (info.editedAt != null) {
+        val original = info.originalMeters?.takeIf { it > 0 }?.let { distance(it) + " km" } ?: "거리 없음"
+        SmallNote("첫 기록  ${duration(info.originalMillis ?: 0)} · $original\n마지막 수정  ${dateTime(info.editedAt)}")
+    }
+    ValueRow("시간과 거리 수정", "", "indoor_correct") { if (enabled) editing = true }
+    if (!editing) return
+    val old = Treadmill.time(record.activeDurationMillis / 1000)
+    val initial = if (record.distanceMeters > 0) "%.6f".format(java.util.Locale.ROOT,record.distanceMeters / 1000).trimEnd('0').trimEnd('.') else ""
+    var time by rememberSaveable { mutableStateOf(old) }
+    var input by rememberSaveable { mutableStateOf(initial) }
+    var miles by rememberSaveable { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val entered = if (time.length in 3..6 && time.all(Char::isDigit)) time.padStart(6,'0').chunked(2).joinToString(":") else time
+    val millis = if (time == old) record.activeDurationMillis else (Treadmill.seconds(entered) ?: 0) * 1000
+    val meters = when {
+        input.isBlank() -> 0.0
+        !miles && input == initial -> record.distanceMeters
+        else -> (input.toDoubleOrNull()?.takeIf { it > 0 } ?: -1.0) * if (miles) 1609.344 else 1000.0
+    }
+    val edit = IndoorCommand.Correct(record.id, info.editedAt, millis, meters)
+    val start = record.finishedAtMillis - millis - (record.elapsedDurationMillis - record.activeDurationMillis).coerceAtLeast(0)
+    val valid = edit.valid() && start > 0
+    val changed = millis != record.activeDurationMillis || meters != record.distanceMeters
+    val month = remember(start) { YearMonth.from(Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault())) }
+    val peers = remember(history, record.id, month) { history.filter {
+        it.id != record.id && YearMonth.from(Instant.ofEpochMilli(it.startedAtMillis).atZone(ZoneId.systemDefault())) == month
+    } }
+    fun close() {
+        if (!busy) {
+            if (changed) discard = true else editing = false
+        }
+    }
+    TrainingSheet("실내 기록 수정", ::close, footer = {
+        if (failed) Text("저장하지 못했어요. 진행 중인 운동이나 변경된 기록이 있는지 확인하세요.",color = MaterialTheme.colorScheme.error)
+        Button({
+            busy = true
+            scope.launch {
+                try {
+                    failed = !actions.indoor(edit)
+                    if (!failed) editing = false
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { failed = true }
+                finally { busy = false }
+            }
+        }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("indoor_correct_save"), enabled = changed && valid && enabled && !busy) {
+            Text(if (busy) "저장 중" else "수정 적용")
+        }
+    }) {
+        val before = if (record.distanceMeters > 0) "${distance(record.distanceMeters)} km" else "거리 없음"
+        SmallNote("기존 기록  ${duration(record.activeDurationMillis)} · $before")
+        Spacer(Modifier.height(12.dp))
+        IndoorField("운동 시간",time,"indoor_correct_time",!busy,KeyboardType.Number,
+            if (millis > 0) duration(millis) else "예시 3024 → 30분 24초",millis == 0L) {
+            if (it.length <= 8 && it.all { c -> c.isDigit() || c == ':' }) time = it
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                IndoorField("거리", input, "indoor_correct_distance", !busy, KeyboardType.Decimal,
+                    "비우면 시간만 저장",meters < 0) { if (it.length <= 10) input = it }
+            }
+            InlineChoice("km", !miles, "edit_km", !busy) { miles = false }
+            InlineChoice("mi", miles, "edit_mi", !busy) { miles = true }
+        }
+        if (valid) {
+            Text(if (meters > 0) "${distance(meters)} km · ${pace((millis / meters).roundToInt())} /km" else "시간만 기록",
+                style = MaterialTheme.typography.titleLarge)
+            SmallNote("${month.monthValue}월 전체 합계  ${distance(peers.sumOf { it.distanceMeters } + meters)} km · ${duration(peers.sumOf { it.activeDurationMillis } + millis)}")
+        } else SmallNote("거리와 시간, 단위를 다시 확인하세요.")
+        if (valid && start != record.startedAtMillis)
+            SmallNote("종료 시각을 유지하고 시작 시각을 ${dateTime(start)}로 조정해요.")
+        SmallNote("최초 시간과 거리는 이 기기에 남아요.")
+    }
+    if (discard) DismissibleAlertDialog({ discard = false }, title = { Text("수정을 취소할까요?") },
+        text = { Text("기존 기록을 그대로 유지해요.") },
+        confirmButton = { TextButton({ editing = false }) { Text("수정 취소") } },
+        dismissButton = { TextButton({ discard = false }) { Text("계속 수정") } })
+}
+
+@Composable
+private fun ScanDetail(scan: Scan?, value: String?, label: String) {
+    if (scan == null || value == null) return
+    val region = scan.regions[value] ?: return
+    val crop = remember(scan, value) {
+        val source = scan.picture
+        val bounds = Rect(region).apply { inset(-height()/2, -height()/4) }
+        if (bounds.intersect(0,0,source.width,source.height))
+            Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width(), bounds.height())
+        else null
+    } ?: return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Image(crop.asImageBitmap(), "사진 속 $label", Modifier.widthIn(max = 150.dp).height(44.dp))
+        SmallNote("사진에서 읽은 $label")
+    }
 }

@@ -10,6 +10,11 @@ class RunEngine {
     private var lastPoint: TrackPoint? = null
     private var lastClockMillis: Long? = null
     private val recent = ArrayDeque<Pair<Double, Long>>()
+    // A stationary fix can wander several metres. Keep raw consecutive edges
+    // for validation and lap anchors, but only count net progress out of a small
+    // accuracy-bounded neighbourhood. Never bridge a pause or signal break.
+    private var distanceAnchor: TrackPoint? = null
+    private val pendingEdges = ArrayDeque<TrackPoint>()
     val splits = mutableListOf<KmSplit>()
     internal val lapAnchors = mutableListOf<RunLapAnchor>()
     private var previousSplitTime = 0L
@@ -22,7 +27,7 @@ class RunEngine {
         splits.clear(); splits.addAll(restoredSplits)
         lapAnchors.clear(); lapAnchors.addAll(restoredAnchors)
         previousSplitTime = splits.sumOf { it.durationMillis }
-        lastPoint = null; lastClockMillis = null; recent.clear()
+        lastPoint = null; distanceAnchor = null; pendingEdges.clear(); lastClockMillis = null; recent.clear()
     }
 
     fun tick(monotonicMillis: Long, running: Boolean) {
@@ -35,7 +40,7 @@ class RunEngine {
         lastClockMillis = monotonicMillis
     }
 
-    fun breakSegment() { segment++; lastPoint = null; recent.clear() }
+    fun breakSegment() { segment++; lastPoint = null; distanceAnchor = null; pendingEdges.clear(); recent.clear() }
 
     fun addPoint(raw: TrackPoint): TrackPoint {
         val point = raw.copy(segment = segment)
@@ -52,24 +57,52 @@ class RunEngine {
                 breakSegment(); lastPoint = point.copy(segment = segment)
                 return lastPoint!!
             }
-            val delta = haversineMeters(before.latitude, before.longitude, point.latitude, point.longitude)
-            if (delta / (deltaMillis / 1000.0) > 8.0) {
+            val edge = haversineMeters(before.latitude, before.longitude, point.latitude, point.longitude)
+            if (edge / (deltaMillis / 1000.0) > 8.0) {
                 breakSegment(); lastPoint = point.copy(segment = segment); return lastPoint!!
             }
+            val origin = distanceAnchor ?: before
+            pendingEdges.addLast(before)
+            if (pendingEdges.size > 20) pendingEdges.removeFirst()
+            val movement = haversineMeters(origin.latitude, origin.longitude, point.latitude, point.longitude)
+            val radius = (min(origin.accuracyMeters, point.accuracyMeters) * .52).coerceIn(2.0, 4.1)
+            val delta = if (movement > radius) movement else 0.0
             val beforeDistance = distanceMeters
             distanceMeters += delta
-            recent.addLast(delta to deltaMillis)
+            // Distribute a confirmed displacement over its actual sample times.
+            // Otherwise walking pace oscillates at the confirmation threshold.
+            recent.addLast(0.0 to deltaMillis)
+            if (delta > 0.0) {
+                val first = (recent.size - pendingEdges.size).coerceAtLeast(0)
+                val millis = (first until recent.size).sumOf { recent[it].second }
+                for (i in first until recent.size) {
+                    val span = recent[i].second
+                    recent[i] = delta * span / millis to span
+                }
+            }
             while (recent.size > 10) recent.removeFirst()
             while ((splits.size + 1) * 1000.0 <= distanceMeters) {
                 val boundary = (splits.size + 1) * 1000.0
                 val fraction = if (delta > 0) ((boundary - beforeDistance) / delta).coerceIn(0.0, 1.0) else 1.0
-                val atTime = (activeDurationMillis - deltaMillis * (1.0 - fraction)).toLong().coerceAtLeast(previousSplitTime)
+                // Locate the edge which crossed this boundary. If a long
+                // stationary spell evicted older samples, use the oldest retained edge.
+                val crossing = boundary - beforeDistance
+                fun fromStart(p: TrackPoint) = haversineMeters(origin.latitude, origin.longitude, p.latitude, p.longitude)
+                val start = pendingEdges.lastOrNull { fromStart(it) < crossing } ?: pendingEdges.first()
+                val end = pendingEdges.getOrNull(pendingEdges.indexOf(start) + 1) ?: point
+                val span = fromStart(end) - fromStart(start)
+                val position = if (span > 0) ((crossing - fromStart(start)) / span).coerceIn(0.0, 1.0) else fraction
+                val since = (point.recordedAtMillis - end.recordedAtMillis) +
+                    (end.recordedAtMillis - start.recordedAtMillis) * (1.0 - position)
+                val atTime = (activeDurationMillis - since).toLong().coerceAtLeast(previousSplitTime)
                 splits += KmSplit(splits.size + 1, atTime - previousSplitTime)
-                val anchor = RunLapAnchor(splits.size, before.sequence, point.sequence, fraction)
+                val anchor = RunLapAnchor(splits.size, start.sequence, end.sequence, position)
                 if (anchor.valid()) lapAnchors += anchor
                 previousSplitTime = atTime
             }
+            if (delta > 0) { distanceAnchor = point; pendingEdges.clear() }
         }
+        if (distanceAnchor == null) distanceAnchor = before ?: point
         lastPoint = point
         return point
     }

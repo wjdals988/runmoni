@@ -160,25 +160,19 @@ internal fun HomeDepartureWeather(state: RunningWeatherState, nowMillis: Long, o
     val advice = weatherAdvice(state, nowMillis)
     Column(modifier.fillMaxWidth().testTag("home_departure_weather")
         .then(if (state.snapshot != null) Modifier.padding(top = 8.dp, bottom = 8.dp) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (forecast != null) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("기온", style = MaterialTheme.typography.labelSmall, color = RunmoniColors.Muted)
-                    WeatherTemperature(forecast.temperatureC, MaterialTheme.typography.headlineSmall)
-                }
-                if (assessment != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("러닝 환경", style = MaterialTheme.typography.labelSmall, color = RunmoniColors.Muted)
-                    EnvironmentScore(assessment, environmentTint(assessment.band), compact = true)
-                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                WeatherTemperature(forecast.temperatureC, MaterialTheme.typography.titleMedium)
+                if (assessment != null) Text("${assessment.score}점", color = environmentTint(assessment.band),
+                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("home_environment_score"))
             }
         }
         if (assessment != null) {
-            Text(assessment.headline, style = MaterialTheme.typography.titleSmall,
+            Text(assessment.headline, style = MaterialTheme.typography.bodySmall,
                 color = RunmoniColors.Navy, modifier = Modifier.testTag("home_running_guidance"))
         } else if (advice != null) {
-            Text(advice.headline, style = MaterialTheme.typography.titleSmall,
+            Text(advice.headline, style = MaterialTheme.typography.bodySmall,
                 color = if (advice.caution == WeatherCaution.HIGH) RunmoniColors.CoralInk else RunmoniColors.Navy,
                 modifier = Modifier.testTag("home_running_guidance"))
         } else if (forecast == null) {

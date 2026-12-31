@@ -269,6 +269,33 @@ class RunningKitRendererTest {
         }
     }
 
+    /** Overlay fixed sight lines for the eye, shoulder and waistband. Inspect at 1x and 1/4x. */
+    @Test fun sixKitsInMotion() {
+        val renderer = ApprovedAvatarRenderer(context)
+        val kits = listOf(RunningSet.NIGHT,RunningSet.TRAIL,RunningSet.WEDDING,
+            RunningSet.PACE,RunningSet.BEACH,RunningSet.RAIN)
+        val dir = java.io.File(context.cacheDir, "stride-review").apply { mkdirs() }
+        val sheet = Bitmap.createBitmap(256*6,384*2,Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet)
+        val guide = android.graphics.Paint().apply { color = 0x704099bd; strokeWidth = 1f }
+        val pixels = IntArray(256*384)
+        for (frame in 0 until Stride.COUNT) {
+            canvas.drawColor(0xfff7f3ef.toInt())
+            for ((column, kit) in kits.withIndex()) for (gender in AvatarGender.entries) {
+                val style = AvatarStyle(gender = gender,costume = kit.costume,eyewear = 1)
+                val image = renderer.renderStride(frame,style)
+                image.getPixels(pixels,0,256,0,0,256,384)
+                for (level in listOf(119,182,240)) {
+                    assertTrue("$kit $gender frame $frame at $level", (65..211).any { pixels[level*256+it] ushr 24 > 160 })
+                    val y = level+384f*gender.spriteRow
+                    canvas.drawLine(column*256f,y,column*256f+256f,y,guide)
+                }
+                canvas.drawBitmap(image,column*256f,gender.spriteRow*384f,null)
+            }
+            java.io.File(dir,"$frame.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG,100,it) }
+        }
+    }
+
     @Test fun jointContactSheets() {
         val renderer = ApprovedAvatarRenderer(context)
         val dir = java.io.File(context.cacheDir, "joints").apply { mkdirs() }

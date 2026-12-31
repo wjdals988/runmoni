@@ -93,6 +93,34 @@ class RunVideoEncoderTest {
         }
     }
 
+    @Test fun consentedAacUsesOnlyTheTrimmedWindowAtTheOriginalRate() = runBlocking {
+        val input = source()
+        val output = File(directory,"with-audio.mp4")
+        try {
+            val uri = Uri.fromFile(input)
+            val clip = inspectRunVideoInput(context,uri)
+            assertTrue(clip.hasAudio)
+            assertTrue(!clip.supports30)
+            RunVideoEncoder(context).encode(output, RunVideoMode.FOOTAGE, painter(emptyList()), uri,
+                1_250L, 1_000L, true, audio = true) {}
+            withTracks(output) { extractor ->
+                assertEquals(2, extractor.trackCount)
+                val audio = (0 until extractor.trackCount).single {
+                    extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC
+                }
+                extractor.selectTrack(audio)
+                assertTrue(extractor.sampleTime in 0L..50_000L)
+                var last = -1L
+                while (extractor.sampleTime >= 0L) {
+                    assertTrue(extractor.sampleTime in (last+1)..999_999L)
+                    last = extractor.sampleTime
+                    if (!extractor.advance()) break
+                }
+                assertTrue(last > 900_000L)
+            }
+        } finally { input.delete(); output.delete() }
+    }
+
     @Test fun retainedMp4sStillContainTheExpectedRenderedPixels() {
         assumeTrue("Use -e verifyRetainedRunVideos true to validate the previously generated app-cache files",
             InstrumentationRegistry.getArguments().getString("verifyRetainedRunVideos") == "true")

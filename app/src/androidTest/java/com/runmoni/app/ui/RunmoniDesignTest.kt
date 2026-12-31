@@ -252,7 +252,8 @@ class RunmoniDialogDesignTest : RunmoniDesignTestBase() {
             override fun closeChat() { closes++ }
         }
         compose.setContent { RunmoniTheme { ChatScreen(state.value, actions) } }
-        compose.onNodeWithText("이전 메시지 2 · 함께 달릴 일정을 이야기해요").performScrollTo()
+        compose.onNodeWithTag("chat_history").performScrollToIndex(1)
+        compose.onNodeWithText("이전 메시지 2 · 함께 달릴 일정을 이야기해요").assertIsDisplayed()
         val before = compose.onNodeWithTag("chat_history").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
         compose.runOnIdle { state.value = state.value.copy(messages = state.value.messages + ChatMessage("new-message", room, "테스트 러너", "새 메시지", now + 100)) }
         compose.onNodeWithTag("chat_jump_latest").assertIsDisplayed()

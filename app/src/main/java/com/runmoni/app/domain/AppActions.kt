@@ -8,6 +8,8 @@ interface AppActions {
     fun setDiscoveryBounds(bounds: RouteMapBounds) {}
     fun refreshRunners() {}
     fun checkNickname(name: String) {}
+    fun confirmLocationScope(runId: String, adultConfirmed: Boolean, requestNonce: Long, once: Boolean) =
+        confirmPublicLocation(runId, adultConfirmed, requestNonce)
     fun confirmPublicLocation(runId: String, adultConfirmed: Boolean, requestNonce: Long) {}
     fun dismissSharingConsent(requestNonce: Long) {}
     fun startEntryGoogleSignIn() {}
@@ -15,6 +17,7 @@ interface AppActions {
     fun openRunNotificationSettings() {}
     fun addRunWidget() {}
     fun consumeRunNavigation(token: Long) {}
+    fun planIndoor(goal: RunGoal?, interval: RunIntervalPlan?, open: Boolean = true) {}
     suspend fun indoor(command: IndoorCommand): Boolean = false
     fun startRun()
     fun pauseRun()
@@ -31,6 +34,7 @@ interface AppActions {
     fun setLapPaceGuidance(enabled: Boolean) {}
     fun setLapVibration(enabled: Boolean) {}
     fun setRunGoal(goal: RunGoal?) {}
+    fun planOutdoor(plan: OutdoorTraining?) {}
     fun setRunInterval(interval: RunIntervalPlan?) {}
     fun saveRunTraining(preset: RunTrainingPreset) {}
     fun loadRunTraining(preset: RunTrainingPreset) {}
@@ -53,6 +57,7 @@ interface AppActions {
     fun deleteRun(id: String)
     suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean = false
     fun exportRun(id: String)
+    fun exportProtectedRun(id: String, radius: Int) {}
     fun canShareRun(record: RunRecord): Boolean = false
     fun canShareRunVideo(record: RunRecord, avatar: AvatarStyle): Boolean = canShareRun(record)
     fun configureServer(url: String)

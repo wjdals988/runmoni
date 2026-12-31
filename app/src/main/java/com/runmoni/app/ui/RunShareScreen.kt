@@ -101,7 +101,7 @@ internal enum class ShareExportDestination { Gallery, Chooser }
 /** An editor owns only its transient photo/draft. It never changes the record, wallet or avatar. */
 @Composable
 internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: String,
-    recordAvailable: Boolean, authorize: () -> Boolean, onOpenVideo: (() -> Unit)? = null, onBack: () -> Unit) {
+    recordAvailable: Boolean, authorize: () -> Boolean, onOpenVideo: (() -> Unit)? = null, session: ShareSession = rememberShareSession(record), onBack: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
@@ -115,8 +115,9 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     var photo by remember { mutableStateOf<SharePhoto?>(null) }
     var photoLoading by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf<String?>(null) }
-    var avatarImage by remember(avatar) { mutableStateOf<Bitmap?>(null) }
-    var avatarError by remember(avatar) { mutableStateOf(false) }
+    val shownAvatar = if (session.original.value) record.finishLook ?: avatar else avatar
+    var avatarImage by remember(shownAvatar) { mutableStateOf<Bitmap?>(null) }
+    var avatarError by remember(shownAvatar) { mutableStateOf(false) }
     var rendered by remember { mutableStateOf<RenderedShare?>(null) }
     var renderError by remember { mutableStateOf<String?>(null) }
     var operationError by remember { mutableStateOf<String?>(null) }
@@ -129,7 +130,8 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     var exportJob by remember { mutableStateOf<Job?>(null) }
     val available by rememberUpdatedState(recordAvailable)
     val content = remember(record) { RunShareContent.from(record) }
-    var radius by rememberSaveable(record.id) { mutableIntStateOf(RoutePrivacy.DEFAULT) }
+    var unprotected by remember(record.id) { mutableStateOf(false) }
+    val radius = if (unprotected) 0 else session.radius.intValue
     val preparedRoute = protectedCourse(record,radius)
     val outline = preparedRoute?.outline
     val normalized = draft.normalized().copy(showRoute = draft.showRoute && outline != null)
@@ -157,10 +159,10 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         lifecycle.addObserver(observer)
         onDispose { alive = false; operation++; exportJob?.cancel(); lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(avatar) {
+    LaunchedEffect(shownAvatar) {
         try {
             // The airborne stride keeps both shoes and the front of the outfit visible.
-            avatarImage = withContext(Dispatchers.Default) { avatarBitmap(context, avatar, 0, running = true) }
+            avatarImage = withContext(Dispatchers.Default) { avatarBitmap(context, shownAvatar, 0, running = true) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { avatarError = true }
     }
@@ -235,7 +237,10 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         exportDestination = if (toGallery) ShareExportDestination.Gallery else ShareExportDestination.Chooser
         operationError = null; message = null
         // These immutable values describe the exact preview, not a later selection.
-        val summary = content?.let { "runmoni · ${it.distance} km · ${it.duration} · ${it.pace} /km" }.orEmpty()
+        val summary = content?.let {
+            val title = if (it.indoor) "runmoni · 실내 러닝" else "runmoni"
+            if (it.timeOnly) "$title · ${it.duration}" else "$title · ${it.distance} km · ${it.duration} · ${it.pace} /km"
+        }.orEmpty()
         exportJob = scope.launch {
             try {
                 if (toGallery) {
@@ -309,7 +314,7 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         }, onSave = { export(true) }, onShare = { export(false) }, onBack = onBack,
         previewDescription = preview?.input?.let { frame ->
             val run = frame.content
-            listOf("공유 이미지 미리보기", "거리 ${run.distance} km, 러닝 시간 ${run.duration}, 평균 페이스 ${run.pace} /km",
+            listOf("공유 이미지 미리보기", if (run.timeOnly) (if (run.indoor) "실내 러닝 " else "러닝 시간 ") + run.duration else "거리 ${run.distance} km, 러닝 시간 ${run.duration}, 평균 페이스 ${run.pace} /km",
                 run.date.takeIf { frame.draft.showDate }, frame.name.takeIf { it.isNotBlank() },
                 "경로 윤곽 포함".takeIf { frame.route != null },
                 frame.draft.caption.takeIf { it.isNotBlank() })
@@ -319,10 +324,11 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         previewDraft = preview?.input?.draft ?: draft,
         exportError = operationError,
         exportDestination = exportDestination,
+        lookPicker = { LookPicker(record, session, it) },
         protection = preparedRoute, radius = radius, onRadius = { next ->
             if (exportDestination == null && alive && available) {
                 editRevision++
-                radius = next
+                unprotected = next == 0; if (next > 0) session.radius.intValue = next
                 if (next == 0) draft = draft.copy(showRoute = false)
                 operationError = null
                 message = null
@@ -342,7 +348,7 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
     previewDraft: RunShareDraft = draft, exportError: String? = null, exportDestination: ShareExportDestination? = null,
     photoTransformReady: Boolean = photoPresent, routeAvailable: Boolean = false, routePreparing: Boolean = false,
     onOpenVideo: (() -> Unit)? = null, protection: ProtectedCourse? = null,
-    radius: Int = RoutePrivacy.DEFAULT, onRadius: ((Int) -> Unit)? = null) {
+    radius: Int = RoutePrivacy.DEFAULT, onRadius: ((Int) -> Unit)? = null, lookPicker: @Composable (Boolean) -> Unit = {}) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     val latestTransform by rememberUpdatedState(onTransform)
@@ -436,8 +442,9 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                 onDraft(draft.copy(showRoute = it))
                             }
                         }
+                        if (draft.showAvatar) lookPicker(editable)
                         if (onRadius != null && protection?.originalAvailable == true) {
-                            RoutePrivacyControl(radius, protection, editable, onRadius)
+                            RoutePrivacyControl(radius, protection, editable, choose = onRadius)
                         } else Text(when {
                             routeAvailable -> "코스 모양으로 위치를 알아볼 수 있어요."
                             routePreparing -> "저장된 코스를 확인하고 있어요."
@@ -515,7 +522,7 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                                     enabled = editable, modifier = Modifier.fillMaxWidth().testTag("run_share_caption"))
                             }
                             else -> {
-                                ToggleRow("내 미니미", "현재 착용한 옷차림을 넣어요.", draft.showAvatar,
+                                ToggleRow("내 미니미", "선택한 옷차림을 넣어요.", draft.showAvatar,
                                     { onDraft(draft.copy(showAvatar = it)) }, editable, "run_share_avatar")
                                 if (draft.showAvatar) {
                                     SharePropertyHeading("크기", "${(draft.avatarScale.coerceIn(.65f, 1.5f) * 100).toInt()}%")

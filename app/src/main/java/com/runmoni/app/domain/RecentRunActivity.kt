@@ -4,7 +4,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-data class RecentRunDay(val date: LocalDate, val distanceMeters: Double, val runCount: Int, val activeDurationMillis: Long)
+data class RecentRunDay(val date: LocalDate, val distanceMeters: Double, val runCount: Int, val activeDurationMillis: Long,
+    val timeOnly: Boolean = false)
+internal fun RunRecord.lacksMeasuredDistance() = distanceMeters == 0.0 && (indoor != null || watchSource != null)
 enum class RecentRunAvailability { READY, CACHED, LOADING, UNAVAILABLE }
 data class RecentRunTotals(val distanceMeters: Double, val runCount: Int, val activeDurationMillis: Long)
 data class RecentRunActivity(
@@ -55,7 +57,8 @@ fun recentRunActivity(records: List<RunRecord>, today: LocalDate, zone: ZoneId,
     val days = (0L..6L).map { offset ->
         val date = first.plusDays(offset)
         val dailyRuns = relevant[date].orEmpty()
-        RecentRunDay(date, dailyRuns.sumOf { it.distanceMeters }, dailyRuns.size, dailyRuns.sumOf { it.activeDurationMillis })
+        RecentRunDay(date, dailyRuns.sumOf { it.distanceMeters }, dailyRuns.size, dailyRuns.sumOf { it.activeDurationMillis },
+            dailyRuns.isNotEmpty() && dailyRuns.all { it.lacksMeasuredDistance() })
     }
     return RecentRunActivity(days, availability, RecentRunTotals(weeklyDistance, runs.size, weeklyDuration), latest)
 }

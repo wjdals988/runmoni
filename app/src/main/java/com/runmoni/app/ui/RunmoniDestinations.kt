@@ -53,7 +53,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, onRecord: (RunRecord) -> Unit, onParty: (Party) -> Unit = { onCrew() }, onRetrySave: () -> Unit = {}, onWeather: () -> Unit = {}, onWeatherEntry: () -> Unit = {}) {
+internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, onRecord: (RunRecord) -> Unit, onParty: (Party) -> Unit = { onCrew() }, onRetrySave: () -> Unit = {}, onWeather: () -> Unit = {}, onWeatherEntry: () -> Unit = {}, actions: AppActions? = null, onCloset: (() -> Unit)? = null) {
     val homeClock = rememberHomeClock()
     val zone = ZoneId.systemDefault()
     val today = java.time.Instant.ofEpochMilli(homeClock).atZone(zone).toLocalDate()
@@ -69,72 +69,58 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
     val hasForecast = state.weather.snapshot != null
     val forecastStillPresent by rememberUpdatedState(hasForecast)
     val activeRun = state.activeRun.takeIf { it.id.isNotBlank() && it.phase != RunPhase.IDLE }
-    ScreenContent(spacing = RunmoniLayout.SectionGap, topPadding = RunmoniLayout.ContentGap) {
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    if (actions != null) page?.let {
+        TrainingHub(it, state, actions, onDismiss = { page = null }, onRun = onRun, onRecord = onRecord)
+    }
+    ScreenContent(spacing = RunmoniLayout.ContentGap, topPadding = RunmoniLayout.ContentGap) {
         if (activeRun != null) HomeActiveRun(activeRun, state.runPersistence, onRun)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val besideAvatar = maxWidth >= 240.dp && !largeText
-            val avatarWidth = if (maxWidth < 280.dp) 80.dp else 96.dp
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.fillMaxWidth().testTag("home_run_hero")
-                    .padding(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (besideAvatar) {
-                        HomeHeading(homeClock, compact = false)
-                        Row(Modifier.fillMaxWidth().testTag("home_avatar_conditions_row")
-                            .then(if (hasForecast) Modifier.background(RunmoniColors.Paper, RunmoniShapes.Surface)
-                                .padding(end = 12.dp) else Modifier),
-                            verticalAlignment = if (state.weather.snapshot == null) Alignment.CenterVertically else Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            HomeRunnerStage(state.profile.avatar, avatarWidth)
-                            HomeDepartureWeather(state.weather, homeClock, onWeather, Modifier.weight(1f))
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            HomeHeading(homeClock, compact = largeText, modifier = Modifier.weight(1f))
-                            HomeRunnerStage(state.profile.avatar, if (largeText) 48.dp else 80.dp)
-                        }
+        Column(Modifier.fillMaxWidth().testTag("home_run_hero"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (largeText) HomeHeading(homeClock, compact = true)
+            else Row(Modifier.fillMaxWidth().testTag("home_avatar_conditions_row"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                HomeHeading(homeClock, compact = false, modifier = Modifier.weight(1.12f))
+                HomeDepartureWeather(state.weather, homeClock, onWeather, Modifier.weight(1f))
+            }
+            if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }))
+            if (largeText) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")) {
+                HomeDepartureWeather(state.weather, homeClock, onWeather)
+            }
+            if (hasForecast) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(onClick = {
+                    weatherNavigation.launch {
+                        weatherDetails.bringIntoView()
+                        if (forecastStillPresent) weatherHeading.requestFocus()
                     }
+                }, modifier = Modifier.heightIn(min = 48.dp).testTag("home_open_weather_details")) {
+                    Icon(Icons.Outlined.Cloud, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("날씨 자세히")
                 }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (activeRun == null) Button(onClick = onRun, shape = RunmoniShapes.Action,
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = RunmoniColors.Primary, contentColor = RunmoniColors.OnPrimary),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("home_start_run")) {
-                        Icon(Icons.Outlined.DirectionsRun, null, Modifier.size(24.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(when {
-                            state.runPersistence.finishing -> "러닝 저장 상태 보기"
-                            state.activeRun.phase == RunPhase.RECOVERY -> "중단된 러닝 보기"
-                            state.activeRun.phase == RunPhase.IDLE -> "러닝 준비"
-                            else -> "러닝 보기"
-                        },
-                            modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (activeRun == null && state.indoorTimer == null && actions != null &&
+                    RunningEnvironmentScore.from(state.weather, homeClock)?.band in
+                        setOf(RunningEnvironmentBand.CAUTION, RunningEnvironmentBand.POOR)) {
+                    TextButton(onClick = {
+                        actions.planIndoor(state.indoorGoal, state.indoorInterval)
+                        onRun()
+                    }, modifier = Modifier.heightIn(min = 48.dp).testTag("home_indoor")) {
+                        Text("실내 러닝 준비")
                     }
-                    if (hasForecast) TextButton(onClick = {
-                        weatherNavigation.launch {
-                            weatherDetails.bringIntoView()
-                            if (forecastStillPresent) weatherHeading.requestFocus()
-                        }
-                    },
-                        shape = RunmoniShapes.Action, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
-                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).testTag("home_open_weather_details")) {
-                        Icon(Icons.Outlined.Cloud, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("날씨 자세히")
-                    }
-                    if (todayActivity != null) HomeTodaySummary(todayActivity)
-                }
-                // Enlarged text keeps forecast values after the primary and secondary actions.
-                if (!besideAvatar) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")
-                    .then(if (hasForecast) Modifier.background(RunmoniColors.Paper, RunmoniShapes.Surface)
-                        .padding(horizontal = RunmoniLayout.ContentGap) else Modifier)) {
-                    HomeDepartureWeather(state.weather, homeClock, onWeather)
                 }
             }
         }
         RunPersistenceNotice(state.runPersistence, onRetrySave)
-        RecentRunActivitySection(recentActivity, onRecord, Modifier.testTag("home_recent_activity"))
+        if (actions != null && recentActivity.availability == RecentRunAvailability.READY) {
+            WeeklyOverview(state, today, { page = "weekly" }, { page = "shoes" })
+        }
+        if (todayActivity != null) HomeTodaySummary(todayActivity)
+        RecentRunActivitySection(recentActivity, onRecord, Modifier.testTag("home_recent_activity"), shortcuts = {
+            if (onCloset != null) DestinationRow("미니미 옷장", "", Icons.Outlined.Checkroom, onCloset, Modifier.testTag("home_closet"))
+            if (actions != null) {
+                ValueRow("훈련 플랜", "5 km 도전", "home_plan") { page = "plan" }
+                ValueRow("러닝화 관리", "누적 거리", "home_shoes") { page = "shoes" }
+            }
+        })
         if (hasForecast) {
             val hasCurrentForecast = state.weather.currentHomeForecast(homeClock) != null
             var headingFocused by remember { mutableStateOf(false) }
@@ -178,21 +164,13 @@ private fun HomeTodaySummary(activity: RecentRunDay) {
         horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.Route, null, Modifier.size(20.dp), tint = RunmoniColors.Primary)
-            Text("오늘 ${distance(activity.distanceMeters)} km", style = MaterialTheme.typography.titleMedium,
+            Text(if (activity.timeOnly) "오늘 ${duration(activity.activeDurationMillis)}" else "오늘 ${distance(activity.distanceMeters)} km", style = MaterialTheme.typography.titleMedium,
                 color = RunmoniColors.Ink)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.CheckCircleOutline, null, Modifier.size(20.dp), tint = RunmoniColors.Muted)
             Text("${activity.runCount}회 완료", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
         }
-    }
-}
-
-@Composable
-private fun HomeRunnerStage(avatar: AvatarStyle, width: androidx.compose.ui.unit.Dp) {
-    // The outer measured node keeps the existing layout-observation tag; the inner stage is decorative.
-    Box(Modifier.width(width).height(width * 1.5f).testTag("home_avatar")) {
-        StudioAvatarStage(avatar, Modifier.fillMaxSize(), running = true)
     }
 }
 
@@ -229,18 +207,25 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
         1 -> date.year == reference.year && date.month == reference.month
         else -> date.year == reference.year
     }
-    val filteredHistory = remember(state.records, trainingFilter) { trainingFilter.apply(state.records) }
+    var environment by rememberSaveable { mutableStateOf(RunHistoryFilter.ALL) }
+    val trainingJournal = rememberJournal()
+    val filteredHistory = remember(state.records, environment, trainingFilter, trainingJournal) {
+        val matches = environment.apply(state.records)
+        if (trainingFilter == RunHistoryFilter.INTERVAL) matches.filter {
+            it.interval != null || trainingJournal.lesson(it.id)?.lesson == OutdoorLesson.REPEATS
+        } else trainingFilter.apply(matches)
+    }
     val records = remember(filteredHistory, zone, period, reference) {
         filteredHistory.filter { inPeriod(Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()) }
             .sortedByDescending { it.startedAtMillis }
     }
-    val trainingName = when (trainingFilter) {
+    val trainingName = listOfNotNull(when (environment) { RunHistoryFilter.INDOOR -> "실내"; RunHistoryFilter.OUTDOOR -> "야외"; else -> null }, when (trainingFilter) {
         RunHistoryFilter.ALL -> null
         RunHistoryFilter.INDOOR -> "실내 러닝"
         RunHistoryFilter.OUTDOOR -> "야외 러닝"
         RunHistoryFilter.GOAL -> "목표 러닝"
         RunHistoryFilter.INTERVAL -> "인터벌 러닝"
-    }
+    }).joinToString(" · ").ifEmpty { null }
     val historyReady = state.runPersistence.initialized && !state.runPersistence.historyUnavailable
     var pickingDay by rememberSaveable { mutableStateOf(false) }
     if (pickingDay && filteredHistory.isNotEmpty()) {
@@ -264,6 +249,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
     val scope = rememberCoroutineScope()
     ScreenContent(spacing = 24.dp, topPadding = 16.dp) {
         EditorialHeading("", "프로필")
+        WatchImportEntry(state.records)
         // Identity and character editing are one open area, before the record browser.
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -325,6 +311,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                     label = when (period) { 0 -> reference.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일")); 1 -> reference.format(DateTimeFormatter.ofPattern("yyyy년 M월")); else -> "${reference.year}년" },
                     onDay = if (filteredHistory.isEmpty()) null else ({ pickingDay = true }),
                     filter = trainingFilter.takeIf { state.records.isNotEmpty() }, onFilter = { trainingFilter = it },
+                    environment = environment, onEnvironment = { environment = it },
                     onPrevious = { referenceEpoch = when (period) { 0 -> reference.minusDays(1); 1 -> reference.minusMonths(1); else -> reference.minusYears(1) }.toEpochDay() },
                     onNext = { referenceEpoch = when (period) { 0 -> reference.plusDays(1); 1 -> reference.plusMonths(1); else -> reference.plusYears(1) }.toEpochDay() },
                 )
@@ -338,7 +325,9 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 .testTag("history_period_summary"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(trainingName?.let { "$it 총 거리" } ?: "총 거리", style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                 val unavailable = !historyReady && state.records.isEmpty()
-                DistanceNumber((if (unavailable) "—" else distance(records.sumOf { it.distanceMeters })) + " km", RunmoniColors.Ink, maxSize = 48f)
+                if (records.isNotEmpty() && records.all { it.distanceMeters == 0.0 && (it.indoor != null || it.watchSource != null) })
+                    Text("시간만 기록", style = MaterialTheme.typography.headlineMedium)
+                else DistanceNumber((if (unavailable) "—" else distance(records.sumOf { it.distanceMeters })) + " km", RunmoniColors.Ink, maxSize = 48f)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (unavailable) "러닝 —회" else "러닝 ${records.size}회", style = MaterialTheme.typography.titleMedium,
                         color = RunmoniColors.Ink, modifier = Modifier.testTag("history_run_count"))
@@ -346,7 +335,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                         style = MaterialTheme.typography.titleMedium, color = RunmoniColors.Ink,
                         modifier = Modifier.testTag("history_active_duration"))
                 }
-                if (period != 0 && records.isNotEmpty()) PeriodBars(records,reference,zone,period == 2) {
+                if (period != 0 && records.any { it.distanceMeters > 0 }) PeriodBars(records,reference,zone,period == 2) {
                     referenceEpoch = it.toEpochDay()
                     period = if (period == 2) 1 else 0
                 }
@@ -358,7 +347,7 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 if (trainingName != null && state.records.isNotEmpty()) {
                     val title = if (historyReady) "이 기간에 $trainingName 기록이 없어요"
                         else "이 기간에 불러온 $trainingName 기록이 없어요"
-                    if (filteredHistory.isEmpty()) EmptyCard(title, "", "전체 기록 보기") { trainingFilter = RunHistoryFilter.ALL }
+                    if (filteredHistory.isEmpty()) EmptyCard(title, "", "전체 기록 보기") { trainingFilter = RunHistoryFilter.ALL; environment = RunHistoryFilter.ALL }
                     else EmptyCard(title, "", "다른 기록일 선택") { pickingDay = true }
                 } else if (historyReady) {
                     val latestDate = filteredHistory.asSequence().filter { it.startedAtMillis > 0L }
@@ -375,9 +364,13 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                 today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1,
                 zone, cached = !historyReady, onRecord = onRecord)
             if (records.isNotEmpty()) Column(Modifier.fillMaxWidth()) {
-                records.forEachIndexed { index, record ->
+                var visible by rememberSaveable(referenceEpoch, period, environment, trainingFilter) { mutableIntStateOf(24) }
+                records.take(visible).forEachIndexed { index, record ->
                     if (index == 0) Box(Modifier.bringIntoViewRequester(latestRecord)) { RecordRow(record) { onRecord(record) } }
                     else RecordRow(record) { onRecord(record) }
+                }
+                if (visible < records.size) TextButton({ visible += 24 },Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("이전 기록 더 보기 · ${records.size - visible}개 남음")
                 }
             }
         }
@@ -396,7 +389,7 @@ private fun ProfileArtwork(avatar: AvatarStyle) {
 
 @Composable
 private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNext: () -> Unit,
-    onDay: (() -> Unit)?, filter: RunHistoryFilter?, onFilter: (RunHistoryFilter) -> Unit) {
+    onDay: (() -> Unit)?, filter: RunHistoryFilter?, onFilter: (RunHistoryFilter) -> Unit, environment: RunHistoryFilter, onEnvironment: (RunHistoryFilter) -> Unit) {
     val dates: @Composable RowScope.() -> Unit = {
         IconButton(onPrevious, Modifier.size(48.dp).testTag("history_previous")) {
             Icon(Icons.Outlined.ChevronLeft, "이전 기간")
@@ -421,17 +414,26 @@ private fun HistoryPeriodNavigation(label: String, onPrevious: () -> Unit, onNex
                 TextButton({ open = true },Modifier.testTag("history_training_filters"),contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Icon(Icons.Outlined.Tune, "훈련 유형",Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(names.getValue(filter))
+                    Text(listOf(environment,filter).filter { it != RunHistoryFilter.ALL }.joinToString(" · ") { names.getValue(it) }.ifEmpty { "전체" })
                 }
                 DropdownMenu(open, { open = false }) {
-                    Column(Modifier.selectableGroup()) {
-                        names.forEach { (type,name) ->
-                            Row(Modifier.widthIn(min = 152.dp).heightIn(min = 48.dp)
-                                .selectable(type == filter,role = Role.RadioButton) { open = false; onFilter(type) }
-                                .testTag("history_training_${type.name.lowercase()}").padding(horizontal = 16.dp,vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(name,Modifier.weight(1f))
-                                if (filter == type) Icon(Icons.Outlined.Check,null,Modifier.size(18.dp))
+                    listOf(true,false).forEach { indoor ->
+                        val selected = if (indoor) environment else filter
+                        Text(if (indoor) "러닝 환경" else "훈련 유형", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            color = RunmoniColors.Muted, style = MaterialTheme.typography.bodySmall)
+                        Column(Modifier.selectableGroup()) {
+                            val types = if (indoor) listOf(RunHistoryFilter.ALL,RunHistoryFilter.INDOOR,RunHistoryFilter.OUTDOOR)
+                                else listOf(RunHistoryFilter.ALL,RunHistoryFilter.GOAL,RunHistoryFilter.INTERVAL)
+                            types.forEach { type ->
+                                Row(Modifier.widthIn(min = 178.dp).heightIn(min = 48.dp)
+                                    .selectable(type == selected,role = Role.RadioButton) {
+                                        open = false
+                                        if (indoor) onEnvironment(type) else onFilter(type)
+                                    }.testTag(if (indoor && type == RunHistoryFilter.ALL) "history_environment_all" else "history_training_${type.name.lowercase()}")
+                                    .padding(horizontal = 16.dp),verticalAlignment = Alignment.CenterVertically) {
+                                    Text(names.getValue(type),Modifier.weight(1f))
+                                    if (selected == type) Icon(Icons.Outlined.Check,null,Modifier.size(18.dp),tint = RunmoniColors.Coral)
+                                }
                             }
                         }
                     }

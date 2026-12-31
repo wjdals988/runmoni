@@ -21,6 +21,16 @@ class RunnerSharingPreferenceStoreTest {
     private val preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     @After fun cleanup() { context.deleteSharedPreferences(name) }
 
+    @Test fun singleRunCannotFollowTheNextSessionOrProcess() {
+        val store = RunnerSharingPreferenceStore(preferences)
+        assertTrue(store.acceptOnce("u",RunnerSharingPreferenceStore.NEXT_RUN,true))
+        assertEquals("u",store.uidForRun("first"))
+        assertEquals("",store.uidForRun("second"))
+        assertFalse(RunnerSharingPreferenceStore(preferences).enabledFor("u"))
+        store.updateRun("",false)
+        assertFalse(store.enabledFor("u"))
+    }
+
     @Test fun remembersOnlyTheConsentingAccountAcrossStoreRecreation() {
         assertTrue(RunnerSharingPreferenceStore(preferences).accept("owner", true))
         val restored = RunnerSharingPreferenceStore(preferences)

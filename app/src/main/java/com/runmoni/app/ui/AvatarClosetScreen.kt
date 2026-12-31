@@ -53,6 +53,9 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
         "eyewear" to rememberLazyGridState())
     fun wear(look: ClosetLook) {
         actions.equipOutfit(look.costume, look.hat, look.glasses)
+        library.note("costume:${look.costume}")
+        library.note("headwear:${look.hat}")
+        library.note("eyewear:${look.glasses}")
         saved = false
         compare = false
     }
@@ -137,7 +140,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                     }
                     val grid = grids.getValue(slot)
                     key(slot) {
-                        OutfitGrid(avatar, actions, slot, grid, library.favorites,
+                        OutfitGrid(avatar, actions, slot, grid, library,
                             favorite = { id ->
                                 val pin = id !in library.favorites
                                 library.toggleFavorite(id)
@@ -175,7 +178,11 @@ private data class Choice(val id: Int, val name: String, val avatar: AvatarStyle
 
 @Composable
 private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, grid: LazyGridState,
-    favorites: Set<String>, favorite: (String) -> Unit, header: (@Composable () -> Unit)?, modifier: Modifier) {
+    library: ClosetLibrary, favorite: (String) -> Unit, header: (@Composable () -> Unit)?, modifier: Modifier) {
+    val favorites = library.favorites
+    val filters = listOf("전체", "즐겨찾기", "최근 착용", "새 아이템")
+    var filter by rememberSaveable(slot) { mutableIntStateOf(0) }
+    var menu by remember { mutableStateOf(false) }
     val accessories = slot != "costume"
     val current = when (slot) {
         "headwear" -> avatar.runningHeadwear.id
@@ -193,7 +200,16 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
         else -> 25
     }
     // Keep removal first, then favorites and the first four familiar items before the new collection.
-    val ordered = choices.sortedBy { item ->
+    val ordered = choices.filter { item ->
+        val key = "$slot:${item.id}"
+        when(filter) {
+            1 -> key in favorites
+            2 -> key in library.recent
+            3 -> item.id >= newFrom && key !in library.seen
+            else -> true
+        }
+    }.sortedBy { item ->
+        if (filter == 2) return@sortedBy library.recent.indexOf("$slot:${item.id}")
         when {
             item.id == 0 -> 0
             "$slot:${item.id}" in favorites -> 1
@@ -206,6 +222,20 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
         contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (header != null) item(key = "preview", span = { GridItemSpan(maxLineSpan) }) { Column { header() } }
+        item(key = "filter",span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
+                Text(if (ordered.isEmpty()) "표시할 아이템이 없어요" else "${ordered.size}개", Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,color = RunmoniColors.Muted)
+                Box {
+                    TextButton({ menu = true }) { Text(filters[filter] + "  ▾") }
+                    DropdownMenu(menu,{ menu = false }) {
+                        filters.forEachIndexed { i, label ->
+                            DropdownMenuItem(text = { Text(label) },onClick = { filter = i; menu = false })
+                        }
+                    }
+                }
+            }
+        }
         items(ordered, key = { "$slot:${it.id}" }) { item ->
             val selected = item.id == current
             val id = "$slot:${item.id}"
@@ -214,6 +244,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
             Box(Modifier.fillMaxWidth().clip(shape)
                 .then(if (selected) Modifier.border(2.dp, RunmoniColors.Primary, shape) else Modifier)
                 .selectable(selected, role = Role.RadioButton, onClick = {
+                    library.note(id)
                     if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
                 }).testTag("closet_${slot}_${item.id}")) {
                 Column(Modifier.fillMaxWidth()) {
@@ -234,7 +265,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
                         }
                     }
                 }
-                if (item.id >= newFrom) Text("NEW", Modifier.align(Alignment.TopStart).padding(6.dp),
+                if (item.id >= newFrom && id !in library.seen) Text("NEW", Modifier.align(Alignment.TopStart).padding(6.dp),
                     color = Color(0xff211e24), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 if (selected) Icon(Icons.Outlined.Check, null, Modifier.align(Alignment.TopEnd)
                     .padding(6.dp).size(22.dp).background(Color.Black, androidx.compose.foundation.shape.CircleShape)

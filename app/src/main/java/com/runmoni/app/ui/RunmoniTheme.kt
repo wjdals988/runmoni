@@ -106,7 +106,7 @@ private val DayAccents = RunmoniAccents(
 private val NightAccents = RunmoniAccents(
     dark = true,
     mintWash = Color(0xFF303030),
-    coral = Color(0xFFFFB4A5),
+    coral = Color(0xFFFF7355),
     good = Color(0xFF9EDEBB),
     goodWash = Color(0xFF223C30),
     caution = Color(0xFFECCC80),
@@ -142,9 +142,9 @@ private val NightColors = darkColorScheme(
     secondaryContainer = Color(0xFF303030), onSecondaryContainer = Color(0xFFF2F2F2),
     tertiary = Color(0xFFCFCFCF), onTertiary = Color(0xFF171717),
     tertiaryContainer = Color(0xFF383838), onTertiaryContainer = Color(0xFFF5F5F5),
-    background = Color(0xFF0B0B0B), onBackground = Color(0xFFFAFAFA),
+    background = Color(0xFF0C0D0F), onBackground = Color(0xFFFAFAFA),
     surface = Color(0xFF181818), onSurface = Color(0xFFFAFAFA),
-    surfaceBright = Color(0xFF393939), surfaceDim = Color(0xFF0B0B0B),
+    surfaceBright = Color(0xFF393939), surfaceDim = Color(0xFF0C0D0F),
     surfaceContainerLowest = Color(0xFF070707), surfaceContainerLow = Color(0xFF121212),
     surfaceContainer = Color(0xFF181818), surfaceContainerHigh = Color(0xFF242424),
     surfaceContainerHighest = Color(0xFF323232), surfaceVariant = Color(0xFF323232),
@@ -239,3 +239,7 @@ private tailrec fun Context.findAppearanceActivity(): Activity? = when (this) {
     is ContextWrapper -> if (baseContext === this) null else baseContext.findAppearanceActivity()
     else -> null
 }
+
+internal val RunNumberFont = FontFamily(androidx.compose.ui.text.font.Font(
+    com.runmoni.app.R.font.barlow_condensed_bold_italic))
+internal val RunCoral = Color(0xFFFF7355)

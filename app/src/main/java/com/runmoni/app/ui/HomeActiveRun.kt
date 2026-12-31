@@ -78,7 +78,7 @@ internal fun HomeActiveRun(run: ActiveRun, persistence: RunPersistenceState, onO
             }
             Button(onClick = onOpen, shape = RunmoniShapes.Action,
                 contentPadding = if (compactAction) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
-                colors = ButtonDefaults.buttonColors(containerColor = RunmoniTrack.Recovery, contentColor = RunmoniTrack.Board),
+                colors = ButtonDefaults.buttonColors(containerColor = RunCoral, contentColor = RunmoniTrack.Board),
                 modifier = Modifier.fillMaxWidth().heightIn(min = RunmoniLayout.ActionHeight).testTag("home_start_run")) {
                 Text(action, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             }

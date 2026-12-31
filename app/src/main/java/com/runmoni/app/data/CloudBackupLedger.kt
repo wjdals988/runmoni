@@ -23,7 +23,7 @@ data class StoredCloudBackupOrigin(
 data class CloudBackupCandidate(
     val runId: String, val startedAtMillis: Long, val finishedAtMillis: Long,
     val distanceMeters: Double, val activeDurationMillis: Long, val pointCount: Int,
-    val ownerUid: String, val acknowledgedFingerprint: String, val suppressed: Boolean, val failure: String,
+    val ownerUid: String, val acknowledgedFingerprint: String, val suppressed: Boolean, val failure: String, val acknowledgedAtMillis: Long = 0,
 ) {
     fun summary() = CloudRunSummary(runId = runId, startedAtMillis = startedAtMillis,
         finishedAtMillis = finishedAtMillis, activeDurationMillis = activeDurationMillis,
@@ -34,7 +34,7 @@ data class CloudBackupCandidate(
 interface CloudBackupDao {
     @Query("""SELECT r.id AS runId, r.startedAtMillis, r.finishedAtMillis, r.distanceMeters, r.activeDurationMillis,
         o.pointCount,
-        o.ownerUid, o.acknowledgedFingerprint, o.suppressed, o.failure
+        o.ownerUid, o.acknowledgedFingerprint, o.suppressed, o.failure, o.acknowledgedAtMillis
         FROM runs r INNER JOIN cloud_backup_origins o ON r.id = o.runId
         WHERE r.finishedAtMillis > 0 ORDER BY r.startedAtMillis DESC""")
     fun completed(): Flow<List<CloudBackupCandidate>>
@@ -77,6 +77,7 @@ class CloudBackupRoomLedger(private val dao: CloudBackupDao) : AutomaticCloudBac
                 row.failure.isNotBlank() -> AutomaticBackupRecordState.RETRYING
                 else -> AutomaticBackupRecordState.WAITING
             }
-        }, initialized = true)
+        }, initialized = true, lastSavedAtMillis = rows.filter { it.ownerUid == uid && !it.suppressed }
+            .maxOfOrNull { it.acknowledgedAtMillis } ?: 0L)
     }
 }

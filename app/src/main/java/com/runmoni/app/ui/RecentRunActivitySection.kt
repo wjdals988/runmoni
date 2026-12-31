@@ -42,6 +42,7 @@ import com.runmoni.app.domain.RecentRunAvailability
 import com.runmoni.app.domain.RecentRunDay
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.selectedDay
+import com.runmoni.app.domain.lacksMeasuredDistance
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -50,7 +51,8 @@ private val RecentDayHeading = DateTimeFormatter.ofPattern("M월 d일 E요일", 
 private val RecentDayDescription = DateTimeFormatter.ofPattern("yyyy년 M월 d일 E요일", Locale.KOREAN)
 
 @Composable
-internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (RunRecord) -> Unit, modifier: Modifier = Modifier) {
+internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (RunRecord) -> Unit, modifier: Modifier = Modifier,
+    shortcuts: @Composable () -> Unit = {}) {
     var requestedEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
     val cached = activity.availability == RecentRunAvailability.CACHED
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RunmoniLayout.ContentGap)) {
@@ -58,9 +60,12 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
             modifier = Modifier.testTag("recent_run_activity_cached"))
         activity.latestCompleted?.let { latest ->
-            DestinationRow("최근 러닝 보기", "${dateTime(latest.startedAtMillis)} · ${distance(latest.distanceMeters)} km",
+            val metric = if (latest.lacksMeasuredDistance()) duration(latest.activeDurationMillis)
+                else "${distance(latest.distanceMeters)} km"
+            DestinationRow("최근 러닝 보기", "${dateTime(latest.startedAtMillis)} · $metric",
                 Icons.Outlined.History, { onRecord(latest) }, Modifier.testTag("record_${latest.id}"))
         }
+        shortcuts()
         ScreenSection("최근 7일", Modifier.testTag("recent_run_activity")) {
             val totals = activity.totals
             when {
@@ -80,7 +85,8 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
                     Text("${days.first().date.format(dateFormat)}–${days.last().date.format(dateFormat)}",
                         style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
                     RecentRunMetrics(listOf(
-                        UiMetric("거리", "${distance(totals.distanceMeters)} km", tag = "recent_run_total_distance"),
+                        UiMetric("거리", if (days.all { it.runCount == 0 || it.timeOnly }) "시간만 기록"
+                            else "${distance(totals.distanceMeters)} km", tag = "recent_run_total_distance"),
                         UiMetric("러닝", "${totals.runCount}회", tag = "recent_run_total_count"),
                         UiMetric("활동 시간", duration(totals.activeDurationMillis), tag = "recent_run_total_time"),
                     ), Modifier.testTag("recent_run_totals"))
@@ -171,7 +177,7 @@ private fun RecentRunDays(days: List<RecentRunDay>, selected: RecentRunDay, cach
     }
 }
 
-private fun RecentRunDay.distanceLabel(): String = if (runCount == 0) "—" else distance(distanceMeters)
+private fun RecentRunDay.distanceLabel(): String = if (runCount == 0 || timeOnly) "—" else distance(distanceMeters)
 
 @Composable
 private fun RecentRunDayOption(day: RecentRunDay, selected: Boolean, cached: Boolean, animate: Boolean,
@@ -181,7 +187,8 @@ private fun RecentRunDayOption(day: RecentRunDay, selected: Boolean, cached: Boo
     val spokenData = if (day.runCount == 0) {
         if (cached) "불러온 러닝 없음" else "저장된 러닝 없음"
     } else {
-        "거리 ${day.distanceLabel()}킬로미터, 러닝 ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}"
+        val summary = if (day.timeOnly) "시간만 기록" else "거리 ${day.distanceLabel()}킬로미터"
+        "$summary, 러닝 ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}"
     }
     Column(modifier.heightIn(min = 48.dp).clip(RunmoniShapes.Action).background(fill)
         .then(if (selected) Modifier.background(RunmoniColors.PrimarySoft, RunmoniShapes.Action) else Modifier)
@@ -214,7 +221,7 @@ private fun RecentRunSelectedDay(day: RecentRunDay, cached: Boolean) {
                 modifier = Modifier.testTag("recent_run_selected_empty"))
         } else {
             RecentRunMetrics(listOf(
-                UiMetric("거리", "${day.distanceLabel()} km", tag = "recent_run_selected_distance"),
+                UiMetric("거리", if (day.timeOnly) "시간만 기록" else "${day.distanceLabel()} km", tag = "recent_run_selected_distance"),
                 UiMetric("러닝", "${day.runCount}회", tag = "recent_run_selected_count"),
                 UiMetric("활동 시간", duration(day.activeDurationMillis), tag = "recent_run_selected_time"),
             ))

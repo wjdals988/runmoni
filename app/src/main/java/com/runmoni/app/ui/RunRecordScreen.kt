@@ -73,6 +73,7 @@ internal fun RunRecordScreen(
     onNewlySavedMotionShown: () -> Unit = {},
     comparisonRecords: List<RunRecord> = emptyList(),
     onPrepareAgain: (() -> Unit)? = null,
+    onReplay: (() -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val scroll = key(record.id) { rememberScrollState() }
@@ -80,7 +81,7 @@ internal fun RunRecordScreen(
     // record scroll across account changes while disposing all old actions.
     key(record.id, cloud.uid) {
         RunRecordPageContent(record, actions, cloud, persistence, operationBusy, scroll, onShare,
-            showNewlySavedMotion, onNewlySavedMotionShown, comparisonRecords, onPrepareAgain, onBack)
+            showNewlySavedMotion, onNewlySavedMotionShown, comparisonRecords, onPrepareAgain, onReplay, onBack)
     }
 }
 
@@ -98,6 +99,7 @@ private fun RunRecordPageContent(
     onNewlySavedMotionShown: () -> Unit,
     comparisonRecords: List<RunRecord>,
     onPrepareAgain: (() -> Unit)?,
+    onReplay: (() -> Unit)?,
     onBack: () -> Unit,
 ) {
     // A confirmation never carries over to another record or account. Keep the
@@ -113,7 +115,7 @@ private fun RunRecordPageContent(
     }
     val hasRecordId = record.id.isNotBlank()
     val backupState = cloud.automaticBackup.record(record.id)
-    val canBackUp = hasRecordId && record.finishedAtMillis > 0 && cloud.uid.isNotBlank() && !cloud.busy && !operationBusy &&
+    val canBackUp = record.watchSource == null && hasRecordId && record.finishedAtMillis > 0 && cloud.uid.isNotBlank() && !cloud.busy && !operationBusy &&
         backupState != AutomaticBackupRecordState.EXCLUDED && backupState != AutomaticBackupRecordState.SAVED
     LaunchedEffect(backupState) {
         if (backupState == AutomaticBackupRecordState.SAVED || backupState == AutomaticBackupRecordState.EXCLUDED) {
@@ -226,6 +228,8 @@ private fun RunRecordPageContent(
                     Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = RunmoniLayout.ContentGap),
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         RunRecordSummary(record, analysis.elapsedMillis, showNewlySavedMotion, onNewlySavedMotionShown)
+                        if (record.watchSource != null) Text("Health Connect · 기기에만 저장한 운동 요약이에요. 경로는 가져오지 않았어요.",color = RunmoniColors.Muted)
+                        if (hasRoute) ResultRouteFocus(record, comparisonRecords, geometry, selectedRoute, onReplay, openMap)
                         if (record.interrupted) Surface(color = RunmoniColors.EnvironmentCautionWash,
                             shape = RunmoniShapes.Action) {
                             RecordStatusLine(Icons.Outlined.WarningAmber,
@@ -300,6 +304,8 @@ private fun RunRecordPageContent(
                             info.calories?.let { Text("소모 칼로리  $it kcal") }
                             info.heartRate?.let { Text("평균 심박수  $it bpm") }
                             info.incline?.let { Text("경사도  $it%") }
+                            if (record.watchSource == null)
+                                IndoorCorrectionRow(record, comparisonRecords, actions, !operationBusy && !persistence.historyUnavailable)
                         }
                     } else Column(Modifier.fillMaxWidth().padding(horizontal = gutter).bringIntoViewRequester(mapAnchor),
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.ContentGap)) {
@@ -346,6 +352,7 @@ private fun RunRecordPageContent(
                         }
                     }
 
+                    Column(Modifier.padding(horizontal = gutter)) { TrainingShoeRow(record) }
                     RunReflectionSection(record, actions, Modifier.padding(horizontal = gutter),
                         enabled = !operationBusy && !persistence.historyUnavailable)
 
@@ -361,7 +368,7 @@ private fun RunRecordPageContent(
                             RunPersistenceNotice(RunPersistenceState(issue = RunPersistenceIssue.CREDIT,
                                 initialized = true, saving = persistence.saving, creditPending = true,
                                 pendingCreditRunIds = setOf(record.id)), actions::retryRunPersistence)
-                        if (record.indoor == null) {
+                        if (record.indoor == null && record.watchSource == null) {
                             Text(AUTOMATIC_BACKUP_PRIVACY,
                                 style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                             if (cloud.uid.isNotBlank()) {
@@ -384,14 +391,18 @@ private fun RunRecordPageContent(
                             } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
                                 style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                             HorizontalDivider(color = RunmoniColors.Line)
+                            if (hasRoute) ProtectedGpxControl(record, enabled = hasRecordId && !operationBusy) { radius ->
+                                if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId &&
+                                    !latestBusy && latestActions.canShareRun(record)) latestActions.exportProtectedRun(record.id, radius)
+                            }
                             TextButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run").recordActionSnapshot(exportAction)) {
                                 Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("GPX 경로 내보내기")
+                                Text("GPX 원본 내보내기")
                             }
                             Text(if (record.points.isEmpty()) "GPS 지점이 없어 GPX를 내보낼 수 없어요."
-                                else "GPX에는 위치 보호가 적용되지 않아요. 정확한 좌표와 시각이 포함돼요.", style = MaterialTheme.typography.bodyMedium,
+                                else "원본에는 위치 보호가 적용되지 않아요. 지도에서 제외한 점까지 모든 좌표와 시각이 포함돼요.", style = MaterialTheme.typography.bodyMedium,
                                 color = RunmoniColors.Muted)
                         }
                         TextButton(shape = RunmoniShapes.Action, onClick = {
@@ -479,9 +490,11 @@ private fun RunRecordSummary(record: RunRecord, elapsedMillis: Long?, showNewlyS
         Text((if (record.indoor != null) "실내 · " else "") + dateTime(record.startedAtMillis),
             style = if (largeText) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
             color = RunmoniTrack.Detail, modifier = Modifier.testTag("record_date"))
-        if (record.indoor != null && record.distanceMeters == 0.0)
-            Text(duration(record.activeDurationMillis), style = MaterialTheme.typography.displayMedium, color = RunmoniTrack.OnBoard)
-        else RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
+        if ((record.indoor != null || record.watchSource != null) && record.distanceMeters == 0.0) {
+            Text(duration(record.activeDurationMillis), style = MaterialTheme.typography.displayMedium.copy(fontFamily = RunNumberFont), color = RunmoniTrack.OnBoard)
+            Text("시간만 기록", color = RunmoniTrack.Detail)
+            return@RunningMetricPanel
+        } else RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         val time = duration(record.activeDurationMillis)
         val elapsed = elapsedMillis?.let(::duration)
@@ -645,7 +658,7 @@ private fun RecordStatusLine(icon: ImageVector, message: String, modifier: Modif
 @Composable
 private fun RecordDistance(value: String, maxSize: Float) {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.ExtraBold,
+    val style = MaterialTheme.typography.displayLarge.copy(fontFamily = RunNumberFont, fontWeight = FontWeight.Normal,
         fontFeatureSettings = "tnum")
     val unit = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium, color = RunmoniTrack.Detail)
     val label = buildAnnotatedString {
