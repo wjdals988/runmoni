@@ -39,8 +39,8 @@ internal class TrainingJournal(context: Context) {
         edit.apply()
     }
     fun forget(id: String) {
-        prefs.edit().remove("lesson.$id").remove("rep.$id").remove("shoe.$id")
-            .remove("history.$id").remove("lessonDay.$id").remove("laps.$id").remove("savedCourse.$id").apply()
+        prefs.edit().remove("coach.$id").remove("stage.$id").remove("auto.$id").remove("lesson.$id").remove("rep.$id").remove("shoe.$id")
+            .remove("history.$id").remove("lessonDay.$id").remove("laps.$id").remove("savedCourse.$id").remove("condition.$id").apply()
     }
     private fun dayOf(start: Long) = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
     fun beginPlan(date: LocalDate, first: OutdoorLesson) {

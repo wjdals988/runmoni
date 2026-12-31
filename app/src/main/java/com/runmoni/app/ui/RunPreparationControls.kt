@@ -65,7 +65,7 @@ internal fun RunPreparationArtwork(avatar: AvatarStyle, lesson: com.runmoni.app.
                         Text("이 기기에 저장", color = RunmoniTrack.Recovery, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (showAvatar) StudioAvatarStage(avatar, Modifier.width(72.dp).height(108.dp))
+                if (showAvatar) PersonalRunner(avatar, Modifier.width(72.dp).height(108.dp),moving=true,mood=1)
             }
         }
     }

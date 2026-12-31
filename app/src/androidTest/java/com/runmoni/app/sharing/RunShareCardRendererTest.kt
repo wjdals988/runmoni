@@ -77,7 +77,7 @@ class RunShareCardRendererTest {
                 assertPngRoundTrip(result, "share-card-fullbleed-${style.name.lowercase()}-${tone.name.lowercase()}-fixture.png")
             } finally { result.recycle(); photo.recycle() }
         }
-        assertEquals("Presets change composition, not just their labels", 3, signatures.size)
+        assertEquals("Presets change composition, not just their labels", RunShareStyle.entries.size, signatures.size)
     }
 
     @Test fun approvedMaleAndFemalePaletteStaysExactAndBorrowedSourcesStayAlive() {

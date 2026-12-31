@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/run_widget_root" android:forceDarkAllowed="false"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <LinearLayout android:id="@+id/run_widget_panel"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical" android:orientation="horizontal"
+        android:gravity="center_vertical" android:background="@drawable/run_widget_surface"
+        android:paddingStart="4dp" android:paddingEnd="4dp">
+        <ImageView android:id="@+id/run_widget_runner" android:layout_width="0dp"
+            android:layout_height="48dp" android:layout_weight="1" android:scaleType="fitCenter"
+            android:src="@drawable/run_widget_track" android:importantForAccessibility="no" />
+        <LinearLayout android:id="@+id/run_widget_week" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center">
+            <TextView android:id="@+id/run_widget_week_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/run_widget_week" android:textSize="12sp" android:maxLines="1"
+                android:textColor="@color/run_widget_muted" />
+            <TextView android:id="@+id/run_widget_total" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:fontFamily="sans-serif-condensed"
+                android:textStyle="bold" android:textSize="17sp" android:maxLines="1"
+                android:textColor="@color/run_widget_text" android:fontFeatureSettings="tnum" />
+        </LinearLayout>
+        <Button android:id="@+id/run_widget_open" style="@style/RunWidgetAction"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+            android:maxLines="1" />
+    </LinearLayout>
+</FrameLayout>

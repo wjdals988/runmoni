@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -54,6 +55,7 @@ import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.RoutePrivacy
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.domain.RunVideoMonth
 import com.runmoni.app.sharing.RunVideoMapUnavailableException
 import com.runmoni.app.sharing.FootagePlacement
 import com.runmoni.app.sharing.RunVideoFiles
@@ -86,7 +88,7 @@ internal enum class VideoOperation { RENDER, SAVE }
 private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode,
     val route: List<List<TrackPoint>>? = null, val source: Uri? = null, val startMs: Long = 0L,
     val durationMs: Long, val replay: GhostReplay? = null, val audio: Boolean = false, val highRate: Boolean = false, val overlayRight: Boolean = true, val transparency: Int = 0,
-    val placement: FootagePlacement? = null)
+    val placement: FootagePlacement? = null, val month: RunVideoMonth? = null)
 private data class VideoOutput(val input: VideoInput, val file: File, val shared: AtomicBoolean = AtomicBoolean()) {
     fun discard() { if (!shared.get()) file.delete() }
 }
@@ -114,15 +116,25 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val files = remember(context) { RunVideoFiles(context.applicationContext) }
     var mode by draft.mode
     var unprotected by remember(record.id) { mutableStateOf(false) }
-    val radius = if (unprotected) 0 else session.radius.intValue
+    val radius = when {
+        mode == RunVideoMode.MONTH -> maxOf(RoutePrivacy.DEFAULT, session.radius.intValue)
+        unprotected -> 0
+        else -> session.radius.intValue
+    }
     val shownAvatar = if (session.original.value) record.finishLook ?: avatar else avatar
     var compare by draft.compare
     val requested = replay?.takeIf { compare && mode == RunVideoMode.COURSE && radius > 0 }
-    val protection = protectedCourse(record, radius, requested?.previous)
+    val runs = (context.applicationContext as com.runmoni.app.RunmoniApplication).runs
+    val monthly = mode == RunVideoMode.MONTH
+    val records = if (monthly) runs.records.collectAsState().value else null
+    val historyReady = monthly && !runs.persistence.collectAsState().value.historyUnavailable
+    // A history change can turn a place into a frequent location. Regenerate the
+    // protected outline and require fresh consent before showing it on the recap.
+    val protection = key(records) { protectedCourse(record, radius, requested?.previous) }
     val comparison = remember(requested, protection) {
         requested?.takeIf { it.window(protection?.segments.orEmpty()) != null }
     }
-    var routeAccepted by remember(record.id, record.points) { mutableStateOf(false) }
+    var routeAccepted by remember(record.id, record.points, records) { mutableStateOf(false) }
     var source by draft.source
     var clipAspect by draft.clipAspect
     var trim by draft.trim
@@ -149,8 +161,16 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val allowed by rememberUpdatedState(authorize)
     val course = protection?.segments?.takeIf { it.isNotEmpty() }
     val valid = recordAvailable && RunShareContent.from(record) != null
+    val outline = protection?.outline?.takeIf { monthly && routeAccepted && radius > 0 }
+    val zone = java.time.ZoneId.systemDefault()
+    val month = remember(record, records, historyReady, outline, zone) {
+        if (historyReady && records != null) RunVideoMonth.from(record, records, zone, outline) else null
+    }
+    val currentRecords by rememberUpdatedState(records)
     val input = when {
         !valid -> null
+        monthly && month != null && (!routeAccepted || outline != null) ->
+            VideoInput(record, shownAvatar, mode, durationMs = CourseTimeMs, month = month)
         mode == RunVideoMode.CARD -> VideoInput(record, shownAvatar, mode, durationMs = CardTimeMs)
         mode == RunVideoMode.COURSE && routeAccepted && course != null && (requested == null || comparison != null) ->
             VideoInput(record, shownAvatar, mode, route = course, durationMs = CourseTimeMs, replay = comparison)
@@ -165,7 +185,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     }
     val latestInput by rememberUpdatedState(input)
     val latestOutput = output?.takeIf { it.input == input }
-    fun permitted() = alive && available && allowed() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+    fun permitted() = alive && available && allowed() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+        (mode != RunVideoMode.MONTH || currentRecords === runs.records.value)
     fun invalidate() {
         revision++
         job?.cancel()
@@ -254,7 +275,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
                 val finished = files.render(candidate.record, candidate.avatar, candidate.mode, candidate.route,
                     candidate.source, candidate.startMs, candidate.durationMs, candidate.overlayRight,
                     candidate.transparency, replay = candidate.replay, audio = candidate.audio, highRate = candidate.highRate,
-                    placement = candidate.placement) { value ->
+                    placement = candidate.placement, month = candidate.month) { value ->
                     if (ticket == revision && value.isFinite()) progress = maxOf(progress, value.coerceIn(0f, 1f))
                 }.also { rendered = it }
                 ensureActive()
@@ -329,7 +350,8 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             }
         },
         timeOnly = RunShareContent.from(record)?.timeOnly == true,
-        cardPreview = { FinishCardPreview(record, shownAvatar) },
+        cardPreview = { FinishCardPreview(record, shownAvatar, month) },
+        month = month,
         soundEnabled = audio && mode == RunVideoMode.FOOTAGE,
         clipOptions = { enabled ->
             if (inspected?.supports30 == true) {
@@ -354,7 +376,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
                 }
             } }
         },
-        onMode = { next -> if (mode != next) edit { mode = next; unprotected = false; routeAccepted = false; sourceAccepted = false; audio = false } },
+        onMode = { next -> if (mode != next) edit { mode = next; compare = false; unprotected = false; routeAccepted = false; sourceAccepted = false; audio = false } },
         onRouteAccept = { consent -> edit { routeAccepted = consent } },
         onPickVideo = { if (permitted() && !loading && operation == null) {
             try { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
@@ -380,7 +402,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
     onOpenPhoto: (() -> Unit)? = null, transparency: Int = 0, onTransparency: (Int) -> Unit = {}, draftPreview: @Composable () -> Unit = {},
     protection: ProtectedCourse? = null, radius: Int = RoutePrivacy.DEFAULT, onRadius: ((Int) -> Unit)? = null, lookPicker: @Composable (Boolean) -> Unit = {},
     soundEnabled: Boolean = false, clipOptions: @Composable (Boolean) -> Unit = {},
-    timeOnly: Boolean = false, cardPreview: @Composable () -> Unit = {}) {
+    timeOnly: Boolean = false, month: RunVideoMonth? = null, cardPreview: @Composable () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val scroll = rememberScrollState()
     LaunchedEffect(output) { if (output != null) scroll.scrollTo(0) }
@@ -414,6 +436,22 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                             lookPicker(enabled)
                             when (mode) {
                                 RunVideoMode.CARD -> if (output == null && operation == null) cardPreview()
+                                RunVideoMode.MONTH -> {
+                                    if (month == null) Text("월간 기록을 확인할 수 없어요. 기록을 다시 열어 주세요.")
+                                    else {
+                                        Text("${month.title}  ·  ${month.runs}회  ·  ${month.days}일" +
+                                            (month.kilometers?.let { "  ·  ${it} km" } ?: ""),
+                                            style = MaterialTheme.typography.titleMedium)
+                                        if (output == null && operation == null) cardPreview()
+                                        if (routeAvailable && onRadius != null) {
+                                            VideoConsent("이 기록의 코스 윤곽을 대표 코스로 넣기", routeAccepted,
+                                                enabled && protection?.outline != null, "run_video_month_consent", onRouteAccept)
+                                            RoutePrivacyControl(radius, protection, enabled, canDisable = false, choose = onRadius)
+                                        } else Text(if (routeEvaluated) "코스를 넣으려면 해당 월의 야외 기록에서 영상을 열어 주세요."
+                                            else "공유할 수 있는 경로를 확인하고 있어요.",
+                                            style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+                                    }
+                                }
                                 RunVideoMode.COURSE -> {
                                     if (onRadius != null) RoutePrivacyControl(radius, protection, enabled, choose = onRadius)
                                     Text("코스 주변 지도를 불러와요. 영상에 주변 지명과 도로가 보여요.",
@@ -446,7 +484,8 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
                                     }
                                 }
                             }
-                            Text(if (soundEnabled) "선택한 구간의 소리까지 MP4에 포함해요." else "소리 없이 MP4로 만들어요. 선택한 미니미와 이 러닝의 기록이 들어가요.",
+                            Text(if (mode == RunVideoMode.MONTH) "이 기기에 있는 해당 월의 전체 기록을 합산해요. 소리 없는 MP4로 저장해요."
+                                else if (soundEnabled) "선택한 구간의 소리까지 MP4에 포함해요." else "소리 없이 MP4로 만들어요. 선택한 미니미와 이 러닝의 기록이 들어가요.",
                                 style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
                         }
                     }
@@ -462,6 +501,7 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
 private fun VideoModeRow(mode: RunVideoMode, timeOnly: Boolean, selected: Boolean, enabled: Boolean,
     routeEvaluated: Boolean, routeAvailable: Boolean, onSelect: () -> Unit) {
     val (label, detail, glyph) = when (mode) {
+        RunVideoMode.MONTH -> Triple("월간 결산", "선택한 기록이 속한 달의 누적 기록과 미니미 · 10초", Icons.Outlined.CalendarMonth)
         RunVideoMode.CARD -> Triple("미니미 완주 카드", if (timeOnly) "러닝 시간과 미니미 · 5초" else "거리·시간·페이스와 미니미 · 5초", Icons.Outlined.Timer)
         RunVideoMode.COURSE -> Triple("코스 드론뷰", when {
             !routeEvaluated -> "기록의 경로 확인 중…"
@@ -648,23 +688,26 @@ private fun RunVideoPlayback(file: File) {
 
 /** The thumbnail is a frame of the same painter used by the encoder. */
 @Composable
-private fun FinishCardPreview(record: RunRecord, avatar: AvatarStyle) {
+private fun FinishCardPreview(record: RunRecord, avatar: AvatarStyle, month: RunVideoMonth? = null) {
     val app = LocalContext.current.applicationContext
-    val preview = key(record, avatar) {
+    val preview = key(record, avatar, month) {
         produceState<Bitmap?>(null) {
             value = try {
                 withContext(Dispatchers.Default) {
                     val content = requireNotNull(RunShareContent.from(record))
                     val runner = avatarBitmap(app, avatar, running = true)
-                    val painter = com.runmoni.app.sharing.RunVideoPainter(content, null, listOf(runner))
+                    val painter = com.runmoni.app.sharing.RunVideoPainter(content, null, listOf(runner), month = month)
                     Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888).apply {
-                        painter.draw(android.graphics.Canvas(this), RunVideoMode.CARD, 3_000, CardTimeMs)
+                        if (month == null) painter.draw(android.graphics.Canvas(this), RunVideoMode.CARD, 3_000, CardTimeMs)
+                        else painter.draw(android.graphics.Canvas(this), RunVideoMode.MONTH, 9_000, CourseTimeMs)
                     }
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { null }
         }.value
     }
-    if (preview != null) Image(preview.asImageBitmap(), "완주 카드 미리보기",
-        Modifier.fillMaxWidth().height(244.dp), contentScale = ContentScale.Fit)
+    Box(Modifier.fillMaxWidth().height(244.dp), contentAlignment = Alignment.Center) {
+        if (preview != null) Image(preview.asImageBitmap(), if (month == null) "완주 카드 미리보기" else "월간 결산 미리보기",
+            Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    }
 }

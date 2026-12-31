@@ -122,6 +122,32 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         capture("privacy-protected-course")
     }
 
+    @Test fun monthlyCourseDefaultsOffAndCannotDisableLocationProtection() {
+        val points = (0..40).map { TrackPoint(it, 37.0, 127.0 + it*.001, 4f, 1000L + it * 20_000L) }
+        val record = RunRecord("monthly",1000L,801000L,3540.0,800000L,800000L,points)
+        val safe = RoutePrivacy.checkedSegments(points, 200, emptyList())
+        val privacy = ProtectedCourse(true, requireNotNull(RunShareRoute.outlineOf(safe)), safe)
+        val month = requireNotNull(RunVideoMonth.from(record, listOf(record), ZoneId.of("UTC")))
+        val consent = mutableStateOf(false)
+        compose.setContent {
+            RunmoniTheme {
+                ViewportBox(Viewport(390, 1f)) {
+                    RunVideoEditorUi(RunVideoMode.MONTH, routeEvaluated = true, routeAvailable = true,
+                        routeAccepted = consent.value, trim = null, sourceLoading = false, sourceAccepted = false,
+                        overlayRight = true, recordAvailable = true, canRender = true, output = null, operation = null,
+                        progress = 0f, error = null, message = null, month = month, protection = privacy, onRadius = {},
+                        onMode = {}, onRouteAccept = { consent.value = it }, onPickVideo = {}, onTrim = {},
+                        onSourceAccept = {}, onOverlay = {}, onRender = {}, onCancel = {},
+                        onSave = {}, onShare = {}, onBack = {})
+                }
+            }
+        }
+        action("run_video_mode_month", true).assertIsSelected()
+        action("run_video_month_consent", true).assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("privacy_0").assertDoesNotExist()
+        compose.onNodeWithTag("privacy_200").assertExists()
+    }
+
     @Test fun courseOptionsRequireConsentAndRemainUsableAtLargeText() {
         val viewport = mutableStateOf(Viewport(390, 1f))
         val mode = mutableStateOf(RunVideoMode.CARD)

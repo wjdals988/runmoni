@@ -9,6 +9,8 @@ import com.runmoni.app.domain.RunEngine
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareRoute
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.domain.RunVideoMonth
+import java.time.ZoneId
 import com.runmoni.app.domain.TrackPoint
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -59,6 +61,25 @@ class RunRecordedCourseVideoTest {
         val file = RunVideoFiles(context).render(record, AvatarStyle(), RunVideoMode.COURSE,
             segments, null, 0, 10_000, true) {}
         retain(file, "actual-course", 10_000)
+    }
+
+    @Test fun exportPrivateMonthlyRecap() = runBlocking {
+        val record = demoRun()
+        val month = requireNotNull(RunVideoMonth.from(record, listOf(record, record.copy(id = "another")), ZoneId.of("UTC")))
+        assertNull(month.outline)
+        val file = RunVideoFiles(context).render(record, AvatarStyle(), RunVideoMode.MONTH,
+            null, null, 0, 10_000, true, month = month) {}
+        retain(file, "monthly-recap", 10_000)
+    }
+
+    @Test fun rejectRawRouteForRecapEvenWithAnExistingMonth() = runBlocking {
+        val record = demoRun()
+        val month = requireNotNull(RunVideoMonth.from(record, listOf(record), ZoneId.of("UTC")))
+        val invalid = runCatching {
+            RunVideoFiles(context).render(record, AvatarStyle(), RunVideoMode.MONTH,
+                listOf(record.points), null, 0, 10_000, true, month = month) {}
+        }
+        assertTrue(invalid.exceptionOrNull() is IllegalArgumentException)
     }
 
     @Test fun exportSelectedFootage() = runBlocking {

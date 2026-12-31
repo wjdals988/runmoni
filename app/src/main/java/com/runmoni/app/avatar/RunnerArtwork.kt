@@ -9,11 +9,11 @@ import kotlin.math.*
 internal class RunnerArtwork(private val assets: AssetManager) {
     private val sprites = mutableMapOf<String, Bitmap>()
 
-    fun draw(style: AvatarStyle, frame: Int): Bitmap {
-        val set = style.runningSet
+    fun draw(style: AvatarStyle, frame: Int, finish: RaceFinish = RaceFinish()): Bitmap {
+        val set = finish.kit ?: style.runningSet
         val headwear = style.runningHeadwear
         val result = Bitmap.createBitmap(256, 384, Bitmap.Config.ARGB_8888)
-        RunnerPose(Canvas(result), style.gender == AvatarGender.FEMALE, frame, set, style.goggles, headwear) { part ->
+        RunnerPose(Canvas(result), style.gender == AvatarGender.FEMALE, frame, set, style.goggles, headwear, finish) { part ->
             val name = when {
                 part == "head" -> "head-${headwear.id}"
                 part == "fringe" -> if (style.gender == AvatarGender.FEMALE) "night-f" else "night-m"
@@ -35,7 +35,7 @@ private const val PEACH = 0xffc38d
 private const val ROSE = 0xec756e
 private class RunnerPose(
     val c: Canvas, val girl: Boolean, val frame: Int, val set: RunningSet, val goggles: RunningGoggles,
-    val headwear: RunningHeadwear,
+    val headwear: RunningHeadwear, val finish: RaceFinish,
     val sprite: (String) -> Bitmap
 ) {
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -222,8 +222,8 @@ private class RunnerPose(
         }
     }
     fun paint() {
-        val near = poses[frame]
-        val far = poses[(frame+Stride.COUNT/2)%Stride.COUNT]
+        val near = inStride(poses[frame])
+        val far = inStride(poses[(frame+Stride.COUNT/2)%Stride.COUNT])
         c.scale(.95f,.95f,128f,20f)
         if (girl) c.translate(8f,0f)
         leg(far,false)
@@ -314,6 +314,8 @@ private class RunnerPose(
                 c.drawBitmap(sprite("flowers"),null,RectF(65f,40f,122f,98f),filter)
             }
             glasses(left,261f+bob-height,scale,height/body.height)
+            local(0,bob) { raceDetails() }
+            reaction((left+eye.first*scale).roundToInt(), (261f+bob-height+eye.second*height/body.height).roundToInt())
             arm(near,true)
         }
     }
@@ -678,7 +680,7 @@ private class RunnerPose(
             line(if (set == RunningSet.TRAIL) 0xffaf32 else bottom,3,-14,edge+4,0,edge+6,14,edge+4)
             c.restore()
         }
-        if (set.layered) local(p.ax,p.ay,p.tilt.toFloat()) {
+        if (finish.shoe>0 || finish.edition>0) local(p.ax,p.ay,p.tilt.toFloat()) { racingShoe(front) } else if (set.layered) local(p.ax,p.ay,p.tilt.toFloat()) {
             val shoe = if (wedding) (if (girl) "shoe-f" else "shoe-m") else "shoe"
             c.drawBitmap(sprite(shoe),null,RectF(-19f,-10f,49f,25f),filter)
         } else local(p.ax,p.ay,p.tilt+30f) {
@@ -804,10 +806,12 @@ private class RunnerPose(
         val sy = 204+bob-(2f*swing).roundToInt()
         // In three-quarter view the trailing elbow passes behind the ribs.
         val occlusion = if (front) 0 else (20f * (-swing).coerceAtLeast(0f)).roundToInt()
-        val ex = p.ex + if (front) 0 else 23 + occlusion
-        val ey = p.ey+bob
-        val hx = p.hx + if (front) 0 else 22 + occlusion
-        val hy = p.hy+bob
+        // Victory pose uses the same connected shoulder and garment mask as the stride.
+        val lift = finish.mood==4 || (front && finish.mood==3)
+        val ex = if (lift) (if (front) sx-44 else sx+46) else p.ex + if (front) 0 else 23 + occlusion
+        val ey = if (lift) sy-14 else p.ey+bob
+        val hx = if (lift) (if (front) ex-23 else ex+23) else p.hx + if (front) 0 else 22 + occlusion
+        val hy = if (lift) ey-36 else p.hy+bob
         val long = set.sleeves || tuxedo
         val sleeve = when (set) {
             RunningSet.WEDDING -> 0x33293f
@@ -976,4 +980,69 @@ private class RunnerPose(
             dot(9,-10,1,PAPER)
         }
     }
+    private fun inStride(s:Step):Step {
+        val range = when (finish.gait) { 0 -> .55; 1 -> .84; else -> 1.0 }
+        if (range==1.0) return s
+        fun scale(x:Int,base:Int)=(base+(x-base)*range).roundToInt()
+        return Step(scale(s.kx,127),scale(s.ky,313),scale(s.ax,122),scale(s.ay,352),scale(s.tilt,0),
+            scale(s.ex,105),s.ey,scale(s.hx,131),scale(s.hy,247))
+    }
+
+    private fun racingShoe(front:Boolean) {
+        val tone=if(finish.shoe==0) finish.ink else intArrayOf(0,0xff563f,0x7755f9,0x19c6a7,0xf9dc4f)[finish.shoe]
+        val color=if(front)tone else mix(tone,INK,28)
+        form(path(-16,-4,-7,-8,3,-3,11,-7,26,1,42,4,47,11,44,18,14,23,-17,21),color,3)
+        form(path(-16,12,1,15,28,13,46,8,47,14,38,19,17,23,-15,21),PAPER,2)
+        line(INK,2,-12,20,7,21)
+        line(mix(color,PAPER,70),3,-12,-4,-12,4,-7,7)
+        if(finish.shoe%2==0) {
+            line(PAPER,4,-5,3,5,10,22,4)
+            line(INK,2,3,1,8,4,12,1)
+        } else for (i in 0..2) line(PAPER,3,1+i*6,9,6+i*6,2)
+        line(INK,2,13,-3,19,0,24,0)
+        line(PAPER,2,20,-1,16,2)
+        dot(34,7,2,PAPER)
+    }
+
+    private fun raceDetails() {
+        if (finish.edition>0) {
+            val tone=finish.ink
+            form(path(110,190,117,185,155,216,153,232,128,213),tone,1)
+            line(PAPER,2,113,189,153,221)
+            line(mix(tone,INK,45),3,111,209,145,236)
+            for(i in 0..3) dot(119+i*7,234,2,tone)
+            line(tone,3,104,239,133,244,151,241)
+        }
+        if(finish.bib.isNotEmpty() && set!=RunningSet.BEACH) local(135,219,-4f) {
+            form(path(-20,-13,20,-13,20,13,-20,13),PAPER,2)
+            line(0xf85343,4,-17,-9,17,-9)
+            for(i in listOf(-17,17)) dot(i,-9,1,INK)
+            val label=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign=Paint.Align.CENTER
+                typeface=Typeface.DEFAULT_BOLD
+                color=Color.rgb(41,24,42)
+                textSize=17f
+            }
+            c.drawText(finish.bib,0f,9f,label)
+        }
+    }
+
+    private fun reaction(x:Int,y:Int) {
+        when(finish.mood) {
+            1 -> { dot(x-12,y+14,4,0xff937e); dot(x-15,y+13,2,PAPER) }
+            2 -> { form(path(x-40,y-10,x-45,y+2,x-42,y+6,x-36,y+6,x-35,y+1),0x87e8ff,1);dot(x-39,y+2,2,PAPER) }
+            3,4 -> {
+                line(0xff8a75,3,x-16,y+10,x-5,y+13)
+                val px=x-13
+                line(PAPER,3,px-4,y-7,px+4,y-7)
+                line(PAPER,3,px,y-12,px,y-2)
+                if(finish.mood==4) {
+                    val star=0xffcc45
+                    form(path(187,46,193,58,206,61,193,68,191,80,184,69,171,66,183,59),star,2)
+                    dot(189,62,3,PAPER)
+                }
+            }
+        }
+    }
+
 }

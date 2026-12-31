@@ -169,7 +169,7 @@ internal class RunVideoEncoder(context: Context) {
                 onProgress(0f)
                 val frameRate = when (mode) {
                     RunVideoMode.COURSE -> 60
-                    RunVideoMode.CARD -> 30
+                    RunVideoMode.CARD, RunVideoMode.MONTH -> 30
                     RunVideoMode.FOOTAGE -> if (highRate) 30 else 24
                 }
                 val audioTrack = if (audio) TrimmedAudio(context, requireNotNull(clip), startMs * 1000) else null

@@ -50,26 +50,26 @@ internal object RunWidgetViews {
 
     @Suppress("DEPRECATION")
     fun forOptions(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, options: Bundle,
-                   actions: RunWidgetActions): RemoteViews {
+                   actions: RunWidgetActions, face: WidgetFace? = null): RemoteViews {
         if (Build.VERSION.SDK_INT >= 31) {
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty()
                 .filter { it.width.isFinite() && it.height.isFinite() && it.width >= 1 && it.height >= 1 }
                 .distinct().take(16)
             if (sizes.isNotEmpty()) {
-                val layouts = sizes.associateWith { forSize(context, snapshot, live, it.width.toInt(), it.height.toInt(), actions) }
+                val layouts = sizes.associateWith { forSize(context, snapshot, live, it.width.toInt(), it.height.toInt(), actions, face) }
                 return if (layouts.size == 1) layouts.values.first() else RemoteViews(layouts)
             }
         }
         // The host has already removed its default padding from the content bounds.
         return forSize(context, snapshot, live, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
-            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), actions)
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT), actions, face)
     }
 
     /** Measure every candidate, including the compact fallback, using the
      * launcher's available bounds and the user's actual font configuration.
      * Never shrink text below that font setting to make a widget fit. */
     fun forSize(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, widthDp: Int, heightDp: Int,
-                actions: RunWidgetActions = RunWidgetActions()): RemoteViews {
+                actions: RunWidgetActions = RunWidgetActions(), face: WidgetFace? = null): RemoteViews {
         // The publisher dispatches to main without blocking its session lock.
         // Unknown bounds/incorrect callers get a labelled icon action, rather
         // than an unmeasured block of potentially clipped Korean text.
@@ -109,6 +109,12 @@ internal object RunWidgetViews {
             }
             if (widthDp >= 240 && actions.training == null && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
+            // Active, saved, interrupted and blocked sessions retain the safety controls.
+            if (face != null && isIdle(snapshot) && snapshot?.blocked != true && snapshot?.finishing != true &&
+                actions.status(context) == null && actions.confirmation == null && widthDp >= 96 && heightDp >= 48) {
+                yield(idleFace(context, snapshot, actions, face, heightDp, short = false))
+                yield(idleFace(context, snapshot, actions, face, heightDp, short = true))
+            }
             if (widthDp >= 96 && heightDp in 48..maxStripHeight) {
                 if (isIdle(snapshot) && ((actions.start != null || actions.indoorRunning != null) &&
                         actions.savedRunId == null || actions.planStatus != null))
@@ -283,6 +289,34 @@ internal object RunWidgetViews {
         content.control == RunWidgetControl.PAUSE -> R.drawable.run_widget_recording_mark
         content.control == RunWidgetControl.RESUME -> R.drawable.run_widget_paused_mark
         else -> 0
+    }
+
+    private fun idleFace(context: Context, snapshot: RunWidgetSnapshot?, actions: RunWidgetActions,
+                         face: WidgetFace, height: Int, short: Boolean): RemoteViews {
+        val (word, intent) = primaryAction(context, snapshot, actions, false, open(context, snapshot))
+        val shortWord = when (word) {
+            R.string.run_widget_start -> R.string.run_widget_start_short
+            R.string.run_widget_turn -> R.string.run_widget_turn_short
+            R.string.run_widget_plan -> R.string.run_widget_plan_short
+            R.string.run_widget_prepare -> R.string.run_widget_prepare_short
+            else -> R.string.run_widget_open_short
+        }
+        val density = context.resources.displayMetrics.density
+        val gutter = (4 * density).roundToInt()
+        val pad = (minOf(6f, (height - 48) / 2f) * density).toInt()
+        return RemoteViews(context.packageName, R.layout.run_widget_idle).apply {
+            setViewPadding(R.id.run_widget_panel, gutter, pad, gutter, pad)
+            setViewVisibility(R.id.run_widget_week, if (face.look == RunWidgetLook.WEEK) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.run_widget_runner, if (face.look == RunWidgetLook.RUNNER) View.VISIBLE else View.GONE)
+            if (face.look == RunWidgetLook.RUNNER && face.runner != null) setImageViewBitmap(R.id.run_widget_runner, face.runner)
+            val compactKm = short && face.week?.endsWith(" km") == true
+            setTextViewText(R.id.run_widget_week_label, context.getString(
+                if (compactKm) R.string.run_widget_week_km else R.string.run_widget_week))
+            setTextViewText(R.id.run_widget_total, if (compactKm) face.week?.removeSuffix(" km") else face.week ?: "—")
+            setTextViewText(R.id.run_widget_open, context.getString(if (short) shortWord else word))
+            setContentDescription(R.id.run_widget_open, "런모니, ${context.getString(word)}")
+            setOnClickPendingIntent(R.id.run_widget_open, intent)
+        }
     }
 
     private fun strip(context: Context, snapshot: RunWidgetSnapshot?, live: Boolean, actions: RunWidgetActions, heightDp: Int,

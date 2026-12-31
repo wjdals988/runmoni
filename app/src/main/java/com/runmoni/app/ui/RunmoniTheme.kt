@@ -189,7 +189,12 @@ internal fun RunmoniTheme(content: @Composable () -> Unit) = RunmoniTheme(darkTh
 internal fun RunmoniTheme(darkTheme: Boolean?, content: @Composable () -> Unit) {
     val mode = rememberAppearanceMode()
     val dark = darkTheme ?: mode.isDark(isSystemInDarkTheme())
-    val scheme = if (dark) NightColors else DayColors
+    val oled = dark && rememberJournal().prefs.getBoolean("oled",false)
+    val scheme = when {
+        oled -> NightColors.copy(background=Color.Black,surface=Color(0xff101010),surfaceDim=Color.Black,surfaceContainerLowest=Color.Black)
+        dark -> NightColors
+        else -> DayColors
+    }
     val view = LocalView.current
     val context = LocalContext.current
     SideEffect {

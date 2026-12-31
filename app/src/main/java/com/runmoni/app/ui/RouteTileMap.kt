@@ -61,6 +61,8 @@ internal fun RouteTileMap(
     onRecenterApplied: (MapRecenterRequest) -> Unit = {},
     highlightedRoute: RouteGeometry? = null,
     coursePin: TrackPoint? = null,
+    paceColors: Map<TrackPoint, Color> = emptyMap(),
+    onWaypoint: ((TrackPoint) -> Unit)? = null,
     selectPin: ((TrackPoint) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -93,6 +95,7 @@ internal fun RouteTileMap(
     val mapHeight = canvasSize.height.toDouble()
     val padding = 16.0 * LocalDensity.current.density
     val actualCenter = followCenter?.takeIf { it.valid() }
+    val addVertex by rememberUpdatedState(onWaypoint)
     val currentOnBoundsChanged by rememberUpdatedState(onBoundsChanged)
     fun reset(): RouteViewport? = when {
         fitRoute && route.isNotEmpty() -> RouteViewport.fit(route, mapWidth, mapHeight, padding, tileSize)
@@ -133,6 +136,14 @@ internal fun RouteTileMap(
         CustomAccessibilityAction("북쪽으로 이동") { panMap(0.0, mapHeight * .35) },
         CustomAccessibilityAction("남쪽으로 이동") { panMap(0.0, -mapHeight * .35) },
         CustomAccessibilityAction(recenterLabel) { recenter() },
+    ) + if (onWaypoint == null) emptyList() else listOf(
+        CustomAccessibilityAction("지도 가운데에 경유지 추가") {
+            val center = viewport ?: return@CustomAccessibilityAction false
+            manual = true
+            addVertex?.invoke(TrackPoint(route.size,Mercator.latitude(center.centerY),
+                Mercator.longitude(center.centerX),0f,route.size.toLong()))
+            true
+        }
     )
     LaunchedEffect(route, validRunners, canvasSize, fitRoute, interactiveMap, actualCenter, recenterRequest) {
         if (canvasSize.width <= 0 || canvasSize.height <= 0) return@LaunchedEffect
@@ -170,8 +181,16 @@ internal fun RouteTileMap(
     val failed = requested.isNotEmpty() && !loading && requested.any { images[it]?.bitmap == null || images[it]?.stale == true }
     Column(modifier.background(RunmoniColors.Paper).testTag("route_canvas")) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { canvasSize = it }
-            .pointerInput(route,selectPin != null,tileSize) {
-                if (selectPin != null) {
+            .pointerInput(route,selectPin != null,onWaypoint != null,tileSize) {
+                if (onWaypoint != null) {
+                    detectTapGestures(onTap = { press ->
+                        val current = viewport ?: return@detectTapGestures
+                        val p = current.pan(size.width/2.0-press.x, size.height/2.0-press.y,tileSize)
+                        manual = true
+                        addVertex?.invoke(TrackPoint(route.size,Mercator.latitude(p.centerY),
+                            Mercator.longitude(p.centerX),0f,route.size.toLong()))
+                    })
+                } else if (selectPin != null) {
                     detectTapGestures(onLongPress = { press ->
                         val view = viewport ?: return@detectTapGestures
                         var radius = 28.dp.toPx().toDouble()
@@ -196,7 +215,8 @@ internal fun RouteTileMap(
                     }
                 }
             }.testTag("route_map_viewport").semantics {
-                contentDescription = if (route.isEmpty() && validRunners.isEmpty() && actualCenter == null && !interactiveMap) "표시할 위치가 없습니다" else
+                contentDescription = if (onWaypoint != null) "직선 경유지 ${route.size}개. 지도를 눌러 경유지를 추가하세요."
+                    else if (route.isEmpty() && validRunners.isEmpty() && actualCenter == null && !interactiveMap) "표시할 위치가 없습니다" else
                     (if (route.isNotEmpty()) "실제 GPS 경로 ${route.size}개 지점. 시작과 끝을 표시하고 중단 구간은 연결하지 않습니다."
                         else if (validRunners.isNotEmpty()) "위치를 공유한 러너 ${validRunners.size}명."
                         else if (actualCenter != null) "확인된 위치 주변 지도." else "세계 지도. 내 위치는 확인되지 않았습니다.") +
@@ -246,8 +266,23 @@ internal fun RouteTileMap(
                 }
                 val baseColor = if (highlightedRoute == null) routeColor else routeColor.copy(alpha = .5f)
                 geometry.segments.forEach { drawRouteStroke(it, 4f, baseColor) }
+                if (paceColors.isNotEmpty()) for (segment in geometry.segments) {
+                    for (i in 1..segment.lastIndex) {
+                        val a = segment[i - 1]
+                        val b = segment[i]
+                        val color = paceColors[b.point] ?: continue
+                        val from = at(a.x, a.y)
+                        val to = at(b.x, b.y)
+                        if (abs(from.x - to.x) <= halfWorld)
+                            drawLine(color, from, to, 5.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
                 highlightedRoute?.segments?.forEach {
                     drawRouteStroke(it, 7f, routeColor)
+                }
+                if (onWaypoint != null) route.forEach {
+                    drawCircle(routeHalo,5.dp.toPx(),at(it.x,it.y))
+                    drawCircle(routeColor,3.dp.toPx(),at(it.x,it.y))
                 }
                 route.firstOrNull()?.let { first ->
                     drawCircle(routeHalo, 8.dp.toPx(), at(first.x, first.y))
@@ -323,7 +358,7 @@ internal fun MapControlBar(
     actions: List<CustomAccessibilityAction>, enabled: Boolean,
     retry: (() -> Unit)? = null, attribution: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth().background(RunmoniColors.Paper).testTag("map_control_bar")) {
+    BoxWithConstraints(Modifier.fillMaxWidth().glassRail().testTag("map_control_bar")) {
         val compactOptions = attribution != null && maxWidth < 360.dp && LocalDensity.current.fontScale >= 1.3f
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End) {

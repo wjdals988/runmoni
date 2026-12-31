@@ -37,7 +37,7 @@ internal fun TrainingSheet(title: String, dismiss: () -> Unit, footer: @Composab
     }, sheetState = sheet,
         containerColor = RunmoniColors.Paper, contentColor = RunmoniColors.Ink,
         dragHandle = { BottomSheetDefaults.DragHandle(Modifier.padding(top = 2.dp)) }) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = pageGutter()).padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
                 IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "닫기") }
@@ -66,7 +66,7 @@ internal fun NumberEntry(label: String, value: String, unit: String, valid: Bool
     val focus = LocalFocusManager.current
     val ink = RunmoniColors.Ink
     val decimal = tag in listOf("goal_value","turn_value") && unit == "km"
-    val maxLength = if (tag == "weekly_minutes") 4 else 3
+    val maxLength = if (tag == "weekly_minutes" || tag == "annual_goal") 4 else 3
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(value, { input ->

@@ -12,6 +12,8 @@ import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.RunShareRoute
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.domain.RoutePrivacy
+import com.runmoni.app.domain.RunVideoMonth
 import com.runmoni.app.domain.TrackPoint
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,6 +25,27 @@ class RunVideoPainterTest {
     private val content = requireNotNull(RunShareContent.from(
         RunRecord("video-painter-fixture", start, start + 1_635_000, 5_000.0, 1_635_000),
     ))
+
+    @Test fun monthlyOutlineAnimatesWithoutJoiningHiddenSegments() {
+        val points = (0..40).filterNot { it in 16..24 }.map {
+            TrackPoint(it, 37.0, 127.0 + it*.001, 4f, start + it * 20_000L, segment = if (it < 20) 0 else 1)
+        }
+        val record = RunRecord("month", start, start + 800_000, 3500.0, 800_000, points = points)
+        val safe = RoutePrivacy.checkedSegments(points, 200, emptyList())
+        val outline = requireNotNull(RunShareRoute.outlineOf(safe))
+        assertEquals(2, outline.segments.size)
+        val summary = requireNotNull(RunVideoMonth.from(record, listOf(record), java.time.ZoneOffset.UTC, outline))
+        val painter = RunVideoPainter(requireNotNull(RunShareContent.from(record)), null, emptyList(), month = summary)
+        val frame = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+        try {
+            painter.draw(Canvas(frame), RunVideoMode.MONTH, 0, 10_000)
+            val pending = frame.getPixel(190, 780)
+            painter.draw(Canvas(frame), RunVideoMode.MONTH, 9000, 10_000)
+            assertNotEquals(pending, frame.getPixel(190, 780))
+            assertEquals(frame.getPixel(190, 780), frame.getPixel(510, 780))
+            assertEquals(frame.getPixel(0, 0), frame.getPixel(360, 780))
+        } finally { frame.recycle() }
+    }
 
     @Test fun footageTransparencyKeepsTheNumbersOpaque() {
         val frame = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)

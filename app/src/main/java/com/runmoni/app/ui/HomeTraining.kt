@@ -217,8 +217,8 @@ internal fun HomeTrainingCard(state: AppState, onRun: () -> Unit, onPlan: (() ->
                         modifier = if (openPlan) Modifier.clickable(role = Role.Button, onClick = { onPlan?.invoke() }).heightIn(min = 48.dp)
                             .padding(vertical = 12.dp) else Modifier.padding(vertical = 8.dp))
                 }
-                AvatarMini(state.profile.avatar, Modifier.width(spriteWidth).height(spriteWidth * 1.5f).testTag("home_avatar"),
-                    running = timer == null || running, decorative = true)
+                PersonalRunner(state.profile.avatar, Modifier.width(spriteWidth).height(spriteWidth * 1.5f).testTag("home_avatar"),
+                    moving = timer == null || running, seconds=state.activeRun.currentPaceSecondsPerKm, mood=if(timer==null)1 else 2, forecast=state.weather.currentHomeForecast(System.currentTimeMillis()))
             }
         }
     }
@@ -248,7 +248,7 @@ internal fun HomeTrainingCard(state: AppState, onRun: () -> Unit, onPlan: (() ->
 }
 
 @Composable
-internal fun WeeklyOverview(state: AppState, today: LocalDate, onOpen: () -> Unit, onShoes: () -> Unit) {
+internal fun WeeklyOverview(state: AppState, today: LocalDate, onOpen: () -> Unit) {
     val journal = rememberJournal()
     val prefs = journal.prefs
     val week = remember(state.records, today) { TrainingWeek.from(state.records, today, ZoneId.systemDefault()) }
@@ -296,12 +296,5 @@ internal fun WeeklyOverview(state: AppState, today: LocalDate, onOpen: () -> Uni
             journal.calendar()?.slots?.firstOrNull { it.date >= today && journal.completed(it, state.records) == null }
         }
         if (next != null) ValueRow(next.plan.lesson.title, "${next.date.shortDate} · 일정 조정", "home_schedule", onOpen)
-        val due = remember(journal, state.records) {
-            journal.activeShoes().firstOrNull { id ->
-                state.records.asSequence().filter { prefs.getInt("shoe.${it.id}", 0) == id }
-                    .distinctBy { it.id }.sumOf { it.distanceMeters } >= prefs.getInt("limit.$id", 500) * 1000
-            }
-        }
-        if (due != null) ValueRow(prefs.shoeName(due), "점검 거리 도달", "shoe_inspection", onShoes)
     }
 }

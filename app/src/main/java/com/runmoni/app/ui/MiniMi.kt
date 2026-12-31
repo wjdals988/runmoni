@@ -48,6 +48,7 @@ internal fun MiniMi(
     portrait: Boolean = false,
     showCrown: Boolean = false,
     // Controlled I/O for loading/retry verification; production uses the approved asset.
+    finish: com.runmoni.app.avatar.RaceFinish = com.runmoni.app.avatar.RaceFinish(),
     frameLoader: (suspend (Int, Boolean) -> Bitmap)? = null,
 ) {
     val context = LocalContext.current.applicationContext
@@ -58,12 +59,12 @@ internal fun MiniMi(
     var attempt by remember(context, avatar, running) { mutableIntStateOf(0) }
     // The first pose has its own request lifetime. A change in motion settings
     // can cancel the additional frames without removing the visible still.
-    key(context, avatar, running, attempt, frameLoader) {
+    key(context, avatar, running, attempt, frameLoader, finish) {
         suspend fun loadFrames(indices: List<Int>): MiniMiFrames = try {
             withContext(Dispatchers.Default) {
                 MiniMiFrames(indices.associateWith { index ->
                     ensureActive()
-                    (frameLoader?.invoke(index, running) ?: if (loopEnabled && index != 0)
+                    (frameLoader?.invoke(index, running) ?: if (finish != com.runmoni.app.avatar.RaceFinish()) AvatarArtRuntime.renderer(context).renderStride(index,avatar,finish) else if (loopEnabled && index != 0)
                         strideBitmap(context, avatar, index) else avatarBitmap(context, avatar, index, running)).asImageBitmap()
                 })
             }
@@ -93,7 +94,7 @@ internal fun MiniMi(
             if (playing) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 val started = withFrameNanos { it }
                 while (isActive) withFrameNanos { now ->
-                    frame = Stride.index((now - started) / 1_000_000L)
+                    frame = Stride.index(((now - started) / 1_000_000L) * when(finish.gait){0->62L;1->85L;3->119L;else->100L} / 100)
                 }
             }
         }
@@ -128,7 +129,10 @@ internal fun MiniMi(
                 }
             } else {
                 if (showStatusText) {
-                    Text("준비 중", style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("minimi_loading"))
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        LoadingTrack()
+                        Text("준비 중", style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("minimi_loading"))
+                    }
                 } else {
                     Icon(Icons.Outlined.HourglassEmpty, contentDescription = "미니미 준비 중",
                         modifier = Modifier.size(24.dp).testTag("minimi_loading"))

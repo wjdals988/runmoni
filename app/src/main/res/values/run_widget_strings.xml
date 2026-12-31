@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="run_widget_week">이번 주</string>
+    <string name="run_widget_week_km">주간 km</string>
     <string name="run_widget_label">런모니 러닝</string>
     <string name="run_widget_description">홈 화면에서 기본 러닝 시작, 일시정지·재개, 저장 상태를 확인해요.</string>
     <string name="run_widget_preview_title">런모니</string>
@@ -36,8 +38,8 @@
     <string name="run_widget_brand">runmoni</string>
     <string name="run_widget_distance_label">거리</string>
     <string name="run_widget_plan">오늘 훈련 시작</string>
-    <string name="run_widget_turn">왕복 시작</string>
-    <string name="run_widget_turn_short">왕복</string>
+    <string name="run_widget_turn">코스 시작</string>
+    <string name="run_widget_turn_short">코스</string>
     <string name="run_widget_plan_short">훈련</string>
     <string name="run_widget_result_short">결과</string>
     <string name="run_widget_prepare_short">확인</string>

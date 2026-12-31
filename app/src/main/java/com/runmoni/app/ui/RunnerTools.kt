@@ -19,6 +19,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.runmoni.app.domain.*
+import com.runmoni.app.widget.RunWidgetLook
+import com.runmoni.app.widget.WidgetLooks
 import kotlinx.coroutines.delay
 
 /** Only precision and freshness are kept while the preparation screen is resumed. */
@@ -142,6 +144,10 @@ internal fun WidgetSchedules() {
         android.content.ComponentName(context,com.runmoni.app.widget.RunWidgetProvider::class.java)) }
     val store = com.runmoni.app.data.TurnStore(context)
     val preset = rememberJournal().let { store.favorite() }
+    if (ids.isEmpty()) {
+        Text("홈 화면에 런모니 위젯을 추가하면 모양과 시작할 러닝을 따로 설정할 수 있어요.",
+            style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+    }
     ids.forEachIndexed { i,id ->
         var selected by remember(id) { mutableIntStateOf(when {
             store.widget(id) -> 2
@@ -149,15 +155,33 @@ internal fun WidgetSchedules() {
             else -> 0
         }) }
         Text("위젯 ${i+1} · 시작할 러닝",style = MaterialTheme.typography.titleSmall)
-        DestinationTabs(listOf("자유 러닝","오늘 훈련","왕복 러닝"),selected,{
+        DestinationTabs(listOf("자유 러닝","오늘 훈련","저장 코스"),selected,{
             selected = it
             store.widget(id,it == 2)
             publisher.configure(context,id,it == 1)
         },"widget_mode_$id")
         Text(when(selected) {
-            2 -> preset?.let { "${store.alias()} · ${it.summary}" } ?: "야외 러닝의 코스에서 왕복 설정을 먼저 저장하세요"
+            2 -> preset?.let { "${store.alias()} · ${it.summary}" } ?: "야외 러닝의 코스에서 설정을 먼저 저장하세요"
             1 -> "오늘 일정이 없으면 앱에서 준비해요"
             else -> "자유 러닝을 시작해요"
         },style=MaterialTheme.typography.bodySmall,color=RunmoniColors.Muted)
+        WidgetLookPicker(id)
     }
+}
+
+@Composable
+private fun WidgetLookPicker(id: Int) {
+    val context = LocalContext.current
+    var look by remember(id) { mutableStateOf(WidgetLooks.selected(context, id)) }
+    Text("대기 화면", style = MaterialTheme.typography.titleSmall)
+    DestinationTabs(RunWidgetLook.entries.map { it.title }, look.ordinal, { choice ->
+        look = RunWidgetLook.entries[choice]
+        val app = context.applicationContext as com.runmoni.app.RunmoniApplication
+        com.runmoni.app.widget.RunWidgetPublisher.configureLook(context, id, look, app.runs.records.value)
+    }, "widget_look_$id")
+    Text(when (look) {
+        RunWidgetLook.RUNNER -> "기기에 저장한 미니미를 시작 버튼 옆에 표시해요."
+        RunWidgetLook.WEEK -> "이번 주 거리나 러닝 횟수가 홈 화면에 보여요."
+        RunWidgetLook.MINIMAL -> "시작 동작만 크게 표시해요."
+    }, style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
 }

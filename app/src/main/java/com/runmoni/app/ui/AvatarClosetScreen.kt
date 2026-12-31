@@ -3,6 +3,7 @@ package com.runmoni.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.ui.semantics.selected
@@ -40,7 +41,7 @@ import com.runmoni.app.domain.*
 
 /** Full-screen route content. The root hides its navigation while this is open. */
 @Composable
-internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -> Unit) {
+internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.0, onDismiss: () -> Unit) {
     var holdCostume by rememberSaveable { mutableStateOf(false) }
     var holdHat by rememberSaveable { mutableStateOf(false) }
     var holdGoggles by rememberSaveable { mutableStateOf(false) }
@@ -49,7 +50,11 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
     val isPlaying = playing && motionAllowed
     var slot by rememberSaveable { mutableStateOf("costume") }
     val avatar = profile.avatar
+    var studio by remember { mutableStateOf(false) }
+    if (studio) RunnerStudio(avatar,km) { studio=false }
     val context = LocalContext.current.applicationContext
+    val prefs=rememberJournal().prefs
+    val special=prefs.look().gear.edition
     val library = remember(context) { ClosetLibrary(context) }
     val initialKey = rememberSaveable { ClosetLook(avatar).key }
     val initial = remember(initialKey) { ClosetLook.decode(initialKey) }
@@ -58,6 +63,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
     val grids = mapOf("costume" to rememberLazyGridState(), "headwear" to rememberLazyGridState(),
         "eyewear" to rememberLazyGridState())
     fun wear(look: ClosetLook) {
+        if (look.costume!=avatar.runningSet.costume) prefs.edit().remove("edition").apply()
         actions.equipOutfit(look.costume, look.hat, look.glasses)
         library.note("costume:${look.costume}")
         library.note("headwear:${look.hat}")
@@ -102,13 +108,13 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                     Row(Modifier.fillMaxWidth().clip(RunmoniShapes.Action).background(worn.tint())
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        AvatarMini(avatar, Modifier.weight(1f).height(if (compact) 112.dp else 164.dp)
-                            .testTag("closet_avatar_preview"), running = isPlaying && !compare && !saved)
+                        PersonalRunner(avatar, Modifier.weight(1f).height(if (compact) 112.dp else 164.dp)
+                            .testTag("closet_avatar_preview"), moving = isPlaying && !compare && !saved)
                         Column(Modifier.weight(1.2f).padding(start = 8.dp)) {
                             val ink = Color(0xff211e24)
                             val muted = Color(0xff514b50)
-                            Text("착용 중", style = MaterialTheme.typography.labelMedium, color = muted)
-                            Text(worn.label, style = MaterialTheme.typography.titleMedium,
+                            Text("스튜디오  ↗", style=MaterialTheme.typography.titleSmall,color=ink,modifier=Modifier.clickable { studio=true }.testTag("studio_open").heightIn(min=42.dp).padding(vertical=10.dp))
+                            Text(if(special>0) com.runmoni.app.avatar.RaceFinish.names[special] else worn.label, style = MaterialTheme.typography.titleMedium,
                                 color = ink, fontWeight = FontWeight.Bold)
                             val hat = avatar.runningHeadwear
                             if (hat != RunningHeadwear.NONE) Text(hat.label,
@@ -202,6 +208,7 @@ private data class Choice(val id: Int, val name: String, val avatar: AvatarStyle
 @Composable
 private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, grid: LazyGridState,
     library: ClosetLibrary, favorite: (String) -> Unit, header: (@Composable () -> Unit)?, modifier: Modifier) {
+    val prefs=rememberJournal().prefs
     val favorites = library.favorites
     val filters = listOf("전체", "즐겨찾기", "최근 착용", "새 아이템")
     var filter by rememberSaveable(slot) { mutableIntStateOf(0) }
@@ -263,7 +270,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
             }
         }
         items(ordered, key = { "$slot:${it.id}" }) { item ->
-            val selected = item.id == current
+            val selected = item.id == current && (accessories || prefs.look().gear.edition==0)
             val id = "$slot:${item.id}"
             val pinned = id in favorites
             val shape = RunmoniShapes.Action
@@ -271,6 +278,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
                 .then(if (selected) Modifier.border(2.dp, RunmoniColors.Primary, shape) else Modifier)
                 .selectable(selected, role = Role.RadioButton, onClick = {
                     library.note(id)
+                    if (!accessories) prefs.edit().remove("edition").apply()
                     if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
                 }).testTag("closet_${slot}_${item.id}")) {
                 Column(Modifier.fillMaxWidth()) {

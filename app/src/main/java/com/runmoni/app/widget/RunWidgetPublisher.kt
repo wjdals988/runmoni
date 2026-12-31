@@ -50,6 +50,14 @@ object RunWidgetPublisher {
         renderGeneration++
         updateWidgets(context)
     }
+    @Synchronized internal fun configureLook(context: Context, id: Int, look: RunWidgetLook?,
+                                              records: List<com.runmoni.app.domain.RunRecord> = emptyList()) {
+        WidgetLooks.choose(context, id, look)
+        if (look == RunWidgetLook.WEEK) WidgetLooks.recordTotal(context, records, java.time.LocalDate.now())
+        renderGeneration++
+        updateWidgets(context)
+    }
+
     internal fun scheduled(context: Context,id: Int): String? {
         val turn = com.runmoni.app.data.TurnStore(context)
         if (turn.widget(id)) return turn.ticket(id)
@@ -72,7 +80,8 @@ object RunWidgetPublisher {
         val key = slot?.let { "${day.toEpochDay()}|${it.plan.encode()}" }
         val result = slot?.let { journal.completed(it,records)?.id }
         val prefs = context.getSharedPreferences("widget_modes", Context.MODE_PRIVATE)
-        if (prefs.getString(TRAINING_SNAPSHOT,null) == key && prefs.getString(TRAINING_RESULT,null) == result) return
+        val weekChanged = WidgetLooks.recordTotal(context, records, day)
+        if (!weekChanged && prefs.getString(TRAINING_SNAPSHOT,null) == key && prefs.getString(TRAINING_RESULT,null) == result) return
         prefs.edit().putString(TRAINING_SNAPSHOT,key).putString(TRAINING_RESULT,result).apply()
         renderGeneration++
         updateWidgets(context)
@@ -93,7 +102,7 @@ object RunWidgetPublisher {
             rejected && schedule != rejectedSchedule -> RunWidgetActions(needsApp = true, planStatus = "일정 변경 · 앱에서 확인")
             rejected -> RunWidgetActions(needsApp = true, planStatus = "시작 조건 확인")
             schedule == null -> RunWidgetActions(needsApp = true, planStatus =
-                if (com.runmoni.app.data.TurnStore(context).widget(id)) "왕복 설정 확인" else "오늘 훈련 없음")
+                if (com.runmoni.app.data.TurnStore(context).widget(id)) "저장 코스 확인" else "오늘 훈련 없음")
             else -> actions.copy(training = schedule, savedRunId = null)
         }
     }
@@ -299,7 +308,8 @@ object RunWidgetPublisher {
                 val idle = state.snapshot?.phase == RunPhase.IDLE && !state.snapshot.blocked &&
                     !state.snapshot.finishing && !state.actions.starting && state.actions.indoorRunning == null
                 val actions = if (idle && configured(context,id)) plannedActions(context,id,state.actions) else state.actions
-                val views = RunWidgetViews.forOptions(context, state.snapshot, state.live, options, actions)
+                val face = if (idle || state.snapshot == null) WidgetLooks.face(context, id) else null
+                val views = RunWidgetViews.forOptions(context, state.snapshot, state.live, options, actions, face)
                 val published = synchronized(this) {
                     if (state.generation != renderGeneration ||
                         state.live != session.isLive(state.snapshot, SystemClock.elapsedRealtime())) false

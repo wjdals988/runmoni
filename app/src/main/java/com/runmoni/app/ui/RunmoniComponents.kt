@@ -129,7 +129,7 @@ internal fun MetricGroup(metrics: List<UiMetric>, onDark: Boolean = false, compa
             Text(labels[index], style = labelStyle, color = muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(metric.value, style = valueStyle, color = ink,
-                    modifier = Modifier.testTag(metric.tag).alignByBaseline())
+                    modifier = Modifier.testTag(metric.tag).metricChange(metric.value).alignByBaseline())
                 if (!compact && metric.unit.isNotEmpty()) Text(metric.unit, style = MaterialTheme.typography.bodyMedium, color = muted,
                     modifier = Modifier.alignByBaseline())
             }
@@ -178,7 +178,7 @@ internal fun DistanceNumber(value: String, color: Color, modifier: Modifier = Mo
         } ?: 0.dp
         val size = ((maxWidth - unitWidth).value / (value.length.coerceAtLeast(1) * 0.68f * fontScale)).coerceIn(20f, maxSize)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
-            Text(value, modifier.alignByBaseline(), color = color, fontSize = size.sp, lineHeight = (size * 1.15f).sp,
+            Text(value, modifier.metricChange(value).alignByBaseline(), color = color, fontSize = size.sp, lineHeight = (size * 1.15f).sp,
                 fontFamily = RunNumberFont, style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
             unit?.let { Text(it, Modifier.alignByBaseline(), style = unitStyle, color = RunmoniTrack.Detail) }
         }

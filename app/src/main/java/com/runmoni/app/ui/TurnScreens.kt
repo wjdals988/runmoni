@@ -37,7 +37,7 @@ private fun rememberTurns(): TurnStore {
 internal fun TurnHome(state: AppState, actions: AppActions, onRun: () -> Unit) {
     val store = rememberTurns()
     val plan = store.favorite() ?: return
-    if (state.indoorTimer == null) ValueRow(store.alias(),"왕복 · ${plan.summary}","home_turn") {
+    if (state.indoorTimer == null) ValueRow(store.alias(),if (plan.follows) plan.summary else "왕복 · ${plan.summary}","home_turn") {
         actions.planTurn(plan)
         onRun()
     }
@@ -46,7 +46,7 @@ internal fun TurnHome(state: AppState, actions: AppActions, onRun: () -> Unit) {
 @Composable
 internal fun TurnSetupRow(state: AppState, actions: AppActions) {
     var editing by remember { mutableStateOf(false) }
-    ValueRow("코스",state.turnPlan?.let { "왕복 · ${it.summary}" } ?: "자유 코스","choose_turn") { editing=true }
+    ValueRow("코스",state.turnPlan?.let { if (it.follows) it.summary else "왕복 · ${it.summary}" } ?: "자유 코스","choose_turn") { editing=true }
     if (editing) TurnSheet(state,actions) { editing=false }
 }
 
@@ -55,6 +55,14 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
     val store = rememberTurns()
     val favorite = store.favorite()
     var original by remember { mutableStateOf(state.turnPlan) }
+    var following by remember { mutableStateOf(original?.follows == true) }
+    if (following) {
+        CourseSheet(state,actions,store,original?.takeIf { it.follows },{
+            if (original?.follows == true) original=null
+            following=false
+        },close)
+        return
+    }
     key(original) {
         val value = original
         val goal = state.plannedRunGoal
@@ -72,6 +80,7 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
         var audio by remember { mutableStateOf(false) }
         var save by remember { mutableStateOf(false) }
         var name by remember { mutableStateOf(if (value!=null && favorite==value) store.alias() else "") }
+        var alignGoal by remember { mutableStateOf(false) }
         var different by remember { mutableStateOf((value?.tail ?: 0)>0) }
         val point = kind == TurnKind.POINT
         val useRoute = point || kind == TurnKind.DISTANCE && different
@@ -99,6 +108,7 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
             TurnKind.TIME -> minutes.toIntOrNull() ?: 0
             TurnKind.DEADLINE -> clock
             TurnKind.POINT -> length
+            TurnKind.FOLLOW, TurnKind.REVERSE -> 0
         }
         val plan = TurnPlan(kind,target,preview,if(useRoute) source else "", if (useRoute) index else -1,
             if (useRoute && !point) length else 0,margin)
@@ -106,11 +116,14 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
             (kind!=TurnKind.DEADLINE || plan.deadline(System.currentTimeMillis())-System.currentTimeMillis()>(margin+1)*60000L)
         val context = LocalContext.current
         val timed = kind==TurnKind.TIME || kind==TurnKind.DEADLINE
-        TrainingSheet("왕복 러닝",close,footer={
+        val matchingGoal = if (kind == TurnKind.DISTANCE && state.trainingDraft == null)
+            RunGoal.kilometers(target/1000.0) else null
+        TrainingSheet("코스 설정",close,footer={
             Button({
                 if (save) store.save(plan,name)
                 if (voice!=state.voiceGuidance) actions.setVoiceGuidance(voice)
                 if (vibrate!=state.lapVibration) actions.setLapVibration(vibrate)
+                if (alignGoal && matchingGoal != null) actions.setRunGoal(matchingGoal)
                 actions.planTurn(plan)
                 close()
             }, Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("turn_apply"), enabled=valid,
@@ -118,11 +131,13 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
                 Text("반환 알림 적용",fontWeight=FontWeight.Bold)
             }
         }) {
+            ValueRow("코스 따라 달리기","저장 · 그리기 · GPX","course_follow") { following=true }
             if (state.turnPlan!=null) ValueRow("자유 코스로 변경","알림 끄기","turn_remove") { actions.planTurn(null);close() }
             if (favorite!=null) {
-                ValueRow(store.alias(),"${favorite.summary} 불러오기","turn_load") { original=favorite }
+                ValueRow(store.alias(),"${favorite.summary} 불러오기","turn_load") { original=favorite; following=favorite.follows }
             }
-            DestinationTabs(TurnKind.entries.map { it.label },kind.ordinal,{
+            Text("왕복 러닝",Modifier.padding(top=10.dp),style=MaterialTheme.typography.titleMedium)
+            DestinationTabs(TurnKind.entries.take(4).map { it.label },kind.ordinal,{
                 kind=TurnKind.entries[it]; picking=false
             },"turn_kind")
             if (kind==TurnKind.DISTANCE) {
@@ -180,7 +195,10 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
                 else -> (if (clock <= LocalTime.now().toSecondOfDay()/60) "내일 " else "오늘 ") + "${plan.summary} · 일시정지 중에도 시계는 흘러요. 최근 페이스에 따른 예상으로 도착을 보장하지 않아요."
             }
             Text(note,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.titleSmall)
-            if (goal!=null) Text("훈련 목표 ${goal.label}는 그대로 유지돼요",color=RunmoniColors.Muted)
+            if (matchingGoal != null && matchingGoal != goal) {
+                ToggleRow("러닝 목표도 맞추기",if (alignGoal) "${matchingGoal.label}로 설정" else
+                    goal?.let { "기존 목표 ${it.label} 유지" } ?: "왕복 안내만 사용",alignGoal,{alignGoal=it})
+            } else if (goal!=null) Text("훈련 목표 ${goal.label}는 그대로 유지돼요",color=RunmoniColors.Muted)
             ToggleRow("미리 알림",if (timed) "반환 1분 전" else "반환 100 m 전",preview,{ preview=it })
             ValueRow("반환 알림",listOfNotNull(if (voice) "음성" else null,if (vibrate) "진동" else null).joinToString(" + ").ifEmpty { "화면만" },"turn_alert") { audio=!audio }
             if (audio) {
@@ -199,11 +217,24 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
 @Composable
 internal fun TurnLive(run: ActiveRun, avatar: AvatarStyle, locked: Boolean = false) {
     val store = rememberTurns()
-    val status = store.status(run) ?: return
+    val now = System.currentTimeMillis()
+    val bearing = homeBearing(run,now)
+    val status = store.status(run,now)
+    if (status == null) {
+        if (bearing != null && run.distanceMeters >= 100) Text(bearing,
+            modifier=Modifier.testTag("home_bearing"),color=RunmoniTrack.Detail,style=MaterialTheme.typography.labelMedium)
+        return
+    }
+    val plan = store.plan(run.id) ?: return
     val back = status.stage==3
     val due = status.stage==2
     Column(Modifier.fillMaxWidth().animateContentSize().testTag("turn_live"),
         horizontalAlignment=Alignment.CenterHorizontally) {
+        if (plan.follows) {
+            CourseLive(run,plan,status,avatar,store)
+            if (bearing != null) Text(bearing,color=RunmoniTrack.Detail,style=MaterialTheme.typography.labelMedium)
+            return@Column
+        }
         Text(if (due) "반환 시점에 도착했어요" else status.compact.substringBefore(" "),
             color=RunCoral,style=MaterialTheme.typography.titleMedium)
         if (due) Canvas(Modifier.size(100.dp).padding(12.dp)) {
@@ -222,6 +253,8 @@ internal fun TurnLive(run: ActiveRun, avatar: AvatarStyle, locked: Boolean = fal
             fontSize=when(status.stage) { -1 -> 26.sp; 3,4 -> 42.sp; else -> 56.sp },
             lineHeight=58.sp,fontFamily=RunNumberFont)
         Text(status.detail,color=RunmoniTrack.OnBoard,style=MaterialTheme.typography.bodyMedium)
+        if (bearing != null && run.distanceMeters >= 100) Text(bearing,color=RunmoniTrack.Detail,
+            style=MaterialTheme.typography.labelMedium,modifier=Modifier.testTag("home_bearing"))
         if (!due) BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
             val f = if (back) 1-status.fraction else status.fraction
             Spacer(Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomStart).background(Color.DarkGray))
@@ -251,6 +284,11 @@ internal fun TurnReview(record: RunRecord) {
     val plan=store.plan(record.id)
     val mark=store.mark(record.id)
     if (mark==null && plan==null) return
+    if (plan != null && plan.follows) {
+        Text("코스 따라 달리기",style=MaterialTheme.typography.titleMedium)
+        Text("${plan.summary} · 실제 ${TurnPlan.km(record.distanceMeters)}")
+        return
+    }
     Text("왕복 분석",style=MaterialTheme.typography.titleMedium)
     if (mark==null) {
         Text("실제 반환 표시가 없어 구간 비교를 보류했어요")
