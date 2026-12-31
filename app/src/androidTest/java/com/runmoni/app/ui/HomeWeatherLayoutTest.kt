@@ -23,7 +23,7 @@ class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
 
     @Test fun departureKeepsWeatherAboveTheRunnerAndThePrimaryActionInView() {
         compose.setContent { RunmoniTheme { ViewportBox(Viewport(480, 1f)) {
-            HomeScreen(AppState(), {}, {}, {})
+            HomeScreen(AppState(), {}, {}, {}, actions = RunmoniUiTest.FakeActions(mutableStateOf(AppState())))
         } } }
         val host = compose.onNodeWithTag("audit_viewport").getUnclippedBoundsInRoot()
         val avatar = compose.onNodeWithTag("home_avatar").assertIsDisplayed()
@@ -32,8 +32,8 @@ class HomeWeatherLayoutTest : RunmoniDesignTestBase() {
             .getUnclippedBoundsInRoot()
         val weather = compose.onNodeWithTag("refresh_home_weather").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()
-        assertTrue("Primary action fits in the upper half of the usable home with the full-size sprite",
-            runAction.top - host.top <= 288.dp)
+        assertTrue("The full action fits above the fold after the weekday selector",
+            runAction.bottom <= host.bottom && runAction.top - host.top <= 390.dp)
         assertEquals(avatar.right.value, runAction.right.value, 1f)
         assertTrue("The weather action stays above the running card", weather.bottom <= avatar.top)
         assertTrue("The avatar and action never overlap", avatar.bottom <= runAction.top + 1.dp)

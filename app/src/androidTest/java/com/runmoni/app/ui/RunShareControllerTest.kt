@@ -199,12 +199,10 @@ class RunShareControllerTest : RunmoniDesignTestBase() {
         val now = System.currentTimeMillis()
         val start = now - 1_200_000L
         val record = RunRecord("route-privacy-synthetic-run", start, now,
-            distanceMeters = 5230.0, activeDurationMillis = 1_200_000L, points = listOf(
-                TrackPoint(0, 0.0, 0.0, 5f, start),
-                TrackPoint(1, 0.0, .001, 5f, start + 22_000),
-                TrackPoint(2, .0005, .001, 5f, start + 42_000),
-                TrackPoint(3, .0005, .0002, 5f, start + 65_000),
-            ))
+            distanceMeters = 5230.0, activeDurationMillis = 1_200_000L, points = (0..60).map { i ->
+                // Leave a visible middle after the default 200 m protection at both ends.
+                TrackPoint(i, 37.0, 127.0 + i * .00098, 5f, start + i * 20_000L)
+            })
         val avatar = AvatarStyle(top = 1, bottom = 1, shoes = 2)
         val nickname = "FixturePrivacyName"
         val visible = mutableStateOf(true)

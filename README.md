@@ -1,6 +1,14 @@
 # 런모니 / Runmoni
 
-현재 공개 APK는 **0.7.0-dev/code29 개발 프리뷰**입니다. [다운로드](https://github.com/wjdals988/runmoni/releases/tag/v0.7.0-dev) · [대시보드](https://coldbrewventi.vercel.app/projects/runmoni) · [게시 근거](docs/RELEASE_REVIEW_0.7.0_20261116.md). 실제 APK출처는 `ca54251a780f56b60aaecce0dbeb94a4f33061ed`이며 후속 문서·피드 커밋과 구분합니다. 기존 보관키를 사용합니다. 휴대폰·Google 로그인·운영 저장 성공은 별도 확인 대상입니다.
+현재 공개 APK는 **0.34.0-dev (빌드 69)** 서명 개발 프리뷰입니다. Android 10 이상을 지원합니다.
+
+[APK 다운로드](https://github.com/wjdals988/runmoni/releases/download/v0.34.0-dev/runmoni-0.34.0-dev.apk) · [대시보드](https://coldbrewventi.vercel.app/projects/runmoni) · [개선 40건과 검증 범위](docs/ROADMAP_034.md)
+
+홈에서 오늘의 훈련을 준비하고 달리는 동안 남은 거리와 회복 시간을 확인하세요. 완주 후에는 세트별 기록과 지난 훈련을 비교할 수 있습니다. 야외 GPS, 실제 워치, 제조사별 절전 동작은 실기기 확인이 필요합니다.
+
+### 0.7.0-dev 당시의 기록
+
+당시 공개 APK는 **0.7.0-dev/code29 개발 프리뷰**입니다. [다운로드](https://github.com/wjdals988/runmoni/releases/tag/v0.7.0-dev) · [대시보드](https://coldbrewventi.vercel.app/projects/runmoni) · [게시 근거](docs/RELEASE_REVIEW_0.7.0_20261116.md). 실제 APK출처는 `ca54251a780f56b60aaecce0dbeb94a4f33061ed`이며 후속 문서·피드 커밋과 구분합니다. 기존 보관키를 사용합니다. 휴대폰·Google 로그인·운영 저장 성공은 별도 확인 대상입니다.
 
 차분한 색·여백·아이콘으로 앱과 위젯을 정리하고, 동일UID 서버 확인 연결 유지·출발 전 약100m 공유 선택·벡터 지도·원본 포즈의 산타/곰/골든 의복을 반영했습니다. [실제 화면과 검토](docs/app-review/2026-11-15-companion/README.md). 미승인 수영복은 포함하지 않습니다.
 
