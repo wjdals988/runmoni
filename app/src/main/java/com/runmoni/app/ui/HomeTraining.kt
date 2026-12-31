@@ -152,15 +152,16 @@ internal fun WeeklyOverview(state: AppState, today: LocalDate, onOpen: () -> Uni
     val week = remember(state.records, today) { TrainingWeek.from(state.records, today, ZoneId.systemDefault()) }
     val target = prefs.getInt("weekly", 0)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("이번 주", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center) {
+            Text("이번 주", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onOpen, modifier = Modifier.testTag("weekly_report")) {
                 Text("주간 리포트", color = RunmoniColors.Coral)
                 Icon(Icons.Outlined.ChevronRight, null, tint = RunmoniColors.Coral)
             }
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Row {
+            FlowRow {
                 Text(if (week.timeOnly) duration(week.duration) else distance(week.meters), Modifier.alignByBaseline(),
                     fontFamily = RunNumberFont, fontSize = 42.sp, lineHeight = 48.sp)
                 if (!week.timeOnly) Text(if (target > 0) " / $target km" else " km", Modifier.alignByBaseline(), color = RunmoniColors.Muted)
