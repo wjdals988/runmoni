@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +86,8 @@ internal fun OutdoorCoaching(run: ActiveRun) {
 internal fun WeekChart(week: TrainingWeek, today: LocalDate, expanded: Boolean = false) {
     val km = week.dailyMeters(ZoneId.systemDefault())
     val max = km.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
+    val gap = if (LocalDensity.current.fontScale > 1.4f) 1.dp else 5.dp
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
         km.forEachIndexed { i, distance ->
             val day = week.monday.plusDays(i.toLong())
             val active = week.records.any { java.time.Instant.ofEpochMilli(it.startedAtMillis).atZone(ZoneId.systemDefault()).toLocalDate() == day }
