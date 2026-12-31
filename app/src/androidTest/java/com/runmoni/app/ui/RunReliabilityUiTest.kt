@@ -106,8 +106,8 @@ class RunReliabilityUiTest : RunmoniDesignTestBase() {
         assertAbsentOrDisabled("finish_run")
         compose.onNodeWithTag("retry_finish_run").assertIsDisplayed().assertIsEnabled()
         assertControlAboveNavigation("retry_finish_run", 64)
-        compose.onNodeWithTag("retry_run_save").performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
-        assertControlAboveNavigation("retry_finish_run", 64)
+        compose.onNodeWithTag("retry_run_save").assertDoesNotExist()
+        compose.onAllNodesWithText("저장 다시 시도").assertCountEquals(1)
         noTextOverflow("finish save failure 320 / 2")
         captureReliability("run-finish-failed-320-200")
 

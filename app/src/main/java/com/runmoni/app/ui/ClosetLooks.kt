@@ -23,6 +23,12 @@ internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int)
     val key get() = "$costume:$hat:$glasses"
     fun preview(base: AvatarStyle) = base.copy(costume = costume, headwear = hat, eyewear = glasses)
 
+    fun shuffled(holdCostume: Boolean, holdHat: Boolean, holdGoggles: Boolean) = ClosetLook(
+        if (holdCostume) costume else RunningSet.entries.filter { it.costume != costume }.random().costume,
+        if (holdHat) hat else RunningHeadwear.entries.filter { it.id != hat }.random().id,
+        if (holdGoggles) glasses else RunningGoggles.entries.filter { it.id != glasses }.random().id,
+    )
+
     companion object {
         fun decode(key: String): ClosetLook? {
             val ids = key.split(':').map { it.toIntOrNull() ?: return null }

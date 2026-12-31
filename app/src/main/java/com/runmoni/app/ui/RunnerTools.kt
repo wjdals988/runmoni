@@ -140,9 +140,24 @@ internal fun WidgetSchedules() {
     val publisher = com.runmoni.app.widget.RunWidgetPublisher
     val ids = remember(context) { android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetIds(
         android.content.ComponentName(context,com.runmoni.app.widget.RunWidgetProvider::class.java)) }
+    val store = com.runmoni.app.data.TurnStore(context)
+    val preset = rememberJournal().let { store.favorite() }
     ids.forEachIndexed { i,id ->
-        var selected by remember(id) { mutableStateOf(publisher.configured(context,id)) }
-        ToggleRow("위젯 ${i+1} · 오늘 훈련 시작", if(selected) "예정된 훈련이 없으면 앱에서 준비해요" else "자유 러닝을 시작해요",
-            selected,{selected=it;publisher.configure(context,id,it)},tag="widget_mode_$id")
+        var selected by remember(id) { mutableIntStateOf(when {
+            store.widget(id) -> 2
+            publisher.configured(context,id) -> 1
+            else -> 0
+        }) }
+        Text("위젯 ${i+1} · 시작할 러닝",style = MaterialTheme.typography.titleSmall)
+        DestinationTabs(listOf("자유 러닝","오늘 훈련","왕복 러닝"),selected,{
+            selected = it
+            store.widget(id,it == 2)
+            publisher.configure(context,id,it == 1)
+        },"widget_mode_$id")
+        Text(when(selected) {
+            2 -> preset?.let { "${store.alias()} · ${it.summary}" } ?: "야외 러닝의 코스에서 왕복 설정을 먼저 저장하세요"
+            1 -> "오늘 일정이 없으면 앱에서 준비해요"
+            else -> "자유 러닝을 시작해요"
+        },style=MaterialTheme.typography.bodySmall,color=RunmoniColors.Muted)
     }
 }

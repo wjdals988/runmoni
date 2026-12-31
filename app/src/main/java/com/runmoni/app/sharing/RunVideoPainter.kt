@@ -88,7 +88,7 @@ internal class RunVideoPainter(
         brand(canvas, 52f, 59f)
         text(canvas, if (content.indoor) "실내 러닝" else "러닝 하이라이트", 665f, 93f, 23f, SoftInk, alignRight = true)
         rectangle(canvas, 54f, 125f, 666f, 126f, 0xff525252.toInt())
-        text(canvas, if (content.timeOnly) "러닝 시간" else DistanceLabel, 52f, 177f, 27f, LightInk, Strong)
+        text(canvas, if (content.timeOnly) content.timeLabel else DistanceLabel, 52f, 177f, 27f, LightInk, Strong)
         metricValue(canvas, if (content.timeOnly) content.duration else content.distance, if (content.timeOnly) "" else "km", 45f, 320f, 154f, 605f, LightInk, Black)
         val runnerX = 80f + travel * 347f
         if (frames.isNotEmpty()) {
@@ -100,7 +100,7 @@ internal class RunVideoPainter(
             text(canvas, if (content.indoor) "실내 러닝 완료" else "러닝 완료", 54f, 1084f, 45f, LightInk, Strong)
             return
         }
-        text(canvas, "러닝 시간", 54f, 1036f, 25f, SoftInk)
+        text(canvas, content.timeLabel, 54f, 1036f, 25f, SoftInk)
         text(canvas, "평균 페이스", 385f, 1036f, 25f, SoftInk)
         metricValue(canvas, content.duration, "", 51f, 1124f, 74f, 311f, LightInk, Condensed)
         metricValue(canvas, content.pace, paceSuffix(), 383f, 1124f, 74f, 280f, LightInk, Condensed)
@@ -225,7 +225,7 @@ internal class RunVideoPainter(
         rectangle(canvas, 0f, 1050f, VideoWidth, 1055f, 0xff404040.toInt())
         rectangle(canvas, 0f, 1050f, VideoWidth * progress, 1055f, LightInk)
         text(canvas, DistanceLabel, 48f, 1128f, 23f, SoftInk)
-        text(canvas, "러닝 시간", 321f, 1128f, 23f, SoftInk)
+        text(canvas, content.timeLabel, 321f, 1128f, 23f, SoftInk)
         text(canvas, "평균 페이스", 516f, 1128f, 23f, SoftInk)
         metricValue(canvas, content.distance, "km", 45f, 1207f, 76f, 260f, LightInk, Black)
         metricValue(canvas, content.duration, "", 320f, 1207f, 55f, 185f, LightInk, Condensed)
@@ -251,12 +251,12 @@ internal class RunVideoPainter(
         }
         ink.setShadowLayer(3f, 0f, 1f, 0xff000000.toInt())
         if (content.timeOnly) {
-            text(canvas, if (content.indoor) "실내 러닝" else "러닝 시간", x + 21, y + 45, 24f, SoftInk)
+            text(canvas, if (content.indoor && !content.watchElapsed) "실내 러닝" else content.timeLabel, x + 21, y + 45, 24f, SoftInk)
             metricValue(canvas, content.duration, "", x + 20, y + 143, 78f, panelWidth - 39, LightInk, Black)
         } else {
             text(canvas, if (content.indoor) "실내 거리" else DistanceLabel, x + 21, y + 36, 24f, SoftInk)
             metricValue(canvas, content.distance, "km", x + 20, y + 100, 64f, panelWidth - 39, LimeInk, Black)
-            text(canvas, "러닝 시간", x + 21, y + 137, 19f, SoftInk)
+            text(canvas, content.timeLabel, x + 21, y + 137, 19f, SoftInk)
             text(canvas, "평균 페이스", x + 154, y + 137, 19f, SoftInk)
             metricValue(canvas, content.duration, "", x + 21, y + 177, 34f, 126f, LightInk, Condensed)
             metricValue(canvas, content.pace, paceSuffix(), x + 154, y + 177, 34f, 135f, LightInk, Condensed)

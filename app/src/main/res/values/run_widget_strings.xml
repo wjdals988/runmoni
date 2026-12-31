@@ -36,4 +36,9 @@
     <string name="run_widget_brand">runmoni</string>
     <string name="run_widget_distance_label">거리</string>
     <string name="run_widget_plan">오늘 훈련 시작</string>
+    <string name="run_widget_turn">왕복 시작</string>
+    <string name="run_widget_turn_short">왕복</string>
+    <string name="run_widget_plan_short">훈련</string>
+    <string name="run_widget_result_short">결과</string>
+    <string name="run_widget_prepare_short">확인</string>
 </resources>

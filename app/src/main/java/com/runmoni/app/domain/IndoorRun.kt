@@ -29,7 +29,8 @@ sealed interface IndoorCommand {
     data class Start(val goal: RunGoal?, val interval: RunIntervalPlan?) : IndoorCommand
     data class Toggle(val timer: IndoorTimer) : IndoorCommand
     data class Discard(val timer: IndoorTimer) : IndoorCommand
-    data class Correct(val id: String, val expectedEditedAt: Long?, val millis: Long, val meters: Double) : IndoorCommand {
+    data class Correct(val id: String, val expectedEditedAt: Long?, val millis: Long, val meters: Double,
+        val decision: OverlapDecision? = null) : IndoorCommand {
         fun valid() = id.isNotBlank() && millis in 1000L..86_400_000L && meters in 0.0..300_000.0 &&
             meters * 3600 / millis <= 45
     }
@@ -89,11 +90,24 @@ internal object Treadmill {
     // Associate labels with their own values, or the aligned row immediately below.
     private val labels = Regex("""\b(TIME|DURATION|DISTANCE|DIST|KM|MILES?|MI|CALORIES|KCAL|CALS?|AVGHR|BPM|HR|PULSE|INCLINE|GRADE|SPEED|PACE|MPH|KPH)\b|운동시간|시간|거리|칼로리|심박수|경사|속도|페이스""")
     private val number = Regex("""(?<![\d.:])-?\d{1,5}(?::\d{2}){1,2}(?![\d:])|(?<![\d.:])-?\d{1,5}(?:\.\d{1,3})?(?![\d.:])""")
+    private val durationUnits = Regex("""(?<![\d:])(?:(\d{1,3})\s*(?:시간|시)\s*)?(\d{1,3})\s*분\s*(\d{1,2})\s*초""")
+    private val durationClock = Regex("""(?<![\d:])\d{1,3}:\d{2}(?::\d{2})?(?![\d:])""")
+    private fun normalizedTime(m: MatchResult): String {
+        val (h, min, sec) = m.destructured
+        return if (h.isEmpty()) min + ":" + sec.padStart(2,'0')
+            else h + ":" + min.padStart(2,'0') + ":" + sec.padStart(2,'0')
+    }
+    fun sourceTime(lines: List<String>, time: String?): String? {
+        val expected = time?.let(::seconds) ?: return null
+        return lines.flatMap { line ->
+            durationUnits.findAll(line).filter { seconds(normalizedTime(it)) == expected }.map { it.value }.toList() +
+                durationClock.findAll(line).filter { seconds(it.value) == expected }.map { it.value }.toList()
+        }.distinct().singleOrNull()
+    }
     fun read(lines: List<String>): Reading {
-        val rows = lines.map { it.uppercase(Locale.ROOT).replace(',', '.')
-            .replace(Regex("""(?<![\d:])(\d{1,3})\s*분\s*(\d{1,2})\s*초""")) { m ->
-                m.groupValues[1] + ":" + m.groupValues[2].padStart(2, '0')
-            }
+        val inputs = lines.joinToString("\n").replace(Regex("""(\d\s*(?:시간|시))\s*\n\s*(?=\d+\s*분)"""), "$1 ").lines()
+        val rows = inputs.map { it.uppercase(Locale.ROOT).replace(',', '.')
+            .replace(durationUnits, ::normalizedTime)
             .replace(Regex("""(\d)([A-Z])"""),"$1 $2")
             .replace(Regex("([^0-9\\s]):"),"$1 ").replace(Regex("""\s*:\s*"""),":")
             .replace(Regex("""\b(?:AVG|AVERAGE)\.?\s*(?:HEART\s*RATE|HR|BPM|PULSE)\b|평균\s*심박수?"""),"AVGHR ")

@@ -128,6 +128,12 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             sharingRecordId = null
             videoRecordId = null
         }
+        val historyRepo = (androidx.compose.ui.platform.LocalContext.current.applicationContext as?
+            com.runmoni.app.RunmoniApplication)?.runs
+        DisposableEffect(selectedRecordId, historyRepo) {
+            historyRepo?.focusRecord(selectedRecordId)
+            onDispose { historyRepo?.focusRecord(null) }
+        }
         val selectedRecord = state.records.firstOrNull { it.id == selectedRecordId }
             ?: recordSnapshot?.takeIf { it.id == selectedRecordId }
         val latestState by rememberUpdatedState(state)
@@ -138,6 +144,14 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             if (deletingRecordId != null && deletingRecordId == selectedRecordId &&
                 state.runPersistence.initialized && !state.runPersistence.historyUnavailable &&
                 !state.busy && state.records.none { it.id == deletingRecordId }) closeRecord()
+        }
+        // If a correction selected the existing watch, the old detail is now a hidden original.
+        LaunchedEffect(selectedRecordId, state.records) {
+            val id = selectedRecordId ?: return@LaunchedEffect
+            if (recordSnapshot?.indoor != null && state.records.none { it.id == id }) {
+                val representative = historyRepo?.dao?.get(id)?.hiddenBy ?: return@LaunchedEffect
+                state.records.firstOrNull { it.id == representative }?.let { openRecord(it) }
+            }
         }
         var finishRunId by rememberSaveable { mutableStateOf<String?>(null) }
         var outdoorRunId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -163,6 +177,13 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
         val focusManager = LocalFocusManager.current
         LaunchedEffect(state.openedRoomId) { if (chatOpen) focusManager.clearFocus(force = true) }
         var completedId by remember { mutableStateOf<String?>(null) }
+        val turnContext = androidx.compose.ui.platform.LocalContext.current
+        val liveTurn = remember(rememberJournal(),state.activeRun.id) {
+            state.activeRun.id.isNotBlank() && com.runmoni.app.data.TurnStore(turnContext).plan(state.activeRun.id)!=null
+        }
+        LaunchedEffect(liveTurn,state.activeRun.id) {
+            if (liveTurn && state.activeRun.phase == RunPhase.RUNNING) outdoorRunId=state.activeRun.id
+        }
         LaunchedEffect(state.activeRun.phase, state.activeRun.id) {
             if (state.activeRun.phase == RunPhase.IDLE || outdoorRunId != state.activeRun.id) outdoorRunId = null
             if (state.activeRun.phase == RunPhase.IDLE) {
@@ -404,7 +425,16 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
         RunnerSharingConsent(state, actions)
         if (rootPage == "chat") ChatScreen(state, actions)
         if (rootPage == "record") {
-            if (selectedRecord != null) {
+            if (selectedRecord?.routePending == true) {
+                BackHandler(onBack = ::closeRecord)
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (state.runPersistence.historyUnavailable) Text("경로를 다시 불러오는 중이에요.")
+                    else Text("기록과 경로를 불러오는 중이에요.")
+                    LinearProgressIndicator()
+                    TextButton(onClick = { closeRecord() }) { Text("기록 목록으로") }
+                }
+            } else if (selectedRecord != null) {
                 val recordActions = object : AppActions by actions {
                     override fun deleteRun(id: String) {
                         if (id == selectedRecordId && state.records.any { it.id == id } && !state.busy) {
@@ -562,13 +592,17 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
     val permissionMissing = state.locationAccess.precisePermissionGranted == false
     val gpsDisabled = state.locationAccess.gpsEnabled == false
     val accuracy = run.accuracyMeters?.takeIf { !permissionMissing && !gpsDisabled && it.isFinite() && it >= 0f }
-    val gpsReady = accuracy != null && accuracy <= 30f
+    val gpsReady = !run.alternativeFix && accuracy != null && accuracy <= 30f
     val liveMetrics = run.phase == RunPhase.RUNNING && gpsReady && !persistence.finishing
     val currentPace = run.currentPaceSecondsPerKm.takeIf { liveMetrics }
     val speedKmh = run.currentSpeedMetersPerSecond?.times(3.6)?.takeIf {
         liveMetrics && it.isFinite() && it >= 0
     }
-    val gpsLabel = when { permissionMissing -> "위치 권한 필요"; gpsDisabled -> "GPS 꺼짐";
+    val gpsLabel = when {
+        permissionMissing -> "위치 권한 필요"
+        run.alternativeFix && gpsDisabled -> "GPS 꺼짐 · 대체 위치"
+        run.alternativeFix -> run.gpsStatus
+        gpsDisabled -> "GPS 꺼짐"
         gpsReady -> "GPS 수신 중"; else -> run.gpsStatus }
     val gpsTone = when {
         permissionMissing || gpsDisabled -> RunGpsTone.Attention
@@ -601,7 +635,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     run.phase == RunPhase.RECOVERY -> "GPS 확인 대기"
                     else -> gpsLabel.substringBefore(" · ")
                 }
-                OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, state.profile.avatar, onClose = { if (lockActive) asking=true else onOutdoorFocus(false) })
+                OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, state.profile.avatar, locked = lockActive, onClose = { if (lockActive) asking=true else onOutdoorFocus(false) })
                 if (state.publicLocation || state.sharingPreferenceEnabled) {
                     TextButton({ actions.setPublicLocation(false) },enabled=!lockActive && !state.sharing.busy) {
                         Text(if (state.publicLocation) "위치 공개 중 · 중지" else "위치 공유 설정 끄기")
@@ -614,7 +648,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     }
                     if (!lockActive) LapButton(run)
                 }
-                RunPersistenceNotice(persistence, actions::retryRunPersistence)
+                RunPersistenceNotice(persistence, if (persistence.finishing) null else actions::retryRunPersistence)
                 if (permissionMissing || gpsDisabled) LocationReadinessCard(permissionMissing, actions)
             } else ScreenContent(spacing = if (compactLive) RunmoniLayout.ContentGap else RunmoniLayout.SectionGap,
                 centerWhenFits = run.phase == RunPhase.IDLE,
@@ -646,7 +680,9 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                 if (run.phase == RunPhase.IDLE && !persistence.finishing) {
                     Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         TrainingPlanRow(state, actions)
+                        NextRunShoeRow(state.records)
                         ValueRow("러닝 목표",state.plannedRunGoal?.label ?: "설정 안 함","choose_run_goal") { goalPickerOpen = true }
+                        if (state.preParty == null) TurnSetupRow(state,actions)
                         ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
                             ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
                         if (state.trainingDraft == null) RunTrainingPresets(state, actions)
@@ -679,6 +715,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         duration(run.activeDurationMillis), tag = "run_duration"),
                         UiMetric(if (compactLive) "페이스" else "현재 페이스", pace(currentPace), "/km", "run_pace")),
                         onDark = true, compact = compactLive)
+                    TurnLive(run,state.profile.avatar)
                     OutdoorCoaching(run)
                     run.interval?.let { RunIntervalLive(it, run.activeDurationMillis) }
                     if (compactLive) run.goal?.let { ActiveRunGoal(it, run.distanceMeters, run.activeDurationMillis, compact = true) }
@@ -687,7 +724,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                 if (!compactLive) run.goal?.let { ActiveRunGoal(it, run.distanceMeters, run.activeDurationMillis) }
                 if (compactLive) {
                     RunSecondaryMetrics(run, speedKmh, onTrack = false)
-                    accuracy?.let { SmallNote("GPS 정확도 ±${it.toInt()}m") }
+                    accuracy?.let { SmallNote(if (run.alternativeFix) "대체 위치 정확도 ±${it.toInt()}m" else "GPS 정확도 ±${it.toInt()}m") }
                 }
                 if (run.phase == RunPhase.IDLE && state.preParty != null) ValueRow("파티 준비 취소", "이전 훈련 복원", "restore_previous") { actions.restorePreParty() }
                 if (run.phase == RunPhase.IDLE) RunSharingPreparation(state, actions, onProfile)
@@ -696,7 +733,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         Text(if (state.publicLocation) "위치 공개 중 · 중지" else "위치 공유 설정 끄기")
                     }
                 }
-                RunPersistenceNotice(persistence, actions::retryRunPersistence)
+                RunPersistenceNotice(persistence, if (persistence.finishing) null else actions::retryRunPersistence)
                 if (run.phase != RunPhase.IDLE && (permissionMissing || gpsDisabled)) LocationReadinessCard(permissionMissing, actions)
                 if (run.phase != RunPhase.IDLE) MapPane(run.points, modifier = Modifier.fillMaxWidth()
                     .height(if (LocalDensity.current.fontScale >= 1.3f) 360.dp else 188.dp).clip(RunmoniShapes.Surface))
@@ -758,7 +795,14 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
               Box(Modifier.fillMaxWidth()
                 .padding(horizontal = pageGutter(maxWidth), vertical = if (compactLive) RunmoniLayout.TightGap else 12.dp)) {
                 if (persistence.finishing) {
-                    Button(onClick = actions::retryRunPersistence, enabled = persistence.canRetry,
+                    var retryAt by remember(run.id, persistence.saving) { mutableLongStateOf(-1000L) }
+                    Button(onClick = {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (persistence.canRetry && now - retryAt >= 1000L) {
+                            retryAt = now
+                            actions.retryRunPersistence()
+                        }
+                    }, enabled = persistence.canRetry,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("retry_finish_run"), shape = RunmoniShapes.Action) {
                         Text(if (persistence.saving) "기기에 저장 중" else "저장 다시 시도", style = MaterialTheme.typography.titleMedium)
                     }
@@ -790,14 +834,28 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
             }
             }
         }
-    if (goalPickerOpen && run.phase == RunPhase.IDLE) RunGoalPicker(state.plannedRunGoal, onSelect = {
-        actions.setRunGoal(it)
+    var replaceTraining by remember(state.trainingDraft, run.phase) { mutableStateOf<(() -> Unit)?>(null) }
+    if (goalPickerOpen && run.phase == RunPhase.IDLE) RunGoalPicker(state.plannedRunGoal, onSelect = { goal ->
         goalPickerOpen = false
+        if (goal != state.plannedRunGoal) {
+            if (state.trainingDraft != null) replaceTraining = { actions.setRunGoal(goal) }
+            else actions.setRunGoal(goal)
+        }
     }, onDismiss = { goalPickerOpen = false })
-    if (intervalPickerOpen && run.phase == RunPhase.IDLE) RunIntervalPicker(state.plannedRunInterval, onSelect = {
-        actions.setRunInterval(it)
+    if (intervalPickerOpen && run.phase == RunPhase.IDLE) RunIntervalPicker(state.plannedRunInterval, onSelect = { interval ->
         intervalPickerOpen = false
+        if (interval != state.plannedRunInterval) {
+            if (state.trainingDraft != null) replaceTraining = { actions.setRunInterval(interval) }
+            else actions.setRunInterval(interval)
+        }
     }, onDismiss = { intervalPickerOpen = false })
+    replaceTraining?.let { applyChange ->
+        AlertDialog(onDismissRequest = { replaceTraining = null },
+            title = { Text("이번 훈련을 변경할까요?") },
+            text = { Text("준비한 ${state.trainingDraft?.lesson?.title} 대신 새 설정으로 달려요. 6주 일정은 그대로 남아요.") },
+            confirmButton = { TextButton({ replaceTraining = null; applyChange() }) { Text("변경") } },
+            dismissButton = { TextButton({ replaceTraining = null }) { Text("기존 훈련 유지") } })
+    }
 }
 
 @Composable

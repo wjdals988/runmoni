@@ -48,7 +48,10 @@ internal fun CrewChallenge(state: AppState, onDraft: (String) -> Unit, close: ()
         loading = false
     }
     val summaries = remember(archive, state.messages) { (archive.orEmpty() + state.messages).distinctBy { it.id } }
-    val active = remember(summaries, room, month, zone) { CrewMileage.active(summaries, room, month, zone) }
+    val aliases = remember(state.records, room, month, zone) {
+        CrewMileage.aliases(room, state.records.filter { CrewMileage.month(it.finishedAtMillis,zone) == month })
+    }
+    val active = remember(summaries, room, month, zone, aliases) { CrewMileage.active(summaries, room, month, zone, aliases) }
     val total = remember(active) { CrewMileage.meters(active) }
     val removable = active.values.filter { CrewMileage.withdraw(it) != null }.reversed()
     val options = state.records.mapNotNull { record ->

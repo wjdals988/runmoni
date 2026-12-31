@@ -61,6 +61,7 @@ class RunRecordScreenUiTest : RunmoniDesignTestBase() {
             }
         }
         compose.onNodeWithTag("record_map").assertDoesNotExist()
+        compose.onNodeWithTag("record_elapsed", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("record_fastest_split").assertTextContains("1–2 km · 5:01 /km", substring = true)
         capture("run-result-overview-411-fixture")
 

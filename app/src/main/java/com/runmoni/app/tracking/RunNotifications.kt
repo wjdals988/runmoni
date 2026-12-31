@@ -58,7 +58,10 @@ internal object RunNotifications {
         val journal = com.runmoni.app.data.TrainingJournal(context)
         val stage = if (run.phase == com.runmoni.app.domain.RunPhase.RUNNING && base.canFinish)
             journal.lesson(run.id)?.let { com.runmoni.app.domain.TrainingStage.from(run,it,journal.boundary(run.id)) } else null
-        val content = if (stage == null) base else base.copy(title=stage.compact,detail=stage.next)
+        val turn = if (run.phase == com.runmoni.app.domain.RunPhase.RUNNING && base.canFinish)
+            com.runmoni.app.data.TurnStore(context).status(run) else null
+        val content = if (turn != null) base.copy(title = turn.compact, detail = listOfNotNull(turn.detail,stage?.compact).joinToString(" · "))
+            else if (stage == null) base else base.copy(title=stage.compact,detail=stage.next)
         val open = activity(context, run.id, false)
         val public = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_runmoni)
             .setContentTitle("러닝 진행 중").setContentText("앱을 열어 확인해 주세요")

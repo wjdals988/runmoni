@@ -68,6 +68,29 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         action("privacy_1000",true).assertIsSelected()
     }
 
+    @Test fun courseModeForgettingUnprotectedChoice() {
+        val points = (0..40).map { TrackPoint(it, 37.0, 127.0 + it*.001, 4f, 1000L + it * 20_000L) }
+        val record = RunRecord("mode",1000L,801000L,3540.0,800000L,800000L,points)
+        compose.setContent {
+            RunmoniTheme { ViewportBox(Viewport(390,1f)) {
+                RunVideoScreen(record, AvatarStyle(), true, authorize = { true }, onBack = {})
+            } }
+        }
+        fun course() {
+            compose.waitUntil(60_000) { compose.onAllNodes(hasTestTag("run_video_mode_course") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            action("run_video_mode_course",true).performClick()
+        }
+        course()
+        action("privacy_500",true).performClick()
+        for (key in listOf("card","footage")) {
+            action("privacy_0",true).performClick().assertIsSelected()
+            action("run_video_mode_$key",true).performClick()
+            course()
+            action("privacy_500",true).assertIsSelected()
+            action("run_video_route_consent",true).assertIsOff()
+        }
+    }
+
     @Test fun privateCoursePreviewResetsConsentAndBlocksShortRoutes() {
         val points = (0..14).map { TrackPoint(it, 37.0, 127.0 + it*.001, 4f, 1000L + it * 20_000L) }
         val record = RunRecord("privacy-test",1000L,301000L,1240.0,300000L,300000L,points)

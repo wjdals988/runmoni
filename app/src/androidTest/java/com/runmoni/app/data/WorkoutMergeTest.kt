@@ -11,6 +11,33 @@ import org.junit.Test
 import java.util.UUID
 
 class WorkoutMergeTest {
+    @Test fun correctionRechecksWatchAndDeletionRestoresOnlyHiddenOriginals() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(app,RunDatabase::class.java).build()
+        val repo = RunRepository(db, credit = { _,_ -> })
+        val end = System.currentTimeMillis()
+        val photo = IndoorCommand.Save("photo",null,end,300000,800.0,IndoorMetrics(IndoorSource.PHOTO))
+        val watch = WatchWorkout("hc-one",end-1800000,end-600000,3000.0,true)
+        try {
+            assertEquals(1,repo.importWatch(listOf(watch)))
+            assertTrue(repo.indoor(photo,1))
+            val correction = IndoorCommand.Correct("photo",null,1800000L,4800.0)
+            assertFalse(repo.indoor(correction,1))
+            assertEquals(800.0,repo.record("photo")!!.distanceMeters,0.0)
+            assertTrue(repo.indoor(correction.copy(millis=400000,meters=1000.0),1))
+            val stamp = repo.record("photo")!!.indoor!!.editedAt
+            val choice = OverlapDecision(watch.id,watch.start,watch.finish,watch.elapsed,3000.0,OverlapChoice.KEEP_INCOMING)
+            assertTrue(repo.indoor(correction.copy(expectedEditedAt=stamp,decision=choice),1))
+            val second = watch.copy(id="hc-two",meters=3300.0)
+            val keep = OverlapDecision("photo",end-1800000,end,1800000,4800.0,OverlapChoice.KEEP_EXISTING)
+            assertEquals(1,repo.importWatch(listOf(second),mapOf(second.id to keep)))
+            assertEquals(4800.0,db.runs().records().first().single().distanceMeters,0.0)
+            val originals = db.runs().alternatives("photo").first()
+            assertEquals(2,originals.size)
+            repo.delete("photo")
+            assertEquals(originals.sumOf { it.distanceMeters },db.runs().records().first().sumOf { it.distanceMeters },0.0)
+        } finally { repo.close(); db.close() }
+    }
     @Test fun retainsBothOriginalsAndCountsSelectedWorkoutInEitherOrder() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val end = System.currentTimeMillis()
@@ -87,6 +114,16 @@ class WorkoutMergeTest {
             assertTrue(repo.record(imported)!!.points.isEmpty())
             assertTrue(runCatching { repo.restoreArchive(context,preview,setOf(imported),true) }.isFailure)
             assertEquals(1,db.runs().records().first().size)
+            val locations = preview.missingRoutes(listOf(requireNotNull(repo.record(imported))))
+            assertEquals(setOf(imported),locations)
+            assertTrue(runCatching { repo.restoreArchive(context,preview,emptySet(),false,locations) }.isFailure)
+            val other = preview.copy(rows = preview.rows.map { it.copy(run = it.run.copy(distanceMeters = 900.0)) })
+            assertTrue(runCatching { repo.restoreArchive(context,other,emptySet(),true,locations) }.isFailure)
+            assertTrue(repo.record(imported)!!.points.isEmpty())
+            assertEquals(0,repo.restoreArchive(context,preview,emptySet(),true,locations))
+            assertEquals(1,repo.record(imported)!!.points.size)
+            assertEquals(1,db.runs().records().first().size)
+            assertTrue(runCatching { repo.restoreArchive(context,preview,emptySet(),true,locations) }.isFailure)
             assertNull(db.cloudBackups().origin(imported))
             val journal = TrainingJournal(context)
             assertEquals(1,journal.prefs.getInt("shoe.$imported",0))

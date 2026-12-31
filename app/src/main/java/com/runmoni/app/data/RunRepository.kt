@@ -28,6 +28,7 @@ class RunRepository internal constructor(
     private val indoorChanged: (IndoorTimer?) -> Unit = {},
     private val finishAvatar: () -> AvatarStyle? = { null },
     private val onRunDeleted: (String) -> Unit = {},
+    private val onWidgetHistory: (List<RunRecord>) -> Unit = {},
 ) {
     constructor(context: Context) : this(localDatabase(context), credit = localCredit(context),
         backupOwner = { (context.applicationContext as? com.runmoni.app.RunmoniApplication)?.cloud?.backupSession()?.uid.orEmpty() },
@@ -39,7 +40,8 @@ class RunRepository internal constructor(
         indoorCue = { vibrateIndoorStage(context.applicationContext) },
         indoorChanged = { timer -> RunWidgetPublisher.indoorChanged(context.applicationContext, timer) },
         finishAvatar = { LocalWallet(context).read().avatar },
-        onRunDeleted = { id -> RunWidgetPublisher.discardReceipt(context.applicationContext, id) })
+        onRunDeleted = { id -> RunWidgetPublisher.discardReceipt(context.applicationContext, id) },
+        onWidgetHistory = { records -> RunWidgetPublisher.trainingChanged(context.applicationContext, records) })
 
     val cloudBackups by lazy { CloudBackupRoomLedger(database.cloudBackups()) }
 
@@ -70,8 +72,38 @@ class RunRepository internal constructor(
     private val persistenceState = MutableStateFlow(RunPersistenceState())
     private val historyRetry = Channel<Unit>(Channel.CONFLATED)
     val persistence: StateFlow<RunPersistenceState> = persistenceState.asStateFlow()
-    val records: StateFlow<List<RunRecord>> = dao.records().distinctUntilChanged().map { rows ->
-        rows.map { toRecord(it) }.also { persistenceState.update { state -> state.copy(historyUnavailable = false) } }
+    private val routeRevision = MutableStateFlow(0L)
+    private val openDetail = MutableStateFlow<String?>(null)
+    internal fun focusRecord(id: String?) { openDetail.value = id }
+
+    internal suspend fun hydrate(item: RunRecord): RunRecord {
+        if (!item.routePending) return item
+        val points = dao.points(item.id).map { it.toDomain() }
+        check(points.isNotEmpty())
+        return item.copy(points = points, routePending = false)
+    }
+
+    // An indexed existence probe replaces the eager point-list query per completed run.
+    // Keep only the active detail and the actual matches in memory.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val records: StateFlow<List<RunRecord>> = dao.records().distinctUntilChanged().combine(routeRevision) { rows, _ ->
+        val routes = dao.routeIds().toHashSet()
+        rows.map { row -> recordWithPoints(row, emptyList()).copy(routePending = row.id in routes) }
+            .also { runCatching { onWidgetHistory(it) } }
+    }.combine(openDetail) { rows, id -> rows to id }.transformLatest { (rows, id) ->
+        val summary = id?.let { rows.firstOrNull { it.id == id } }
+        persistenceState.update { it.copy(historyUnavailable = false) }
+        if (summary == null || !summary.routePending) {
+            emit(rows)
+        } else {
+            val detail = hydrate(summary)
+            val selected = rows.map { if (it.id == id) detail else it }
+            emit(selected)
+            val matches = SameCourseComparison.find(detail, rows) {
+                if (dao.pointCount(it.id) in 18..20000) hydrate(it) else it
+            }.mapTo(hashSetOf()) { it.recordId }
+            if (matches.isNotEmpty()) emit(selected.map { if (it.id in matches) hydrate(it) else it })
+        }
     }.retryWhen { failure, _ ->
         if (failure is CancellationException) throw failure
         persistenceState.update { it.copy(historyUnavailable = true) }
@@ -200,6 +232,7 @@ class RunRepository internal constructor(
                 is IndoorCommand.Correct -> {
                     if (current != null) return@withLock false
                     val previous = dao.get(command.id) ?: return@withLock false
+                    if (previous.hiddenBy != null) return@withLock false
                     previous.corrected(command, wall) ?: return@withLock false
                 }
                 is IndoorCommand.Start -> {
@@ -234,11 +267,12 @@ class RunRepository internal constructor(
                 }
             }
             // No GPS origin, cloud backup ledger, community sync or mileage for self-reported runs.
-            if (command is IndoorCommand.Save) {
+            if (command is IndoorCommand.Save || command is IndoorCommand.Correct) {
+                val decision = if (command is IndoorCommand.Save) command.decision else (command as IndoorCommand.Correct).decision
                 val ok = database.withTransaction {
                     val matches = dao.records().first().filter { it.watchSource != null &&
                         sessionsOverlap(next.startedAtMillis, next.finishedAtMillis, it.startedAtMillis, it.finishedAtMillis) }
-                    storeWithDecision(next, matches, command.decision)
+                    storeWithDecision(next, matches, decision)
                 }
                 if (!ok) return@withLock false
             } else dao.save(next)
@@ -352,7 +386,15 @@ class RunRepository internal constructor(
         lastGpsSignalElapsedMillis = measuredElapsedMillis
         gpsSignalStale = false
         val old = active.value
-        active.value = old.copy(points = old.points + point, accuracyMeters = location.accuracy, gpsStatus = if (location.accuracy <= 30) "GPS 수신 중 · 정확도 ${location.accuracy.toInt()}m" else "GPS 정확도 낮음 · 거리 계산에서 제외")
+        val alternative = location.provider != android.location.LocationManager.GPS_PROVIDER
+        val status = when {
+            alternative && location.accuracy > 30 -> "대체 위치 부정확 · 거리 계산에서 제외"
+            alternative -> "대체 위치 사용 중 · 위성 신호 대기"
+            location.accuracy > 30 -> "GPS 정확도 낮음 · 거리 계산에서 제외"
+            else -> "GPS 수신 중 · 정확도 ${location.accuracy.toInt()}m"
+        }
+        active.value = old.copy(points = old.points + point, accuracyMeters = location.accuracy,
+            alternativeFix = alternative, gpsStatus = status)
         publish()
         val row = stored ?: return@withLock
         checkpoints.enqueue(StoredPoint(row.id, point.sequence, point.latitude, point.longitude, point.accuracyMeters, point.recordedAtMillis, point.segment))
@@ -384,7 +426,7 @@ class RunRepository internal constructor(
             engine.breakSegment()
             lastGpsSignalElapsedMillis = null
             gpsSignalStale = true
-            active.value = active.value.copy(phase = RunPhase.RUNNING, pauseReason = null, accuracyMeters = null, gpsStatus = "GPS 재수신 중", currentSpeedMetersPerSecond = null)
+            active.value = active.value.copy(phase = RunPhase.RUNNING, pauseReason = null, accuracyMeters = null, alternativeFix = false, gpsStatus = "GPS 재수신 중", currentSpeedMetersPerSecond = null)
             publish()
         }
     }
@@ -549,7 +591,7 @@ class RunRepository internal constructor(
 
     fun gpsStatus(message: String) {
         gpsSignalStale = true
-        active.update { it.copy(gpsStatus = message, accuracyMeters = null, currentPaceSecondsPerKm = null, currentSpeedMetersPerSecond = null) }
+        active.update { it.copy(gpsStatus = message, accuracyMeters = null, alternativeFix = false, currentPaceSecondsPerKm = null, currentSpeedMetersPerSecond = null) }
     }
     suspend fun interruptLocation(message: String) = mutex.withLock {
         if (pendingFinish != null) return@withLock
@@ -589,7 +631,10 @@ class RunRepository internal constructor(
                 peer.activeDurationMillis,peer.distanceMeters)) return false
         when (decision.choice) {
             OverlapChoice.SEPARATE -> dao.save(next)
-            OverlapChoice.KEEP_EXISTING -> dao.save(next.copy(hiddenBy = peer.id))
+            OverlapChoice.KEEP_EXISTING -> {
+                dao.save(next.copy(hiddenBy = peer.id))
+                dao.regroup(next.id, peer.id)
+            }
             OverlapChoice.KEEP_INCOMING -> {
                 if (peer.indoorSource == null && peer.watchSource == null) return false
                 dao.save(next)
@@ -635,9 +680,10 @@ class RunRepository internal constructor(
                         .put("to", anchor.afterSequence).put("fraction", anchor.fraction))
                 }
             }.toString())
+        val liveSatellite = liveFix && !run.alternativeFix
         active.value = run.copy(distanceMeters = engine.distanceMeters, activeDurationMillis = engine.activeDurationMillis, elapsedDurationMillis = elapsed,
-            currentPaceSecondsPerKm = if (liveFix) engine.currentPaceSecondsPerKm() else null,
-            currentSpeedMetersPerSecond = if (liveFix) engine.currentSpeedMetersPerSecond() else null,
+            currentPaceSecondsPerKm = if (liveSatellite) engine.currentPaceSecondsPerKm() else null,
+            currentSpeedMetersPerSecond = if (liveSatellite) engine.currentSpeedMetersPerSecond() else null,
             lastCompletedSplit = engine.splits.lastOrNull())
     }
     // Capture once when finishing. Optional artwork metadata must never block saving a workout.
@@ -675,7 +721,7 @@ class RunRepository internal constructor(
     }.getOrDefault(emptyList())
 
     internal suspend fun restoreArchive(context: Context, archive: TransferPreview, expected: Set<String>,
-        locations: Boolean): Int = withContext(Dispatchers.IO) {
+        locations: Boolean, addRoutes: Set<String> = emptySet()): Int = withContext(Dispatchers.IO) {
         initialization.await()
         mutex.withLock {
             check(persistenceState.value.initialized && active.value.phase == RunPhase.IDLE && pendingFinish == null)
@@ -698,7 +744,22 @@ class RunRepository internal constructor(
                         check(dao.unfinished() == null)
                         val ids = (dao.records().first().map { it.id } + dao.hiddenIds().first()).toSet()
                         val fresh = archive.fresh(ids)
-                        require(fresh.isNotEmpty() && expected == fresh.map { it.run.id }.toSet())
+                        require(expected == fresh.map { it.run.id }.toSet())
+                        require(fresh.isNotEmpty() || addRoutes.isNotEmpty())
+                        require(addRoutes.isEmpty() || locations && addRoutes.none { it in expected })
+                        val supplemental = archive.rows.filter { it.run.id in addRoutes }
+                        require(supplemental.size == addRoutes.size)
+                        for (item in supplemental) {
+                            val local = requireNotNull(dao.get(item.run.id))
+                            require(local.id.startsWith("restored-") && local.timingEvidence == "transferred" &&
+                                local.watchSource == null && local.indoorSource == null && local.hiddenBy == null &&
+                                local.copy(perceivedEffort = null, privateNote = null, lapAnchorsJson = "[]") ==
+                                    item.run.copy(lapAnchorsJson = "[]") &&
+                                item.points.isNotEmpty() && item.points.all { it.runId == local.id } && dao.pointCount(local.id) == 0)
+                            dao.save(local.copy(lapAnchorsJson = item.run.lapAnchorsJson))
+                            item.points.chunked(500).forEach { dao.savePoints(it) }
+                        }
+                        if (fresh.isEmpty()) return@withTransaction 0
                         val pristine = ids.isEmpty() && before.none { (key,_) ->
                             key.startsWith("name.") || key.startsWith("slot.") || key.startsWith("limit.") || key == "defaultShoe"
                         }
@@ -735,7 +796,7 @@ class RunRepository internal constructor(
                         written = true
                         check(apply(updates))
                         fresh.size
-                    }
+                    }.also { if (addRoutes.isNotEmpty()) routeRevision.update { it + 1 } }
                 } catch (failure: Throwable) {
                       if (written) apply(before)
                       throw failure

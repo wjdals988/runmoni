@@ -65,7 +65,7 @@ internal fun ValueRow(label: String, value: String, tag: String, action: () -> U
 internal fun NumberEntry(label: String, value: String, unit: String, valid: Boolean, tag: String, change: (String) -> Unit) {
     val focus = LocalFocusManager.current
     val ink = RunmoniColors.Ink
-    val decimal = tag == "goal_value" && unit == "km"
+    val decimal = tag in listOf("goal_value","turn_value") && unit == "km"
     val maxLength = if (tag == "weekly_minutes") 4 else 3
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically) {

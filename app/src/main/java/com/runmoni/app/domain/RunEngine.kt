@@ -41,7 +41,16 @@ class RunEngine {
         lastClockMillis = monotonicMillis
     }
 
-    fun breakSegment() { segment++; weakFix = false; lastPoint = null; distanceAnchor = null; pendingEdges.clear(); recent.clear() }
+    fun breakSegment() {
+        // Acquisition attempts before the first usable fix cannot sever a recorded path.
+        // A manual pause is recorded separately even when it precedes the first fix.
+        if (lastPoint != null) segment++
+        weakFix = false
+        lastPoint = null
+        distanceAnchor = null
+        pendingEdges.clear()
+        recent.clear()
+    }
 
     fun addPoint(raw: TrackPoint): TrackPoint {
         val point = raw.copy(segment = segment)

@@ -79,6 +79,7 @@ internal fun OutdoorRunPanel(
     currentPace: Int?,
     gpsTone: RunGpsTone,
     avatar: com.runmoni.app.domain.AvatarStyle = com.runmoni.app.domain.AvatarStyle(),
+    locked: Boolean = false,
     onClose: () -> Unit,
 ) {
     val compact = LocalDensity.current.fontScale >= 1.3f
@@ -100,11 +101,13 @@ internal fun OutdoorRunPanel(
             }
         }
 
+        val round = journal.prefs.contains("turn.plan.${run.id}")
+        TurnLive(run,avatar,locked)
         if (stage != null) {
             LiveStage(stage, avatar, run.phase == RunPhase.RUNNING)
         } else if (interval != null && progress != null && timingInterval) {
             OutdoorIntervalTiming(run, interval, progress)
-        } else {
+        } else if (!round) {
             if (progress?.stage == RunIntervalStage.COMPLETE) Text("인터벌 완료 · 기록 계속", color = RunmoniTrack.Detail,
                 style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("outdoor_interval_stage"))
             Text("거리", color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelSmall)
@@ -116,7 +119,7 @@ internal fun OutdoorRunPanel(
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-            if (timingInterval || stage != null) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style)
+            if (round || timingInterval || stage != null) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style)
             Text("시간 ${duration(run.activeDurationMillis)}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_duration"))
             Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,

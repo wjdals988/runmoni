@@ -36,7 +36,13 @@ class RunPreparationUiTest : RunmoniDesignTestBase() {
             assertEquals(1, locationSettings)
             state.value = state.value.copy(locationAccess = LocationAccess(true, true))
         }
-        compose.onNode(hasTestTag("gps_status") and bar).assertTextEquals("정확한 위치 허용 · GPS 켜짐")
+        // AppState is a fixture. The foreground fix listener still observes the device's
+        // actual permission and satellite availability. Never assert a fabricated fix.
+        val acquiring = hasText("GPS 찾는 중", substring = true) or hasText("GPS 수신 · 정확도 약", substring = true) or
+            hasText("GPS 불안정 · 시간부터 시작 가능") or hasText("위치 권한을 확인해 주세요") or
+            hasText("GPS를 사용할 수 없어요")
+        compose.onNode(hasTestTag("gps_status") and bar).assert(acquiring).assertIsDisplayed()
+        compose.onNode(hasTestTag("start_run") and bar).assertIsDisplayed()
         compose.onNodeWithTag("location_settings").assertDoesNotExist()
     }
 

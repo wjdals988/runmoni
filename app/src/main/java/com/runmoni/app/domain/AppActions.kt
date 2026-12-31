@@ -19,6 +19,8 @@ interface AppActions {
     fun consumeRunNavigation(token: Long) {}
     fun planIndoor(goal: RunGoal?, interval: RunIntervalPlan?, open: Boolean = true) {}
     suspend fun indoor(command: IndoorCommand): Boolean = false
+    fun planTurn(plan: TurnPlan?) {}
+    suspend fun turnRoute(id: String): RunRecord? = null
     fun startRun()
     fun pauseRun()
     fun resumeRun()

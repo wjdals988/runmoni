@@ -68,6 +68,11 @@ internal fun OutdoorCoaching(run: ActiveRun) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = RunCoral, modifier = Modifier.testTag("plan_live"))
 }
 
+internal fun TrainingWeek.timeRemaining(goalMinutes: Int): String {
+    val left = goalMinutes * 60_000L - duration
+    return if (left <= 0) "시간 목표 달성" else "${(left + 59999) / 60000}분 남았어요"
+}
+
 @Composable
 internal fun WeekChart(week: TrainingWeek, today: LocalDate, expanded: Boolean = false, time: Boolean = false) {
     val zone = ZoneId.systemDefault()
@@ -80,6 +85,7 @@ internal fun WeekChart(week: TrainingWeek, today: LocalDate, expanded: Boolean =
             val active = week.records.any { java.time.Instant.ofEpochMilli(it.startedAtMillis).atZone(ZoneId.systemDefault()).toLocalDate() == day }
             val label = when {
                 !active -> ""
+                time && value == 0.0 -> "—"
                 time -> duration(value.toLong()).removePrefix("0")
                 value == 0.0 -> "—"
                 else -> "%.1f".format(java.util.Locale.KOREA, value / 1000.0)
@@ -87,6 +93,7 @@ internal fun WeekChart(week: TrainingWeek, today: LocalDate, expanded: Boolean =
             Column(Modifier.weight(1f).semantics {
                 contentDescription = "${day.shortDate} " + when {
                     !active -> "기록 없음"
+                    time && value == 0.0 -> "운동 시간 미측정"
                     time -> duration(value.toLong())
                     value == 0.0 -> "거리 미측정"
                     else -> "${distance(value)} km"
@@ -128,11 +135,12 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
     var choice by rememberSaveable { mutableStateOf(state.trainingDraft?.lesson ?: scheduled?.lesson ?: OutdoorLesson.EASY) }
     val minutes = target.toIntOrNull()?.takeIf { it in 15..90 }
     val busy = state.activeRun.phase != RunPhase.IDLE || state.indoorTimer != null || state.runPersistence.finishing
-    val designWeek = when {
+    fun planWeek(lesson: OutdoorLesson) = when {
         current > 6 -> 1
-        scheduled != null && scheduled.lesson == choice -> scheduled.week
+        scheduled != null && scheduled.lesson == lesson -> scheduled.week
         else -> current
     }
+    val designWeek = planWeek(choice)
     var bookends by rememberSaveable { mutableStateOf(state.trainingDraft?.bookends ?: true) }
     var skipLast by rememberSaveable { mutableStateOf(state.trainingDraft?.skipLast ?: true) }
     val draft = OutdoorTraining(choice, designWeek, minutes ?: 26, choice == OutdoorLesson.REPEATS && bookends,
@@ -177,6 +185,7 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                     "weekly" -> page = "plan"
                     "weeklyTarget" -> {
                         prefs.edit().putInt("weekly", newTarget ?: return@Button).putInt("weeklyMinutes",minuteGoal ?: return@Button).apply()
+                        time = week.timeOnly || newTarget == 0 && minuteGoal != 0
                         page = "weekly"
                     }
                     "target" -> {
@@ -210,6 +219,7 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                     weeklyTarget = ""
                     weeklyMinutes = timeGoal.takeIf { it > 0 }?.toString().orEmpty()
                     prefs.edit().remove("weekly").apply()
+                    time = week.timeOnly || timeGoal > 0
                     page = "weekly"
                 }) { Text("거리 목표 해제") }
             }
@@ -224,11 +234,16 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                 } else {
                     DestinationTabs(listOf("시간", "거리"), if (time) 0 else 1, { time = it == 0 }, "weekly_mode")
                     Text(when {
+                        time && timeGoal > 0 -> "${week.duration / 60_000} / ${timeGoal}분"
+                        time && !week.hasActiveTime && week.watchElapsed > 0 -> "—"
                         time -> duration(week.duration)
                         week.timeOnly -> "— km"
                         else -> "${distance(week.meters)} km"
-                    }, fontFamily = RunNumberFont, fontSize = 56.sp, lineHeight = 60.sp)
+                    }, fontFamily = RunNumberFont, fontSize = if (time && timeGoal > 0) 38.sp else 56.sp, lineHeight = 60.sp)
+                    if (time && timeGoal > 0) Text("이번 주 ${week.timeRemaining(timeGoal)}", style = MaterialTheme.typography.titleLarge)
+                    if (week.watchElapsed > 0) SmallNote("워치 경과 ${duration(week.watchElapsed)}은 휴식이 포함될 수 있어 운동 시간과 따로 표시해요.")
                     Text(if (week.timeOnly) "러닝 ${week.records.size}회 · 시간만 기록" else if (time) "러닝 ${week.records.size}회 · ${distance(week.meters)} km"
+                        else if (week.watchElapsed > 0 && !week.hasActiveTime) "러닝 ${week.records.size}회 · 운동 시간 미측정"
                         else "러닝 ${week.records.size}회 · ${duration(week.duration)}", style = MaterialTheme.typography.titleMedium)
                     if (week.previousMeters > 0 && !time && !week.timeOnly) {
                         val delta = week.meters - week.previousMeters
@@ -246,11 +261,11 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                         SmallNote(if (week.meters >= milestone * 1000) "이번 주 목표를 달성했어요." else "목표까지 ${distance(milestone * 1000 - week.meters)} km")
                     }
                     if (timeGoal > 0) {
-                        Text("시간 목표 · ${week.duration / 60000} / ${timeGoal}분")
+                        if (!time) Text("시간 목표 · ${week.duration / 60000} / ${timeGoal}분")
                         LinearProgressIndicator(progress = { (week.duration / (timeGoal * 60000f)).coerceIn(0f,1f) },
                             color = RunmoniColors.Coral,modifier = Modifier.fillMaxWidth())
                     }
-                    UpcomingTraining(today, journal, state.records, canEdit = !busy) { moved ->
+                    UpcomingTraining(today, journal, state.records, state.profile.avatar, canEdit = !busy) { moved ->
                         if (moved.date == today && !state.prepareIndoor && moved.plan == state.trainingDraft)
                             actions.planOutdoor(null)
                     }
@@ -268,7 +283,7 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                 ValueRow("러닝화 관리", "누적 거리", "weekly_shoes") { page = "shoes" }
                 if (onRecord != null) week.records.take(7).forEach { record ->
                     ValueRow(dateTime(record.startedAtMillis), if (record.distanceMeters > 0) "${distance(record.distanceMeters)} km"
-                        else duration(record.activeDurationMillis), "weekly_record_${record.id}") { onDismiss(); onRecord(record) }
+                        else if (record.watchSource != null) "경과 ${duration(record.elapsedDurationMillis)}" else duration(record.activeDurationMillis), "weekly_record_${record.id}") { onDismiss(); onRecord(record) }
                 }
             }
             else -> {
@@ -296,7 +311,7 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                         }, null)
                         Column(Modifier.weight(1f)) {
                             Text(lesson.title, style = MaterialTheme.typography.titleMedium)
-                            SmallNote(draft.copy(lesson = lesson).summary())
+                            SmallNote(draft.copy(lesson = lesson, week = planWeek(lesson)).summary())
                         }
                         Icon(if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                             if (selected) "선택됨" else "선택 안 됨", tint = if (selected) RunmoniColors.Coral else RunmoniColors.Muted)
@@ -327,6 +342,40 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
 
 internal fun SharedPreferences.shoeName(id: Int) = getString("name.$id", null)
     ?: listOf("지정 안 함", "데일리 러너", "레이싱화", "트레일화").getOrNull(id) ?: "러닝화 $id"
+
+@Composable
+internal fun NextRunShoeRow(records: List<RunRecord>) {
+    val journal = rememberJournal()
+    val prefs = journal.prefs
+    val current = journal.nextShoe()
+    val default = prefs.getInt("defaultShoe", 0)
+    var open by rememberSaveable { mutableStateOf(false) }
+    val totals = remember(records, journal) {
+        records.distinctBy { it.id }.filter { it.distanceMeters.isFinite() && it.distanceMeters > 0 }
+            .groupBy { prefs.getInt("shoe.${it.id}", 0) }.mapValues { (_, runs) -> runs.sumOf { it.distanceMeters } }
+    }
+    fun summary(id: Int) = if (id == 0) prefs.shoeName(id) else
+        "${prefs.shoeName(id)} · ${distance(totals[id] ?: 0.0)} km"
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = true }
+        .heightIn(min = 48.dp).testTag("next_run_shoe"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (default == current) "러닝화" else "이번만", style = MaterialTheme.typography.titleSmall)
+        Text(summary(current), Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.titleSmall, color = RunmoniColors.Muted)
+        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = RunmoniColors.Muted)
+    }
+    HorizontalDivider(color = RunmoniColors.Line)
+    if (open) TrainingSheet("이번 러닝화", { open = false }, footer = {}) {
+        SmallNote("오늘 시작하는 첫 야외 러닝에만 적용해요. 그다음은 기본 설정으로 돌아가요.")
+        (journal.activeShoes() + 0).forEach { id ->
+            DestinationRow(summary(id), if (id == default) "기본" else "",
+                if (id == current) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, {
+                    journal.chooseNextShoe(id)
+                    open = false
+                }, Modifier.testTag("next_shoe_$id"))
+        }
+    }
+}
 
 @Composable
 internal fun TrainingShoeRow(record: RunRecord) {

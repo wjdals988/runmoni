@@ -68,7 +68,7 @@ internal fun RunPersonalRecordsSection(records: List<RunRecord>, throughMillis: 
                         quickest?.let { "${markDate(it.record, zone)} · ${it.kilometer - 1}–${it.kilometer} km" },
                         "측정된 1km 구간이 없어요.", "history_personal_quickest", onRecord)
                     RaceLedger(records, result, throughMillis, zone, onRecord)
-                    val indoor = records.filter { it.indoor != null && it.finishedAtMillis in 1..throughMillis && it.activeDurationMillis > 0 }
+                    val indoor = records.filter { it.indoor != null && it.watchSource == null && it.finishedAtMillis in 1..throughMillis && it.activeDurationMillis > 0 }
                     indoor.maxByOrNull { it.activeDurationMillis }?.let { best ->
                         HorizontalDivider(color = RunmoniColors.Line)
                         PersonalRecordRow("실내 최장 시간", best, duration(best.activeDurationMillis),
@@ -147,20 +147,24 @@ private fun RaceLedger(records: List<RunRecord>, result: RunPersonalRecords, thr
         DestinationTabs(listOf("5 km","10 km"),tab,{ tab=it },"race_distance")
         if (best != null) {
             val avatar = best.record.finishLook
-            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF181A23),Color(0xFF4D3443))),
-                RunmoniShapes.Surface).testTag("personal_${km}km").clickable { onRecord(best.record) }.padding(16.dp)) {
-                Column {
+            Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF181A23),Color(0xFF4D3443))),
+                RunmoniShapes.Surface).testTag("personal_${km}km").clickable { onRecord(best.record) }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text("$km km 최고 기록", color=Color(0xFFFFB598))
                     Text(duration(best.durationMillis),color=Color.White,fontFamily=RunNumberFont,fontSize=42.sp,lineHeight=50.sp)
-                    Text(markDate(best.record,zone), color=Color.White)
+                    Text(dateTime(best.record.startedAtMillis), color=Color.White)
                 }
                 if (avatar != null && LocalDensity.current.fontScale <= 1.2f)
-                    AvatarMini(avatar,Modifier.align(Alignment.CenterEnd).size(70.dp,105.dp), decorative=true)
+                    AvatarMini(avatar,Modifier.size(61.dp,92.dp), decorative=true)
             }
         }
         Text("기록 판정", style=MaterialTheme.typography.titleMedium)
         if (candidates.isEmpty()) Text("아직 ${km}km를 달린 기록이 없어요.")
         candidates.take(limit).forEach { record ->
+            val mark = remember(record, through, km) {
+                RunPersonalRecords.from(listOf(record), through).races[km]?.durationMillis
+            }
             val reason = when {
                 record.id == best?.record?.id -> "최고 기록"
                 record.id.startsWith("restored-") -> "비교 제외 · 복원한 기록"
@@ -171,10 +175,18 @@ private fun RaceLedger(records: List<RunRecord>, result: RunPersonalRecords, thr
                 record.timingEvidence=="gap" -> "비교 제외 · 측정 단절"
                 !record.continuousTiming() -> "연속 측정 확인 불가"
                 counts[record.id] != 1 -> "비교 제외 · 중복 기록"
-                RunPersonalRecords.from(listOf(record),through).races[km] == null -> "구간 기록 확인 불가"
+                mark == null -> "구간 기록 확인 불가"
                 else -> "비교 가능"
             }
-            ValueRow(markDate(record,zone),reason,"race_reason_${record.id}") {onRecord(record)}
+            val stamp = Instant.ofEpochMilli(record.startedAtMillis).atZone(zone)
+                .format(DateTimeFormatter.ofPattern("yyyy. M. d. HH:mm"))
+            Column(Modifier.fillMaxWidth().clickable { onRecord(record) }.heightIn(min = 56.dp)
+                .padding(vertical = 8.dp).testTag("race_reason_${record.id}")) {
+                Text("$stamp · ${distance(record.distanceMeters)} km", style = MaterialTheme.typography.titleSmall)
+                Text(if (mark != null && counts[record.id] == 1) "첫 ${km}km ${duration(mark)} · $reason" else reason,
+                    style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+            }
+            HorizontalDivider(color = RunmoniColors.Line)
         }
         if (candidates.size > limit) TextButton({limit+=10}) { Text("이전 판정 보기") }
     }

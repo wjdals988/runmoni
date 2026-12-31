@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class IndoorRunTest {
+    @Test fun koreanHoursAreNeverDroppedWhenReadingTheConsole() {
+        for (text in listOf("1시간 05분 30초","1시간5분30초","65분 30초","01:05:30")) {
+            assertEquals("01:05:30",Treadmill.read(listOf(text)).time)
+            assertEquals(text,Treadmill.sourceTime(listOf(text),"01:05:30"))
+        }
+        assertEquals("01:05:30",Treadmill.read(listOf("1시간","05분 30초")).time)
+        assertNull(Treadmill.read(listOf("1시간 60분 30초")).time)
+        assertNull(Treadmill.read(listOf("1시간 05분 30초","05:30")).time)
+    }
     @Test fun consoleReadingDoesNotConfuseSpeedPaceAndTotals() {
         val result = Treadmill.read(listOf("Time: 30:24","DISTANCE 5,12 km","Calories 342","SPEED 10.1 KM/H","PACE 05:56","AVG HR 142","INCLINE 1.5%"))
         assertEquals(Treadmill.Reading("00:30:24","5.12",false,"342","142","1.5"),result)

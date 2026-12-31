@@ -60,7 +60,8 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
             style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted,
             modifier = Modifier.testTag("recent_run_activity_cached"))
         activity.latestCompleted?.let { latest ->
-            val metric = if (latest.lacksMeasuredDistance()) duration(latest.activeDurationMillis)
+            val metric = if (latest.lacksMeasuredDistance() && latest.watchSource != null) "워치 경과 ${duration(latest.elapsedDurationMillis)}"
+                else if (latest.lacksMeasuredDistance()) duration(latest.activeDurationMillis)
                 else "${distance(latest.distanceMeters)} km"
             DestinationRow("최근 러닝 보기", "${dateTime(latest.startedAtMillis)} · $metric",
                 Icons.Outlined.History, { onRecord(latest) }, Modifier.testTag("record_${latest.id}"))
@@ -88,8 +89,9 @@ internal fun RecentRunActivitySection(activity: RecentRunActivity, onRecord: (Ru
                         UiMetric("거리", if (days.all { it.runCount == 0 || it.timeOnly }) "시간만 기록"
                             else "${distance(totals.distanceMeters)} km", tag = "recent_run_total_distance"),
                         UiMetric("러닝", "${totals.runCount}회", tag = "recent_run_total_count"),
-                        UiMetric("활동 시간", duration(totals.activeDurationMillis), tag = "recent_run_total_time"),
+                        UiMetric("활동 시간", if (totals.watchElapsed > 0 && totals.activeDurationMillis == 0L) "—" else duration(totals.activeDurationMillis), tag = "recent_run_total_time"),
                     ), Modifier.testTag("recent_run_totals"))
+                    if (totals.watchElapsed > 0) SmallNote("워치 경과 ${duration(totals.watchElapsed)} · 활동 시간과 별도")
                     activity.selectedDay(requestedEpochDay)?.let { selected ->
                         RecentRunDays(days, selected, cached, animateSelection = requestedEpochDay == selected.date.toEpochDay(),
                             onSelect = { requestedEpochDay = it.date.toEpochDay() })
@@ -188,7 +190,8 @@ private fun RecentRunDayOption(day: RecentRunDay, selected: Boolean, cached: Boo
         if (cached) "불러온 러닝 없음" else "저장된 러닝 없음"
     } else {
         val summary = if (day.timeOnly) "시간만 기록" else "거리 ${day.distanceLabel()}킬로미터"
-        "$summary, 러닝 ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}"
+        "$summary, 러닝 ${day.runCount}회, 활동 시간 ${duration(day.activeDurationMillis)}" +
+            if (day.watchElapsed > 0) ", 워치 경과 ${duration(day.watchElapsed)}" else ""
     }
     Column(modifier.heightIn(min = 48.dp).clip(RunmoniShapes.Action).background(fill)
         .then(if (selected) Modifier.background(RunmoniColors.PrimarySoft, RunmoniShapes.Action) else Modifier)
@@ -223,8 +226,9 @@ private fun RecentRunSelectedDay(day: RecentRunDay, cached: Boolean) {
             RecentRunMetrics(listOf(
                 UiMetric("거리", if (day.timeOnly) "시간만 기록" else "${day.distanceLabel()} km", tag = "recent_run_selected_distance"),
                 UiMetric("러닝", "${day.runCount}회", tag = "recent_run_selected_count"),
-                UiMetric("활동 시간", duration(day.activeDurationMillis), tag = "recent_run_selected_time"),
+                UiMetric("활동 시간", if (day.watchElapsed > 0 && day.activeDurationMillis == 0L) "—" else duration(day.activeDurationMillis), tag = "recent_run_selected_time"),
             ))
+            if (day.watchElapsed > 0) SmallNote("워치 경과 ${duration(day.watchElapsed)} · 활동 시간과 별도")
         }
     }
 }

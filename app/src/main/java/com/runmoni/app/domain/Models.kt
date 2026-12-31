@@ -34,7 +34,10 @@ data class RunRecord(
     val watchSource: String? = null,
     val finishLook: AvatarStyle? = null,
     val timingEvidence: String? = null,
-)
+    val routePending: Boolean = false,
+) {
+    val hasRoute get() = routePending || points.isNotEmpty()
+}
 data class ActiveRun(
     val id: String = "",
     val phase: RunPhase = RunPhase.IDLE,
@@ -51,6 +54,8 @@ data class ActiveRun(
     val goal: RunGoal? = null,
     val lastCompletedSplit: KmSplit? = null,
     val interval: RunIntervalPlan? = null,
+    // Live provider provenance only. Never infer satellite reception from accuracy alone.
+    val alternativeFix: Boolean = false,
 )
 data class LocationAccess(val precisePermissionGranted: Boolean? = null, val gpsEnabled: Boolean? = null)
 /** Explicit artwork base, independent of hair, clothing and the saved equipment slots. */
@@ -182,6 +187,7 @@ data class AppState(
     val plannedRunInterval: RunIntervalPlan? = null,
     val savedRunTrainings: List<RunTrainingPreset> = emptyList(),
     val preParty: PartyDraft? = null,
+    val turnPlan: TurnPlan? = null,
 )
 data class NewCrew(val name: String, val description: String, val region: String, val paceLabel: String)
 data class NewParty(val crewId: String?, val title: String, val kind: PartyKind, val startsAtMillis: Long, val meetingLabel: String, val distanceKm: Double, val paceLabel: String, val capacity: Int, val latitude: Double? = null, val longitude: Double? = null)

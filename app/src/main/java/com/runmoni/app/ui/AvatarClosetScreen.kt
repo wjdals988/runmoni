@@ -1,8 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.runmoni.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -38,6 +41,9 @@ import com.runmoni.app.domain.*
 /** Full-screen route content. The root hides its navigation while this is open. */
 @Composable
 internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -> Unit) {
+    var holdCostume by rememberSaveable { mutableStateOf(false) }
+    var holdHat by rememberSaveable { mutableStateOf(false) }
+    var holdGoggles by rememberSaveable { mutableStateOf(false) }
     var playing by rememberSaveable { mutableStateOf(true) }
     val motionAllowed = rememberPageAnimationsEnabled()
     val isPlaying = playing && motionAllowed
@@ -69,9 +75,8 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
             horizontalAlignment = Alignment.CenterHorizontally) {
             PageTopBar("옷장", onDismiss, closeTag = "closet_close", trailingInset = pageGutter(), actions = {
                     IconButton(onClick = {
-                        val next = RunningSet.entries.filter { it != avatar.runningSet }.random()
-                        wear(ClosetLook(next.costume, RunningHeadwear.entries.random().id, RunningGoggles.entries.random().id))
-                    }, modifier = Modifier.testTag("closet_shuffle")) {
+                        wear(ClosetLook(avatar).shuffled(holdCostume, holdHat, holdGoggles))
+                    }, enabled = !(holdCostume && holdHat && holdGoggles), modifier = Modifier.testTag("closet_shuffle")) {
                         Icon(Icons.Outlined.Shuffle, "랜덤 코디 입기")
                     }
                     IconButton(onClick = { saved = true }, modifier = Modifier.testTag("closet_library")) {
@@ -124,17 +129,35 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, onDismiss: () -
                     if (!scrollAll) preview()
                     Row(Modifier.fillMaxWidth().selectableGroup()) {
                         listOf("costume" to "의상", "headwear" to "모자·밴드", "eyewear" to "고글").forEach { (key, label) ->
-                            val selected = slot == key
+                            val active = slot == key
                             val tag = if (key == "eyewear") "accessories" else key
-                            Column(Modifier.weight(1f).selectable(selected, role = Role.Tab,
-                                onClick = { slot = key }).testTag("closet_slot_$tag"),
+                            val held = when (key) {
+                                "headwear" -> holdHat
+                                "eyewear" -> holdGoggles
+                                else -> holdCostume
+                            }
+                            val action = if (held) "랜덤 코디 고정 해제" else "랜덤 코디에서 고정"
+                            Column(Modifier.weight(1f).combinedClickable(role = Role.Tab,
+                                onClick = { slot = key }, onLongClickLabel = action,
+                                onLongClick = {
+                                    when (key) {
+                                        "headwear" -> holdHat = !holdHat
+                                        "eyewear" -> holdGoggles = !holdGoggles
+                                        else -> holdCostume = !holdCostume
+                                    }
+                                }).semantics {
+                                    selected = active
+                                    stateDescription = if (held) "랜덤 코디 고정됨" else "랜덤 코디 변경 가능"
+                                }.testTag("closet_slot_$tag"),
                                 horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                                Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    if (held) Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp))
                                     Text(label, style = MaterialTheme.typography.titleSmall,
-                                        color = if (selected) RunmoniColors.Primary else RunmoniColors.Muted)
+                                        color = if (active) RunmoniColors.Primary else RunmoniColors.Muted)
                                 }
                                 HorizontalDivider(thickness = 2.dp,
-                                    color = if (selected) RunmoniColors.Primary else RunmoniColors.Line)
+                                    color = if (active) RunmoniColors.Primary else RunmoniColors.Line)
                             }
                         }
                     }
@@ -227,7 +250,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
         if (header != null) item(key = "preview", span = { GridItemSpan(maxLineSpan) }) { Column { header() } }
         item(key = "filter",span = { GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                Text(if (ordered.isEmpty()) "표시할 아이템이 없어요" else "${ordered.size}개", Modifier.weight(1f),
+                Text(if (ordered.isEmpty()) "표시할 아이템이 없어요" else "${ordered.size}개 · 탭을 길게 눌러 코디 고정", Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,color = RunmoniColors.Muted)
                 Box {
                     TextButton({ menu = true }) { Text(filters[filter] + "  ▾") }

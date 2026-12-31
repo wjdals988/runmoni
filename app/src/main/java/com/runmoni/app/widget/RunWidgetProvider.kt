@@ -60,7 +60,10 @@ class RunWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        ids.forEach { RunWidgetPublisher.configure(context,it,false) }
+        ids.forEach {
+            com.runmoni.app.data.TurnStore(context).widget(it, false)
+            RunWidgetPublisher.configure(context, it, false)
+        }
     }
     companion object {
         internal const val INDOOR = "com.runmoni.app.widget.INDOOR_TOGGLE"

@@ -110,7 +110,8 @@ internal object RunWidgetViews {
             if (widthDp >= 240 && actions.training == null && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
             if (widthDp >= 96 && heightDp in 48..maxStripHeight) {
-                if (isIdle(snapshot) && (actions.start != null || actions.indoorRunning != null) && actions.savedRunId == null)
+                if (isIdle(snapshot) && ((actions.start != null || actions.indoorRunning != null) &&
+                        actions.savedRunId == null || actions.planStatus != null))
                     yield(strip(context, snapshot, live, actions, heightDp, textStart = true))
                 if (!isIdle(snapshot) && widthDp >= 208)
                     yield(strip(context, snapshot, live, actions, heightDp, showDistance = true))
@@ -252,6 +253,7 @@ internal object RunWidgetViews {
         starting -> context.getString(R.string.run_widget_starting)
         saving -> context.getString(R.string.run_widget_saving)
         retry != null -> context.getString(R.string.run_widget_save_failed)
+        planStatus != null -> planStatus
         savedRunId != null -> context.getString(R.string.run_widget_saved)
         else -> null
     }
@@ -265,7 +267,11 @@ internal object RunWidgetViews {
         actions.retry != null && snapshot != null -> R.string.run_widget_retry to
             RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.RETRY, snapshot.runId, actions.retry))
         actions.savedRunId != null -> R.string.run_widget_result to RunWidgetIntents.result(context, actions.savedRunId)
-        actions.start != null -> (if(actions.training!=null) R.string.run_widget_plan else R.string.run_widget_start) to
+        actions.start != null -> when {
+            actions.training?.contains("|turn|") == true -> R.string.run_widget_turn
+            actions.training != null -> R.string.run_widget_plan
+            else -> R.string.run_widget_start
+        } to
             RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", actions.start, actions.training))
         actions.needsApp && isIdle(snapshot) -> R.string.run_widget_prepare to open
         resumeInApp -> R.string.run_widget_resume_in_app to open
@@ -298,11 +304,11 @@ internal object RunWidgetViews {
         val mark = statusMark(content, actionStatus)
         val icon = when {
             direct && pause -> R.drawable.run_widget_pause_icon
-            direct || primaryLabel in listOf(R.string.run_widget_start,R.string.run_widget_plan) -> R.drawable.run_widget_resume_icon
+            direct || primaryLabel in listOf(R.string.run_widget_start,R.string.run_widget_plan,R.string.run_widget_turn) -> R.drawable.run_widget_resume_icon
             resumeInApp -> R.drawable.run_widget_resume_in_app_icon
             else -> R.drawable.run_widget_forward
         }
-        val useText = textStart && !direct && (primaryLabel in listOf(R.string.run_widget_start,R.string.run_widget_plan) || actions.indoorRunning != null)
+        val useText = textStart && !direct && (actions.start != null || actions.indoorRunning != null || actions.planStatus != null)
         val actionView = if (useText) R.id.run_widget_strip_start else R.id.run_widget_open
         val summary = actionStatus ?: description(content, footer(snapshot, compact = true), idle)
         val density = context.resources.displayMetrics.density
@@ -319,8 +325,14 @@ internal object RunWidgetViews {
             setContentDescription(R.id.run_widget_duration, "러닝 시간 ${content.duration}")
             setViewVisibility(R.id.run_widget_distance, if (!idle && showDistance) View.VISIBLE else View.GONE)
             setTextViewText(R.id.run_widget_distance, actions.stage.takeIf { live } ?: content.distance)
-            setTextViewText(R.id.run_widget_strip_start, context.getString(
-                if (actions.indoorRunning != null) R.string.run_widget_indoor_short else if(actions.training!=null) R.string.run_widget_plan else R.string.run_widget_start_short))
+            setTextViewText(R.id.run_widget_strip_start, context.getString(when (primaryLabel) {
+                R.string.run_widget_indoor -> R.string.run_widget_indoor_short
+                R.string.run_widget_turn -> R.string.run_widget_turn_short
+                R.string.run_widget_plan -> R.string.run_widget_plan_short
+                R.string.run_widget_result -> R.string.run_widget_result_short
+                R.string.run_widget_prepare -> R.string.run_widget_prepare_short
+                else -> R.string.run_widget_start_short
+            }))
             setViewVisibility(R.id.run_widget_strip_start, if (useText) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.run_widget_open, if (useText) View.GONE else View.VISIBLE)
             setImageViewResource(R.id.run_widget_open, icon)

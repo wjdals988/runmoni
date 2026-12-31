@@ -67,6 +67,32 @@ class TrainingAnalysisTest {
         assertFalse(TrainingReviewData.from(plan, steps, 4100.0, 1_773_999L).completed)
     }
 
+    @Test fun partialRepeatsCompareOnlyRecordedFastSetsAndRejectIncompleteDistanceGoals() {
+        val complete = RunRecord("full", 1, 1800001, 4600.0, 1800000)
+        val partial = RunRecord("part", 1, 1000001, 2600.0, 1000000)
+        val all = TrainingReviewData.from(plan, history(plan), 4600.0, 1800000L)
+        val three = TrainingReviewData.from(plan, history(plan).take(6), 2600.0, 1000000L)
+        assertTrue(all.completed)
+        assertEquals(3, three.sets.size)
+        assertEquals(TrainingComparison(360000L, 360000L, 3),
+            TrainingComparison.between(partial, plan, three, complete, plan, all))
+        val easy = OutdoorTraining(OutdoorLesson.EASY, 1, 26)
+        assertNull(TrainingComparison.between(partial, easy, three, complete, easy, all))
+        assertNull(TrainingComparison.between(partial.copy(interrupted = true), plan, three, complete, plan, all))
+    }
+
+    @Test fun watchElapsedIsNotAddedToRecentActiveTime() {
+        val zone = ZoneId.of("Asia/Seoul")
+        val today = LocalDate.of(2027,1,6)
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val run = RunRecord("active",start,start + 1800000,5000.0,1800000)
+        val watch = RunRecord("watch",start,start + 2100000,5000.0,2100000,2100000,watchSource="Health Connect")
+        val activity = recentRunActivity(listOf(run, watch),today,zone,true,false)
+        assertEquals(1800000L, activity.totals!!.activeDurationMillis)
+        assertEquals(2100000L, activity.days.last().watchElapsed)
+        assertEquals(1800000L, activity.days.last().activeDurationMillis)
+    }
+
     @Test fun reschedulingAcrossAMondayPreservesWorkoutAndOtherDays() {
         val start = LocalDate.of(2027, 1, 6)
         val initial = TrainingCalendar(start, OutdoorLesson.PACE, 26)
@@ -80,7 +106,8 @@ class TrainingAnalysisTest {
         val changed = TrainingCalendar(start, OutdoorLesson.PACE, 26, mapOf(slot.key to 4))
         assertEquals(slot.copy(date = start.plusDays(4)), changed.slots[2])
         assertEquals(initial.slots - slot, changed.slots.filterNot { it.key == slot.key })
-        assertTrue(initial.destinations(slot, start.plusDays(6)).isEmpty())
+        assertTrue(start.plusDays(6) in initial.destinations(slot, start.plusDays(6)))
+        assertTrue(initial.destinations(slot, start.plusDays(42)).isEmpty())
         assertEquals(18, changed.slots.map { it.date }.distinct().size)
     }
 

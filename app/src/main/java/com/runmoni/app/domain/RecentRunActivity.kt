@@ -5,10 +5,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 data class RecentRunDay(val date: LocalDate, val distanceMeters: Double, val runCount: Int, val activeDurationMillis: Long,
-    val timeOnly: Boolean = false)
+    val timeOnly: Boolean = false, val watchElapsed: Long = 0)
 internal fun RunRecord.lacksMeasuredDistance() = distanceMeters == 0.0 && (indoor != null || watchSource != null)
 enum class RecentRunAvailability { READY, CACHED, LOADING, UNAVAILABLE }
-data class RecentRunTotals(val distanceMeters: Double, val runCount: Int, val activeDurationMillis: Long)
+data class RecentRunTotals(val distanceMeters: Double, val runCount: Int, val activeDurationMillis: Long, val watchElapsed: Long = 0)
 data class RecentRunActivity(
     val days: List<RecentRunDay>,
     val availability: RecentRunAvailability,
@@ -51,16 +51,20 @@ fun recentRunActivity(records: List<RunRecord>, today: LocalDate, zone: ZoneId,
     if (runs.any { !it.hasReadableActivityMetrics() }) return unavailable
     val weeklyDistance = runs.sumOf { it.distanceMeters }
     if (!weeklyDistance.isFinite()) return unavailable
-    val weeklyDuration = try { runs.fold(0L) { total, run -> Math.addExact(total, run.activeDurationMillis) } }
+    val watchElapsed = try { runs.filter { it.watchSource != null }.fold(0L) { total, run -> Math.addExact(total, run.elapsedDurationMillis) } }
+        catch (_: ArithmeticException) { return unavailable }
+    val weeklyDuration = try { runs.filter { it.watchSource == null }.fold(0L) { total, run -> Math.addExact(total, run.activeDurationMillis) } }
         catch (_: ArithmeticException) { return unavailable }
     val relevant = thisWeek.groupBy({ (_, date) -> date }, { (record, _) -> record })
     val days = (0L..6L).map { offset ->
         val date = first.plusDays(offset)
         val dailyRuns = relevant[date].orEmpty()
-        RecentRunDay(date, dailyRuns.sumOf { it.distanceMeters }, dailyRuns.size, dailyRuns.sumOf { it.activeDurationMillis },
-            dailyRuns.isNotEmpty() && dailyRuns.all { it.lacksMeasuredDistance() })
+        RecentRunDay(date, dailyRuns.sumOf { it.distanceMeters }, dailyRuns.size,
+            dailyRuns.filter { it.watchSource == null }.sumOf { it.activeDurationMillis },
+            dailyRuns.isNotEmpty() && dailyRuns.all { it.lacksMeasuredDistance() },
+            dailyRuns.filter { it.watchSource != null }.sumOf { it.elapsedDurationMillis })
     }
-    return RecentRunActivity(days, availability, RecentRunTotals(weeklyDistance, runs.size, weeklyDuration), latest)
+    return RecentRunActivity(days, availability, RecentRunTotals(weeklyDistance, runs.size, weeklyDuration, watchElapsed), latest)
 }
 
 private fun RunRecord.hasReadableActivityMetrics() = distanceMeters.isFinite() && distanceMeters >= 0 && activeDurationMillis >= 0

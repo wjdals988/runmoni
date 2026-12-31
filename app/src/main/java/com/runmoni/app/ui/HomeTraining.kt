@@ -42,7 +42,7 @@ internal fun indoorBoot(): Int {
 
 @Composable
 internal fun HomeTrainingCard(state: AppState, onRun: () -> Unit, onPlan: (() -> Unit)?,
-    actions: AppActions? = null, today: LocalDate = LocalDate.now()) {
+    actions: AppActions? = null, today: LocalDate = LocalDate.now(), onRecord: (RunRecord) -> Unit) {
     val timer = state.indoorTimer
     val boot = indoorBoot()
     val running = timer?.since != null && timer.boot == boot
@@ -68,7 +68,49 @@ internal fun HomeTrainingCard(state: AppState, onRun: () -> Unit, onPlan: (() ->
         indoor -> state.indoorGoal
         else -> plan?.goal ?: state.plannedRunGoal
     }
-    if (showDates) TrainingDates(day, today, calendar, state.records) { selection = it.toEpochDay() }
+    var inspectDay by rememberSaveable(today.toEpochDay()) { mutableStateOf(false) }
+    val zone = ZoneId.systemDefault()
+    val runsByDay = remember(state.records, zone) {
+        state.records.filter { it.startedAtMillis > 0 && it.finishedAtMillis >= it.startedAtMillis }
+            .distinctBy { it.id }.sortedByDescending { it.startedAtMillis }
+            .groupBy { java.time.Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate() }
+    }
+    if (showDates) TrainingDates(day, today, calendar, state.records) { tapped ->
+        selection = tapped.toEpochDay()
+        inspectDay = !runsByDay[tapped].isNullOrEmpty()
+    }
+    val runs = runsByDay[day].orEmpty()
+    if (showDates && inspectDay && runs.isNotEmpty()) {
+        TrainingSheet(day.shortDate, { inspectDay = false; selection = today.toEpochDay() }, footer = {}) {
+            val meters = runs.sumOf { it.distanceMeters }
+            val exercise = runs.filter { it.watchSource == null }.sumOf { it.activeDurationMillis }
+            val watch = runs.filter { it.watchSource != null }.sumOf { it.elapsedDurationMillis }
+            Text(listOfNotNull("러닝 ${runs.size}회", "${distance(meters)} km".takeIf { meters > 0 },
+                duration(exercise).takeIf { exercise > 0 }).joinToString(" · "),
+                style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("day_summary"))
+            if (watch > 0) SmallNote("워치 경과 ${duration(watch)} · 운동 시간에 합산하지 않아요.")
+            SmallNote(when {
+                slot == null -> "예정된 훈련 없음"
+                completed != null -> "훈련 완료 · ${slot.plan.lesson.title}"
+                else -> "훈련 일정 · ${slot.plan.lesson.title}"
+            })
+            runs.forEach { record ->
+                val at = java.time.Instant.ofEpochMilli(record.startedAtMillis).atZone(zone).toLocalTime()
+                val source = when {
+                    record.watchSource != null -> "워치 경과"
+                    record.indoor != null -> "실내"
+                    else -> "야외"
+                }
+                val time = if (record.watchSource != null) record.elapsedDurationMillis else record.activeDurationMillis
+                val km = if (record.distanceMeters > 0) "${distance(record.distanceMeters)} km · " else ""
+                ValueRow("%02d:%02d · %s".format(at.hour, at.minute, source), km + duration(time), "day_record_${record.id}") {
+                    inspectDay = false
+                    selection = today.toEpochDay()
+                    onRecord(record)
+                }
+            }
+        }
+    }
     val interval = if (preview) null else if (indoor) state.indoorInterval else state.plannedRunInterval
     var clock by remember(timer?.id, timer?.since) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(timer?.id, running) {
@@ -211,6 +253,8 @@ internal fun WeeklyOverview(state: AppState, today: LocalDate, onOpen: () -> Uni
     val prefs = journal.prefs
     val week = remember(state.records, today) { TrainingWeek.from(state.records, today, ZoneId.systemDefault()) }
     val target = prefs.getInt("weekly", 0)
+    val minutes = prefs.getInt("weeklyMinutes", 0)
+    val byTime = minutes > 0 && target == 0 || week.timeOnly
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             verticalArrangement = Arrangement.Center) {
@@ -222,14 +266,32 @@ internal fun WeeklyOverview(state: AppState, today: LocalDate, onOpen: () -> Uni
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             FlowRow {
-                Text(if (week.timeOnly) duration(week.duration) else distance(week.meters), Modifier.alignByBaseline(),
+                val value = when {
+                    byTime && minutes > 0 -> (week.duration / 60000).toString()
+                    byTime -> if (week.hasActiveTime) duration(week.duration) else "—"
+                    else -> distance(week.meters)
+                }
+                Text(value, Modifier.alignByBaseline().testTag("home_weekly_value"),
                     fontFamily = RunNumberFont, fontSize = 42.sp, lineHeight = 48.sp)
-                if (!week.timeOnly) Text(if (target > 0) " / $target km" else " km", Modifier.alignByBaseline(), color = RunmoniColors.Muted)
+                val unit = when {
+                    byTime && minutes > 0 -> " / ${minutes}분"
+                    byTime -> ""
+                    target > 0 -> " / $target km"
+                    else -> " km"
+                }
+                if (unit.isNotEmpty()) Text(unit, Modifier.alignByBaseline(), color = RunmoniColors.Muted)
             }
-            Text(if (week.timeOnly) "${week.records.size}회 · 시간만 기록" else "${week.records.size}회 · ${duration(week.duration)}", style = MaterialTheme.typography.bodyMedium,
+            val secondary = when {
+                byTime && minutes > 0 -> week.timeRemaining(minutes)
+                byTime -> "시간만 기록"
+                week.hasActiveTime -> duration(week.duration)
+                else -> "운동 시간 미측정"
+            }
+            Text("${week.records.size}회 · $secondary", style = MaterialTheme.typography.bodyMedium,
                 color = RunmoniColors.Muted, modifier = Modifier.padding(vertical = 12.dp))
         }
-        WeekChart(week, today)
+        WeekChart(week, today, time = byTime)
+        if (week.watchElapsed > 0) SmallNote("워치 경과 ${duration(week.watchElapsed)} · 운동 시간과 별도")
         val next = remember(journal, today, state.records) {
             journal.calendar()?.slots?.firstOrNull { it.date >= today && journal.completed(it, state.records) == null }
         }

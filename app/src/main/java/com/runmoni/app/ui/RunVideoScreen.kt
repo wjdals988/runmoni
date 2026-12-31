@@ -354,7 +354,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
                 }
             } }
         },
-        onMode = { next -> if (mode != next) edit { mode = next; routeAccepted = false; sourceAccepted = false; audio = false } },
+        onMode = { next -> if (mode != next) edit { mode = next; unprotected = false; routeAccepted = false; sourceAccepted = false; audio = false } },
         onRouteAccept = { consent -> edit { routeAccepted = consent } },
         onPickVideo = { if (permitted() && !loading && operation == null) {
             try { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }

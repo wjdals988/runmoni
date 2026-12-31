@@ -116,16 +116,20 @@ data class RunShareContent private constructor(
     val interrupted: Boolean,
     val indoor: Boolean,
     val timeOnly: Boolean,
+    val watchElapsed: Boolean = false,
 ) {
+    val timeLabel get() = if (watchElapsed) "전체 경과" else "러닝 시간"
     companion object {
         /** Invalid/in-progress records return null. Older completed records may have elapsedDurationMillis=0. */
         fun from(record: RunRecord, zoneId: ZoneId = ZoneId.systemDefault()): RunShareContent? {
             if (record.startedAtMillis <= 0 || record.finishedAtMillis <= 0 || !record.distanceMeters.isFinite() ||
                 record.distanceMeters < 0 || record.activeDurationMillis < 0) return null
             val distance = String.format(Locale.ROOT, "%.2f", record.distanceMeters / 1000)
-            val duration = durationText(record.activeDurationMillis)
-            val pace = if (record.distanceMeters < 10 || record.activeDurationMillis <= 0) "—" else {
-                val seconds = (record.activeDurationMillis / record.distanceMeters).toLong()
+            val measured = record.elapsedDurationMillis.takeIf { record.watchSource != null && it > 0 }
+                ?: record.activeDurationMillis
+            val duration = durationText(measured)
+            val pace = if (record.distanceMeters < 10 || measured <= 0) "—" else {
+                val seconds = (measured / record.distanceMeters).toLong()
                 if (seconds <= 0) "—" else String.format(Locale.ROOT, "%d′%02d″", seconds / 60, seconds % 60)
             }
             // Corrupt/astronomical values cannot become clipped or fabricated statistics.
@@ -134,7 +138,7 @@ data class RunShareContent private constructor(
                 .format(DateTimeFormatter.ofPattern("yyyy.MM.dd (E)", Locale.KOREAN))
             val timeOnly = (record.indoor != null || record.watchSource != null) && record.distanceMeters == 0.0
             return RunShareContent(date, if (timeOnly) "" else distance, duration, if (timeOnly) "" else pace,
-                record.interrupted, record.indoor != null, timeOnly)
+                record.interrupted, record.indoor != null, timeOnly, record.watchSource != null)
         }
 
         private fun durationText(millis: Long): String {
