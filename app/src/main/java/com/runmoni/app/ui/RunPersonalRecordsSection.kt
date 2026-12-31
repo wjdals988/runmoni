@@ -68,11 +68,6 @@ internal fun RunPersonalRecordsSection(records: List<RunRecord>, throughMillis: 
                         quickest?.let { "${markDate(it.record, zone)} · ${it.kilometer - 1}–${it.kilometer} km" },
                         "측정된 1km 구간이 없어요.", "history_personal_quickest", onRecord)
                     RaceLedger(records, result, throughMillis, zone, onRecord)
-                    result.races.forEach { (km, best) ->
-                        HorizontalDivider(color = RunmoniColors.Line)
-                        PersonalRecordRow("야외 ${km}km 최고 기록", best.record, duration(best.durationMillis),
-                            markDate(best.record, zone), "", "personal_${km}km", onRecord)
-                    }
                     val indoor = records.filter { it.indoor != null && it.finishedAtMillis in 1..throughMillis && it.activeDurationMillis > 0 }
                     indoor.maxByOrNull { it.activeDurationMillis }?.let { best ->
                         HorizontalDivider(color = RunmoniColors.Line)
@@ -153,7 +148,7 @@ private fun RaceLedger(records: List<RunRecord>, result: RunPersonalRecords, thr
         if (best != null) {
             val avatar = best.record.finishLook
             Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF181A23),Color(0xFF4D3443))),
-                RunmoniShapes.Surface).clickable { onRecord(best.record) }.padding(16.dp)) {
+                RunmoniShapes.Surface).testTag("personal_${km}km").clickable { onRecord(best.record) }.padding(16.dp)) {
                 Column {
                     Text("$km km 최고 기록", color=Color(0xFFFFB598))
                     Text(duration(best.durationMillis),color=Color.White,fontFamily=RunNumberFont,fontSize=42.sp,lineHeight=50.sp)

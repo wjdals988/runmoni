@@ -62,8 +62,12 @@ class RunSpeedPersistenceTest {
             val time = System.currentTimeMillis()
             repository.location(fix(time, 127.0))
             assertNull(repository.active.value.currentSpeedMetersPerSecond)
-            repository.location(fix(time + 1000, 127.00003))
-            val expected = RunEngine.haversineMeters(37.0, 127.0, 37.0, 127.00003)
+            // The first short edge is not yet evidence of motion. A second aligned fix
+            // confirms both edges and attributes the speed to their full interval.
+            repository.location(fix(time + 500, 127.000012))
+            assertEquals(0.0, repository.active.value.distanceMeters, 0.00001)
+            repository.location(fix(time + 1000, 127.000024))
+            val expected = RunEngine.haversineMeters(37.0, 127.0, 37.0, 127.000024)
             assertEquals(expected, repository.active.value.currentSpeedMetersPerSecond!!, 0.00001)
             // A short but valid route can have speed before there is enough distance for pace.
             assertNull(repository.active.value.currentPaceSecondsPerKm)
@@ -86,8 +90,8 @@ class RunSpeedPersistenceTest {
             repository.finish()
             assertEquals(RunPhase.IDLE, repository.active.value.phase)
             assertNull(repository.active.value.currentSpeedMetersPerSecond)
-            assertEquals(6, repository.record(id)!!.points.size)
-            assertEquals(6, db.runs().pointCount(id))
+            assertEquals(7, repository.record(id)!!.points.size)
+            assertEquals(7, db.runs().pointCount(id))
             assertEquals(listOf(id), credits)
         } finally { repository.close(); db.close() }
     }
@@ -170,9 +174,13 @@ class RunSpeedPersistenceTest {
             assertEquals(distance, repository.active.value.distanceMeters, 0.00001)
             assertNull(repository.active.value.currentSpeedMetersPerSecond)
             repository.location(fix(time + 3000, 127.00009))
+            assertEquals(distance, repository.active.value.distanceMeters, 0.00001)
+            repository.location(fix(time + 4000, 127.00012))
+            val confirmed = RunEngine.haversineMeters(37.0, 127.00006, 37.0, 127.00012)
+            assertEquals(distance + confirmed, repository.active.value.distanceMeters, 0.00001)
             assertTrue(repository.active.value.distanceMeters > distance)
             repository.finish(expectedRunId = id)
-            assertEquals(4, repository.record(id)!!.points.size)
+            assertEquals(5, repository.record(id)!!.points.size)
             assertTrue(repository.record(id)!!.interrupted)
             assertEquals(listOf(id), credits)
         } finally { repository.close(); db.close() }

@@ -43,7 +43,7 @@ class RoadmapUiTest : RunmoniDesignTestBase() {
                 }
             }
         }
-        for (screen in listOf("home","result","ghost","indoor","closet","plan","weekly","shoes")) {
+        for (screen in listOf("home","result","ghost","indoor","plan","weekly","shoes","closet")) {
             compose.runOnIdle { page.value = screen }
             compose.waitForIdle()
             if (screen=="home") compose.onNodeWithTag("home_start_run").assertIsDisplayed()
@@ -52,7 +52,12 @@ class RoadmapUiTest : RunmoniDesignTestBase() {
             }
             if (screen=="ghost") compose.onNodeWithTag("ghost_runner").assertIsDisplayed()
             Thread.sleep(1200)
-            compose.waitUntil(120000) { compose.onAllNodesWithTag("minimi_loading",useUnmergedTree=true).fetchSemanticsNodes().isEmpty() }
+            // Lazy grids may precompose items outside the viewport on software devices.
+            compose.waitUntil(if (screen == "closet") 300000 else 120000) {
+                val loading = compose.onAllNodesWithTag("minimi_loading",useUnmergedTree=true)
+                loading.fetchSemanticsNodes().indices.none { loading[it].isDisplayed() }
+            }
+            compose.onAllNodesWithTag("minimi_retry",useUnmergedTree=true).assertCountEquals(0)
             if (screen in setOf("plan","weekly","shoes")) captureDevice("next-$screen") else capture("next-$screen")
         }
     }

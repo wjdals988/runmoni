@@ -367,7 +367,7 @@ internal object RunWidgetViews {
         if (!minimal) {
             // Empty placeholders are not run metrics. Keep idle focused on one app action.
             views.setViewVisibility(R.id.run_widget_metrics, if (idle) View.GONE else View.VISIBLE)
-            if (!durationOnly) views.setTextViewText(R.id.run_widget_distance, actions.stage.takeIf { live } ?: content.distance)
+            if (!durationOnly) views.setTextViewText(R.id.run_widget_distance, content.distance)
             views.setTextViewText(R.id.run_widget_duration, content.duration)
             views.setContentDescription(R.id.run_widget_duration, "러닝 시간 ${content.duration}")
             if (!compact) {
