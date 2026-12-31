@@ -64,10 +64,10 @@ class RunSpeedPersistenceTest {
             assertNull(repository.active.value.currentSpeedMetersPerSecond)
             // The first short edge is not yet evidence of motion. A second aligned fix
             // confirms both edges and attributes the speed to their full interval.
-            repository.location(fix(time + 500, 127.000012))
+            repository.location(fix(time + 500, 127.000025))
             assertEquals(0.0, repository.active.value.distanceMeters, 0.00001)
-            repository.location(fix(time + 1000, 127.000024))
-            val expected = RunEngine.haversineMeters(37.0, 127.0, 37.0, 127.000024)
+            repository.location(fix(time + 1000, 127.00005))
+            val expected = RunEngine.haversineMeters(37.0, 127.0, 37.0, 127.00005)
             assertEquals(expected, repository.active.value.currentSpeedMetersPerSecond!!, 0.00001)
             // A short but valid route can have speed before there is enough distance for pace.
             assertNull(repository.active.value.currentPaceSecondsPerKm)

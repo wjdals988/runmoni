@@ -43,6 +43,11 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
                 }
             }
         }
+        compose.waitUntil(60_000) {
+            compose.onAllNodes(hasTestTag("run_share_route") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithTag("privacy_1000").assertCountEquals(0)
+        action("run_share_route", true).assertIsOff().performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("privacy_1000").fetchSemanticsNodes().isNotEmpty() }
         action("privacy_1000",true).performClick()
         action("finish_look",true).assertIsSelected()
@@ -54,6 +59,11 @@ class RunVideoUiTest : RunmoniDesignTestBase() {
         action("current_look",true).assertIsSelected()
         action("privacy_0",true).performClick()
         action("share_photo_tab").performClick()
+        compose.waitUntil(60_000) {
+            compose.onAllNodes(hasTestTag("run_share_route") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithTag("privacy_1000").assertCountEquals(0)
+        action("run_share_route", true).assertIsOff().performClick()
         compose.waitUntil(30_000) { compose.onAllNodesWithTag("privacy_1000").fetchSemanticsNodes().isNotEmpty() }
         action("privacy_1000",true).assertIsSelected()
     }
