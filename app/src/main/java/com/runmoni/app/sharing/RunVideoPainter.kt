@@ -27,6 +27,7 @@ internal class RunVideoPainter(
     private val transparency: Int = 0,
     private val replay: GhostReplay.Window? = null,
     private val previousFrames: List<Bitmap> = emptyList(),
+    private val placement: FootagePlacement? = null,
 ) {
     private val frames = avatarFrames.toList()
     private val trace = map?.let(::RunVideoCourseTrace)
@@ -238,11 +239,12 @@ internal class RunVideoPainter(
         }
     }
 
-    private fun drawFootage(canvas: Canvas, width: Float, height: Float, time: Long, overlayRight: Boolean) {
-        val panelWidth = 310f
-        val margin = 40f
-        val x = if (overlayRight) margin else width - panelWidth - margin
-        val y = margin
+    fun drawFootage(canvas: Canvas, width: Float, height: Float, time: Long,
+                    overlayRight: Boolean, layout: FootagePlacement = placement ?: FootagePlacement.preset(overlayRight)) {
+        val panel = FootageLayer.METRICS
+        val panelWidth = panel.width
+        val x = panel.left(layout, width)
+        val y = panel.top(layout, height)
         // Only the plate behind the metrics is adjustable. Leave the source pixels intact at 100%.
         if (transparency < 100) {
             roundRectangle(canvas, x, y, x + panelWidth, y + 200, 19f, backgroundColor(0xff101010.toInt(), transparency))
@@ -261,9 +263,10 @@ internal class RunVideoPainter(
         }
         ink.clearShadowLayer()
         if (frames.isNotEmpty()) {
-            val runnerWidth = 172f
-            val left = if (overlayRight) width - runnerWidth - margin else margin
-            val ground = height - margin
+            val runner = FootageLayer.RUNNER
+            val runnerWidth = runner.width
+            val left = runner.left(layout, width)
+            val ground = runner.top(layout, height) + runner.height
             oval(canvas, left + 27f, ground - 8f, left + runnerWidth - 21f, ground + 7f, 0x70243936)
             avatar(canvas, left, ground - runnerWidth * 1.5f, runnerWidth, time, mirror = overlayRight)
         }

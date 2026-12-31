@@ -19,6 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.runmoni.app.domain.AvatarStyle
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.RunVideoMode
+import com.runmoni.app.sharing.FootagePlacement
 import com.runmoni.app.sharing.inspectRunVideoInput
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -72,6 +73,38 @@ class RunFootageDraftPreviewTest : RunmoniDesignTestBase() {
                 isYellow(frame.pixelAt(.51f, .025f)) && looksComposited(frame, right = false)
             }
             capture("video-footage-draft-synthetic-yellow-left")
+        } finally { source.delete() }
+    }
+
+    @Test fun reviewCheckpointsPreserveIndependentDragPositions() {
+        val source = File.createTempFile("review-", ".mp4", File(app.cacheDir, "exports").apply { mkdirs() })
+        try {
+            instrument.context.assets.open("run-video-source.mp4").use { input ->
+                source.outputStream().use { output -> input.copyTo(output) }
+            }
+            val uri = contentUri(source)
+            val layout = mutableStateOf(FootagePlacement.preset(true))
+            compose.setContent { RunmoniTheme { ViewportBox(Viewport(390, 1f)) {
+                FootageDraftPreview(uri, .75f, 1350L, true, record, avatar, 100, 2200L,
+                    layout.value) { layout.value = it }
+            } } }
+            awaitFrame("green start") { isGreen(it.pixelAt(.51f, .025f)) }
+            compose.onNodeWithTag("video_drag_METRICS").performTouchInput {
+                swipe(center, center.copy(y = center.y + height))
+            }
+            val afterMetrics = compose.runOnIdle { layout.value }
+            assertTrue(afterMetrics.metrics.y > 0)
+            assertEquals(1f, afterMetrics.runner.y, 0f)
+            compose.onNodeWithTag("video_drag_RUNNER").performTouchInput {
+                swipe(center, center.copy(y = center.y - height))
+            }
+            val afterBoth = compose.runOnIdle { layout.value }
+            assertTrue(afterBoth.runner.y < 1)
+            assertEquals(afterMetrics.metrics, afterBoth.metrics)
+            compose.onNodeWithTag("video_check_1").performClick().assertIsSelected()
+            compose.onNodeWithTag("video_check_2").performClick().assertIsSelected()
+            awaitFrame("yellow end") { isYellow(it.pixelAt(.51f, .025f)) }
+            compose.runOnIdle { assertEquals(afterBoth, layout.value) }
         } finally { source.delete() }
     }
 

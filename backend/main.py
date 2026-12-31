@@ -715,14 +715,54 @@ def create_app(settings=None, clock=None):
                 rows = rows[::-1]
             return {"items": [dict(row) for row in rows]}
 
-    def send_message(scope_type, scope_id, body, user):
+    def challenge_posts(scope_type, scope_id, user, start_ms, end_ms):
+        if not 0 < end_ms - start_ms <= 32 * 86400000:
+            fail(422, "invalid_window", "한 달 범위에서 확인해 주세요.")
+        with db() as c:
+            scope_access(c, scope_type, scope_id, user["id"])
+            rows = c.execute("""
+                SELECT id, body, created_at_ms, sender_id, sender_id = ? AS mine FROM messages m
+                WHERE scope_type=? AND scope_id=? AND created_at_ms>=? AND created_at_ms<?
+                AND body GLOB '러닝 인증 · *'
+                AND NOT EXISTS (SELECT 1 FROM blocks b WHERE
+                    (b.blocker_id=m.sender_id AND b.blocked_id=?) OR
+                    (b.blocker_id=? AND b.blocked_id=m.sender_id))
+                ORDER BY created_at_ms DESC, id DESC LIMIT 1001
+            """, (user["id"], scope_type, scope_id, start_ms, end_ms, user["id"], user["id"])).fetchall()
+            return {"items": [dict(row, mine=bool(row["mine"])) for row in rows[:1000]], "complete": len(rows) <= 1000}
+
+    @app.get("/v1/crews/{crew_id}/challenge")
+    def crew_challenge(crew_id: UUID, start_ms: int = Query(ge=0, le=253402300799999),
+                       end_ms: int = Query(ge=1, le=253402300799999), user: dict = Depends(current_user)):
+        return challenge_posts("crew", str(crew_id), user, start_ms, end_ms)
+
+    @app.get("/v1/parties/{party_id}/challenge")
+    def party_challenge(party_id: UUID, start_ms: int = Query(ge=0, le=253402300799999),
+                        end_ms: int = Query(ge=1, le=253402300799999), user: dict = Depends(current_user)):
+        return challenge_posts("party", str(party_id), user, start_ms, end_ms)
+
+    def send_message(scope_type, scope_id, body, user, intent_id):
         with db(True) as c:
             role, _ = scope_access(c, scope_type, scope_id, user["id"], True)
             if body.kind == "announcement" and role != "owner":
                 party_owner = scope_type == "party" and c.execute("SELECT creator_id FROM parties WHERE id=?", (scope_id,)).fetchone()[0] == user["id"]
                 if not party_owner:
                     fail(403, "announcement_permission_required", "운영자만 공지를 작성할 수 있습니다.")
+            key = (user["id"], scope_type, scope_id, intent_id)
+            if intent_id:
+                previous = c.execute("""
+                    SELECT m.*,u.nickname FROM message_intents i JOIN messages m ON i.message_id=m.id
+                    JOIN users u ON u.id=m.sender_id WHERE i.sender_id=? AND i.scope_type=?
+                    AND i.scope_id=? AND i.intent_id=?
+                """, key).fetchone()
+                if previous:
+                    if previous["body"] != body.body or previous["kind"] != body.kind:
+                        fail(409, "message_mismatch", "다른 내용으로 이미 보낸 메시지예요.")
+                    return dict(previous)
             cursor = c.execute("INSERT INTO messages(scope_type,scope_id,sender_id,body,kind,created_at_ms) VALUES(?,?,?,?,?,?)", (scope_type, scope_id, user["id"], body.body, body.kind, now()))
+            if intent_id:
+                c.execute("INSERT INTO message_intents(sender_id,scope_type,scope_id,intent_id,message_id) VALUES(?,?,?,?,?)",
+                          (*key, cursor.lastrowid))
             return dict(c.execute("SELECT m.*,u.nickname FROM messages m JOIN users u ON u.id=m.sender_id WHERE m.id=?", (cursor.lastrowid,)).fetchone())
 
     @app.get("/v1/crews/{crew_id}/messages")
@@ -730,16 +770,18 @@ def create_app(settings=None, clock=None):
         return list_messages("crew", str(crew_id), user, after_id, limit)
 
     @app.post("/v1/crews/{crew_id}/messages")
-    def post_crew_message(crew_id: UUID, body: MessageCreate, user: dict = Depends(current_user)):
-        return send_message("crew", str(crew_id), body, user)
+    def post_crew_message(crew_id: UUID, body: MessageCreate, user: dict = Depends(current_user),
+                          x_message_id: str | None = Header(None, pattern="^[a-z0-9]{20}$")):
+        return send_message("crew", str(crew_id), body, user, x_message_id)
 
     @app.get("/v1/parties/{party_id}/messages")
     def party_messages(party_id: UUID, after_id: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=100), user: dict = Depends(current_user)):
         return list_messages("party", str(party_id), user, after_id, limit)
 
     @app.post("/v1/parties/{party_id}/messages")
-    def post_party_message(party_id: UUID, body: MessageCreate, user: dict = Depends(current_user)):
-        return send_message("party", str(party_id), body, user)
+    def post_party_message(party_id: UUID, body: MessageCreate, user: dict = Depends(current_user),
+                          x_message_id: str | None = Header(None, pattern="^[a-z0-9]{20}$")):
+        return send_message("party", str(party_id), body, user, x_message_id)
 
     @app.post("/v1/runs")
     def start_run(body: RunCreate, user: dict = Depends(current_user)):

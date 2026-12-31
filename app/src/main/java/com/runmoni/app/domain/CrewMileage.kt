@@ -16,13 +16,36 @@ internal object CrewMileage {
         return "러닝 인증 · ${record.distanceMeters.toInt()}m · ${record.activeDurationMillis/1000}초 · #$tag"
     }
     fun month(millis: Long, zone: ZoneId) = YearMonth.from(Instant.ofEpochMilli(millis).atZone(zone))
-    fun total(messages: List<ChatMessage>, room: String, period: YearMonth, zone: ZoneId): Long {
-        val seen = mutableSetOf<String>()
-        return messages.sumOf { post ->
-            val values = summary.matchEntire(post.body)?.groupValues
-            if (post.roomId != room || values == null || month(post.createdAtMillis,zone) != period ||
-                values[1].toInt() !in 1..300000 || values[2].toInt() !in 1..86400 ||
-                !seen.add(values[3])) 0L else values[1].toLong()
+    private val withdrawal = Regex("""러닝 인증 · 합계 제외 · #([0-9a-f]{12})""")
+    fun tag(body: String) = summary.matchEntire(body)?.groupValues?.get(3)
+    fun withdraw(post: ChatMessage): String? = tag(post.body)
+        ?.takeIf { post.mine && !post.senderId.isNullOrBlank() }?.let { "러닝 인증 · 합계 제외 · #$it" }
+
+    /** Firebase messages are immutable. Only an authenticated author can withdraw their own
+     * tag from the tally. A display name is not evidence of authorship. */
+    fun active(messages: List<ChatMessage>, room: String, period: YearMonth, zone: ZoneId): Map<String, ChatMessage> {
+        val active = linkedMapOf<String, ChatMessage>()
+        val owners = mutableMapOf<String, String?>()
+        val events = messages.filter { it.roomId == room && month(it.createdAtMillis, zone) == period }
+            .sortedWith(compareBy<ChatMessage> { it.createdAtMillis }.thenBy { it.id })
+        for (post in events) {
+            val withdrawn = withdrawal.matchEntire(post.body)?.groupValues?.get(1)
+            if (withdrawn != null) {
+                if (!post.senderId.isNullOrBlank() && owners[withdrawn] == post.senderId) active.remove(withdrawn)
+                continue
+            }
+            val values = summary.matchEntire(post.body)?.groupValues ?: continue
+            if (values[1].toInt() !in 1..300000 || values[2].toInt() !in 1..86400) continue
+            val tag = values[3]
+            if (tag !in owners) owners[tag] = post.senderId
+            if (owners[tag] == post.senderId && tag !in active) active[tag] = post
         }
+        return active
     }
+
+    fun total(messages: List<ChatMessage>, room: String, period: YearMonth, zone: ZoneId): Long =
+        meters(active(messages, room, period, zone))
+
+    fun meters(posts: Map<String, ChatMessage>): Long =
+        posts.values.sumOf { summary.matchEntire(it.body)!!.groupValues[1].toLong() }
 }

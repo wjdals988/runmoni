@@ -27,20 +27,21 @@ import com.runmoni.app.domain.RunGoalKind
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RunGoalPicker(current: RunGoal?, onSelect: (RunGoal?) -> Unit, onDismiss: () -> Unit) {
-    var mode by rememberSaveable { mutableIntStateOf(current?.kind?.ordinal ?: 0) }
-    var distance by rememberSaveable { mutableStateOf(current?.takeIf { it.kind == RunGoalKind.DISTANCE }?.target?.toString() ?: "5") }
+    var mode by rememberSaveable { mutableIntStateOf(if (current?.kind == RunGoalKind.DURATION) 1 else 0) }
+    var distance by rememberSaveable { mutableStateOf(current?.takeIf { it.distanceBased }?.distanceLabel ?: "5") }
     var minutes by rememberSaveable { mutableStateOf(current?.takeIf { it.kind == RunGoalKind.DURATION }?.target?.toString() ?: "30") }
     val timed = mode == 1
     val kind = if (timed) RunGoalKind.DURATION else RunGoalKind.DISTANCE
     val raw = if (timed) minutes else distance
-    val goal = RunGoal.fromStorage(kind.name, raw.toIntOrNull() ?: 0)
+    val goal = if (timed) RunGoal.fromStorage(kind.name, raw.toIntOrNull() ?: 0)
+        else raw.toDoubleOrNull()?.let { RunGoal.kilometers(it) }
     val limit = if (timed) 600 else 100
     val unit = if (timed) "분" else "km"
     val change: (String) -> Unit = { if (timed) minutes = it else distance = it }
     TrainingSheet("오늘의 러닝 목표", onDismiss, footer = {
         Button(onClick = { onSelect(if (mode == 2) null else goal) }, enabled = mode == 2 || goal != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag(if (mode == 2) "run_goal_none" else "run_goal_apply")) {
-            Text(if (mode == 2) "목표 없이 달리기" else goal?.let { "${it.label} 목표 설정" } ?: "1~$limit $unit 입력")
+            Text(if (mode == 2) "목표 없이 달리기" else goal?.let { "${it.label} 목표 설정" } ?: if (timed) "1~600분 입력" else "0.001~100 km 입력")
         }
     }) {
         val focus = LocalFocusManager.current
@@ -49,7 +50,7 @@ internal fun RunGoalPicker(current: RunGoal?, onSelect: (RunGoal?) -> Unit, onDi
             Text("목표 없이도 거리와 시간은 기록돼요.", Modifier.padding(vertical = 32.dp))
         } else key(mode) {
             NumberEntry(if (timed) "목표 시간 (분)" else "목표 거리 (km)",raw,unit,goal != null,"goal_value",change)
-            GoalScale(goal?.target ?: 1, limit, if (timed) 5 else 1, unit) { focus.clearFocus(); change(it.toString()) }
+            if (goal?.kind != RunGoalKind.METERS) GoalScale((raw.toDoubleOrNull()?.roundToInt() ?: 1).coerceIn(1,limit), limit, if (timed) 5 else 1, unit) { focus.clearFocus(); change(it.toString()) }
             HorizontalDivider(color = RunmoniColors.Line)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.Center) {
@@ -118,7 +119,7 @@ private fun GoalScale(value: Int, maximum: Int, step: Int, unit: String, select:
 internal fun ActiveRunGoal(goal: RunGoal, distanceMeters: Double, activeDurationMillis: Long, compact: Boolean = false) {
     val progress = goal.progress(distanceMeters, activeDurationMillis)
     val label = if (progress.reached) "목표 달성"
-        else "남은 ${if (goal.kind == RunGoalKind.DISTANCE) "거리" else "시간"} ${progress.remainingLabel}"
+        else "남은 ${if (goal.distanceBased) "거리" else "시간"} ${progress.remainingLabel}"
     if (compact) Text(label, style = MaterialTheme.typography.labelSmall, color = RunmoniTrack.Highlight,
         modifier = Modifier.testTag("active_run_goal_progress"))
     else Surface(Modifier.fillMaxWidth().testTag("active_run_goal"), shape = RunmoniShapes.Action, color = RunmoniColors.Paper) {

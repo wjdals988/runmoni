@@ -74,7 +74,10 @@ internal class GhostReplay private constructor(
     }
 
     companion object {
-        suspend fun find(current: RunRecord, history: List<RunRecord>): GhostReplay? {
+        suspend fun find(current: RunRecord, history: List<RunRecord>): GhostReplay? =
+            candidates(current, history).firstOrNull()
+
+        suspend fun candidates(current: RunRecord, history: List<RunRecord>): List<GhostReplay> {
             // No guessed clocks for paused, missing or interrupted runs.
             fun hasClock(run: RunRecord): Boolean {
                 if (run.indoor != null || run.points.size < 2) return false
@@ -82,10 +85,13 @@ internal class GhostReplay private constructor(
                 return abs(measured - run.activeDurationMillis) <= 15_000 &&
                     abs(run.finishedAtMillis - run.startedAtMillis - run.activeDurationMillis) <= 15_000
             }
-            if (!hasClock(current)) return null
-            val id = SameCourseComparison.find(current, history.sortedByDescending { it.startedAtMillis }).dropLast(1).lastOrNull()?.recordId ?: return null
-            val prior = history.singleOrNull { it.id == id }?.takeIf(::hasClock) ?: return null
-            return GhostReplay(prior, Clock(current), Clock(prior))
+            if (!hasClock(current)) return emptyList()
+            val choices = SameCourseComparison.find(current, history.sortedByDescending { it.startedAtMillis }).dropLast(1).asReversed()
+            val now by lazy { Clock(current) }
+            return choices.mapNotNull { entry ->
+                val prior = history.singleOrNull { it.id == entry.recordId }?.takeIf(::hasClock) ?: return@mapNotNull null
+                GhostReplay(prior, now, Clock(prior))
+            }
         }
     }
 }

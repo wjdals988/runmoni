@@ -19,6 +19,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
+import com.runmoni.app.domain.continuousTiming
 import com.runmoni.app.domain.RunPersonalRecords
 import com.runmoni.app.domain.RunRecord
 import java.time.Instant
@@ -61,11 +67,7 @@ internal fun RunPersonalRecordsSection(records: List<RunRecord>, throughMillis: 
                     PersonalRecordRow("가장 빠른 1km", quickest?.record, quickest?.let { "${formatResultPace(it.paceSeconds)} /km" },
                         quickest?.let { "${markDate(it.record, zone)} · ${it.kilometer - 1}–${it.kilometer} km" },
                         "측정된 1km 구간이 없어요.", "history_personal_quickest", onRecord)
-                    result.races.forEach { (km, best) ->
-                        HorizontalDivider(color = RunmoniColors.Line)
-                        PersonalRecordRow("야외 ${km}km 최고 기록", best.record, duration(best.durationMillis),
-                            markDate(best.record, zone), "", "personal_${km}km", onRecord)
-                    }
+                    RaceLedger(records, result, throughMillis, zone, onRecord)
                     val indoor = records.filter { it.indoor != null && it.finishedAtMillis in 1..throughMillis && it.activeDurationMillis > 0 }
                     indoor.maxByOrNull { it.activeDurationMillis }?.let { best ->
                         HorizontalDivider(color = RunmoniColors.Line)
@@ -127,3 +129,53 @@ private fun PersonalRecordRow(title: String, record: RunRecord?, value: String?,
 private val MarkDate = DateTimeFormatter.ofPattern("yyyy. M. d.")
 
 private fun markDate(record: RunRecord, zone: ZoneId) = Instant.ofEpochMilli(record.startedAtMillis).atZone(zone).format(MarkDate)
+
+@Composable
+private fun RaceLedger(records: List<RunRecord>, result: RunPersonalRecords, through: Long, zone: ZoneId,
+    onRecord: (RunRecord) -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val km = if (tab == 0) 5 else 10
+    val best = result.races[km]
+    val candidates = remember(records,km,through) {
+        records.filter { it.distanceMeters >= km * 1000 && it.finishedAtMillis in 1..through }
+            .sortedByDescending { it.startedAtMillis }
+    }
+    if (records.none { it.distanceMeters>=5000 }) return
+    val counts = remember(records) { records.groupingBy { it.id }.eachCount() }
+    var limit by remember(tab) { mutableIntStateOf(4) }
+    Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        DestinationTabs(listOf("5 km","10 km"),tab,{ tab=it },"race_distance")
+        if (best != null) {
+            val avatar = best.record.finishLook
+            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF181A23),Color(0xFF4D3443))),
+                RunmoniShapes.Surface).testTag("personal_${km}km").clickable { onRecord(best.record) }.padding(16.dp)) {
+                Column {
+                    Text("$km km 최고 기록", color=Color(0xFFFFB598))
+                    Text(duration(best.durationMillis),color=Color.White,fontFamily=RunNumberFont,fontSize=42.sp,lineHeight=50.sp)
+                    Text(markDate(best.record,zone), color=Color.White)
+                }
+                if (avatar != null && LocalDensity.current.fontScale <= 1.2f)
+                    AvatarMini(avatar,Modifier.align(Alignment.CenterEnd).size(70.dp,105.dp), decorative=true)
+            }
+        }
+        Text("기록 판정", style=MaterialTheme.typography.titleMedium)
+        if (candidates.isEmpty()) Text("아직 ${km}km를 달린 기록이 없어요.")
+        candidates.take(limit).forEach { record ->
+            val reason = when {
+                record.id == best?.record?.id -> "최고 기록"
+                record.id.startsWith("restored-") -> "비교 제외 · 복원한 기록"
+                record.watchSource!=null -> "비교 제외 · 워치"
+                record.indoor!=null -> "비교 제외 · 실내"
+                record.interrupted -> "비교 제외 · 중단 후 복구"
+                record.timingEvidence=="paused" -> "비교 제외 · 일시정지"
+                record.timingEvidence=="gap" -> "비교 제외 · 측정 단절"
+                !record.continuousTiming() -> "연속 측정 확인 불가"
+                counts[record.id] != 1 -> "비교 제외 · 중복 기록"
+                RunPersonalRecords.from(listOf(record),through).races[km] == null -> "구간 기록 확인 불가"
+                else -> "비교 가능"
+            }
+            ValueRow(markDate(record,zone),reason,"race_reason_${record.id}") {onRecord(record)}
+        }
+        if (candidates.size > limit) TextButton({limit+=10}) { Text("이전 판정 보기") }
+    }
+}

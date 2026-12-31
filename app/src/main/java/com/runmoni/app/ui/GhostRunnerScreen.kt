@@ -41,15 +41,15 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun GhostRunnerScreen(record: RunRecord, replay: GhostReplay, avatar: AvatarStyle,
-    session: ShareSession, share: () -> Unit, back: () -> Unit) {
+    session: ShareSession, ghosts: List<GhostReplay>, select: (String) -> Unit, share: () -> Unit, back: () -> Unit) {
     BackHandler(onBack = back)
     val radius = session.radius.intValue
     val protected = protectedCourse(record, radius, replay.previous)
     val window = remember(replay, protected) { protected?.let { replay.window(it.segments) } }
-    var playing by remember { mutableStateOf(false) }
+    var playing by remember(replay) { mutableStateOf(false) }
     var preview by remember(replay,radius) { mutableStateOf(true) }
     var progress by remember(replay, radius) { mutableFloatStateOf(.5f) }
-    LaunchedEffect(playing, radius) {
+    LaunchedEffect(playing, radius, replay) {
         if (playing) {
             var last = withFrameNanos { it }
             while (progress < 1f) {
@@ -83,7 +83,21 @@ internal fun GhostRunnerScreen(record: RunRecord, replay: GhostReplay, avatar: A
                         Text(if (protected == null) "보호 구간 확인 중…" else
                             "보호 구간을 뺀 연속 경로가 없어 시간 차이만 비교해요.", color = RunmoniColors.Muted)
                     }
-                    Text("같은 코스 · ${dateTime(replay.previous.startedAtMillis)}와 비교", style = MaterialTheme.typography.bodyMedium)
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton({menu=true},enabled=ghosts.size>1) {
+                            Text("같은 코스 · ${dateTime(replay.previous.startedAtMillis)}" + if (ghosts.size>1) "  ▾" else "와 비교")
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
+                            ghosts.forEach { choice ->
+                                DropdownMenuItem(text={Text("${dateTime(choice.previous.startedAtMillis)} · ${duration(choice.previous.activeDurationMillis)}")},
+                                    onClick={playing=false;menu=false;select(choice.previous.id)})
+                            }
+                        }
+                    }
+                    Text("${distance(record.distanceMeters*progress)} km 지점", style=MaterialTheme.typography.labelMedium)
+                    Slider(progress, {playing=false;progress=it;preview=false},
+                        modifier=Modifier.semantics { contentDescription="비교 거리" })
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(abs(frame.gapSeconds).toString(), color = if (frame.gapSeconds >= 0) RunCoral else RunmoniColors.Ink,
                             fontFamily = RunNumberFont, fontSize = 50.sp)

@@ -1,0 +1,122 @@
+package com.runmoni.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.runmoni.app.data.TrainingJournal
+import com.runmoni.app.domain.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+internal val LocalDate.shortDate: String get() = "${monthValue}월 ${dayOfMonth}일 ${"월화수목금토일"[dayOfWeek.value - 1]}"
+
+@Composable
+internal fun TrainingDates(
+    selected: LocalDate, today: LocalDate, calendar: TrainingCalendar?, records: List<RunRecord>, choose: (LocalDate) -> Unit,
+) {
+    val monday = today.minusDays(today.dayOfWeek.value - 1L)
+    val zone = ZoneId.systemDefault()
+    val days = remember(records, today, zone) {
+        records.filter { it.finishedAtMillis >= it.startedAtMillis && it.startedAtMillis > 0 }.map {
+            Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()
+        }.toSet()
+    }
+    Row(Modifier.fillMaxWidth().testTag("home_days")) {
+        repeat(7) { i ->
+            val date = monday.plusDays(i.toLong())
+            val slot = calendar?.slots?.firstOrNull { it.date == date }
+            val highlight = date == selected
+            val hasRun = date in days
+            val status = listOfNotNull(slot?.plan?.lesson?.title, if (hasRun) "러닝 기록 있음" else null).joinToString(" ")
+            Column(Modifier.weight(1f).selectable(highlight, role = Role.Tab) { choose(date) }
+                .testTag("home_weekday_$i").semantics { contentDescription = "${date.shortDate} $status" }
+                .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("월화수목금토일"[i].toString(), color = RunmoniColors.Muted, style = MaterialTheme.typography.labelMedium)
+                Box(Modifier.size(34.dp).background(when {
+                    highlight -> RunmoniColors.Ink
+                    hasRun -> RunmoniColors.EnvironmentGoodWash
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                }, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        color = when {
+                            highlight -> RunmoniColors.Chalk
+                            hasRun -> RunmoniColors.EnvironmentGood
+                            else -> RunmoniColors.Ink
+                        })
+                }
+                Spacer(Modifier.size(5.dp).background(when {
+                    hasRun -> RunmoniColors.EnvironmentGood
+                    slot != null -> RunCoral
+                    else -> androidx.compose.ui.graphics.Color.Transparent
+                }, CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UpcomingTraining(today: LocalDate, journal: TrainingJournal, records: List<RunRecord>, canEdit: Boolean, onMoved: (TrainingSlot) -> Unit) {
+    val calendar = remember(journal) { journal.calendar() } ?: return
+    val slots = remember(calendar, today, records) {
+        calendar.slots.filter { it.date >= today && journal.completed(it, records) == null }
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var editKey by rememberSaveable { mutableIntStateOf(-1) }
+    var target by rememberSaveable { mutableLongStateOf(-1L) }
+    if (slots.isEmpty()) return
+    Text("다음 훈련", Modifier.padding(top = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
+    slots.take(if (expanded) slots.size else 1).forEach { slot ->
+        Column(Modifier.fillMaxWidth().background(RunmoniColors.PrimarySoft, RunmoniShapes.Surface).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${slot.date.shortDate}  ·  ${slot.plan.week}주차", style = MaterialTheme.typography.labelLarge, color = RunmoniColors.Coral)
+            Text(slot.plan.lesson.title, style = MaterialTheme.typography.titleMedium)
+            SmallNote(slot.plan.summary())
+            if (canEdit && calendar.destinations(slot, today).isNotEmpty()) {
+                TextButton(onClick = { editKey = slot.key; target = -1L }, modifier = Modifier.testTag("move_session_${slot.key}"),
+                    contentPadding = PaddingValues(0.dp)) { Text("다른 날로 옮기기  ›") }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+    if (slots.size > 1) TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "일정 접기" else "남은 일정 ${slots.size}건 보기")
+    }
+    val editing = slots.singleOrNull { it.key == editKey } ?: return
+    if (!canEdit) return
+    val options = calendar.destinations(editing, today)
+    val date = options.singleOrNull { it.toEpochDay() == target }
+    TrainingSheet("훈련 날짜 변경", { editKey = -1 }, footer = {
+        Button(onClick = {
+            if (date != null && journal.move(editing, date, records)) {
+                editKey = -1
+                onMoved(editing)
+            }
+        }, enabled = date != null, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).testTag("move_confirm")) {
+            Text(date?.let { "${it.shortDate}로 이동" } ?: "날짜를 선택하세요")
+        }
+    }) {
+        Text("${editing.date.shortDate}  ·  ${editing.plan.lesson.title}", style = MaterialTheme.typography.titleMedium)
+        SmallNote("6주 플랜 안에서 다른 훈련이 없는 날만 보여요.")
+        options.forEach { option ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(option == date, role = Role.RadioButton,
+                onClick = { target = option.toEpochDay() }), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = option == date, onClick = null)
+                Text(option.shortDate, Modifier.padding(start = 12.dp))
+            }
+        }
+    }
+}

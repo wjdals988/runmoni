@@ -37,13 +37,31 @@ object RunWidgetPublisher {
     private var starting = false
     private var appRequiredFor: String? = null
     private var finishRetryable = false
+    private var stage: String? = null
+    internal fun configured(context: Context, id: Int) =
+        context.getSharedPreferences("widget_modes",Context.MODE_PRIVATE).getBoolean("plan.$id",false)
+
+    @Synchronized internal fun configure(context: Context,id: Int, enabled: Boolean) {
+        context.getSharedPreferences("widget_modes",Context.MODE_PRIVATE).edit().putBoolean("plan.$id",enabled).apply()
+        val cache = RunWidgetCache.from(context)
+        if (cache.startToken()!=null) cache.writeStartToken(UUID.randomUUID().toString())
+        renderGeneration++
+        updateWidgets(context)
+    }
+    internal fun scheduled(context: Context,id: Int): String? {
+        if (!configured(context,id)) return null
+        val day = java.time.LocalDate.now()
+        val plan = com.runmoni.app.data.TrainingJournal(context).calendar()?.slots?.singleOrNull { it.date==day }?.plan ?: return null
+        return "$id|${day.toEpochDay()}|${plan.encode()}"
+    }
+
 
     @Synchronized internal fun indoorChanged(context: Context, timer: IndoorTimer?) {
         val cache = RunWidgetCache.from(context)
         val running = timer?.let { it.since != null }
         val clock = timer?.let { IndoorWidgetTime(it.accumulated, it.since, it.boot) }
-        if (cache.indoorRunning() == running && cache.indoorClock() == clock) return
-        cache.setIndoor(running, clock)
+        if (cache.indoorRunning() == running && cache.indoorClock() == clock && cache.indoorId() == timer?.id) return
+        cache.setIndoor(running, clock,timer?.id)
         if (running == null && !starting && appRequiredFor != "" && cache.read()?.phase == RunPhase.IDLE)
             cache.writeStartToken(UUID.randomUUID().toString())
         renderGeneration++
@@ -55,7 +73,10 @@ object RunWidgetPublisher {
         val snapshot = RunWidgetSnapshot.from(run, storage, System.currentTimeMillis())
         session.observe(snapshot, live, elapsed)
         finishRetryable = storage.finishing && !storage.saving && storage.issue == RunPersistenceIssue.FINISH
-        val state = listOf(snapshot.runId, snapshot.phase, snapshot.automaticPause, snapshot.blocked, snapshot.finishing, live, finishRetryable)
+        val journal = com.runmoni.app.data.TrainingJournal(context)
+        stage = if (live && run.phase == RunPhase.RUNNING && !snapshot.blocked && !snapshot.finishing)
+            journal.lesson(run.id)?.let { com.runmoni.app.domain.TrainingStage.from(run,it,journal.boundary(run.id))?.compact } else null
+        val state = listOf(stage, snapshot.runId, snapshot.phase, snapshot.automaticPause, snapshot.blocked, snapshot.finishing, live, finishRetryable)
         val last = lastPublishedElapsed
         if (state == lastState && last != null && elapsed >= last && elapsed - last < 5_000) return
         lastState = state
@@ -215,11 +236,11 @@ object RunWidgetPublisher {
                 val actions = if (indoor != null) {
                     val boot = android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
                     val clock = cache.indoorClock()?.takeIf { it.current(boot, elapsed) }
-                    RunWidgetActions(needsApp = true, indoorRunning = indoor && clock?.since != null, indoorClock = clock)
+                    RunWidgetActions(needsApp = true, indoorRunning = indoor && clock?.since != null, indoorClock = clock, indoorToken = cache.indoorToken())
                 }
                 else if (needsApp) RunWidgetActions(needsApp = true, savedRunId = if (idle) cache.savedRunId() else null)
                 else liveActions.copy(
-                    start = startToken,
+                    stage = stage, start = startToken,
                     starting = starting,
                     savedRunId = if (idle) cache.savedRunId() else null,
                     resumeNeedsApp = snapshot?.phase == RunPhase.PAUSED && !ready,
@@ -228,7 +249,11 @@ object RunWidgetPublisher {
             }
             for (id in widgetIds) {
                 val options = manager.getAppWidgetOptions(id)
-                val views = RunWidgetViews.forOptions(context, state.snapshot, state.live, options, state.actions)
+                val actions = if (state.actions.start != null && configured(context,id)) {
+                    val schedule = scheduled(context,id)
+                    state.actions.copy(training=schedule,start=state.actions.start.takeIf { schedule != null },needsApp=schedule==null)
+                } else state.actions
+                val views = RunWidgetViews.forOptions(context, state.snapshot, state.live, options, actions)
                 val published = synchronized(this) {
                     if (state.generation != renderGeneration ||
                         state.live != session.isLive(state.snapshot, SystemClock.elapsedRealtime())) false

@@ -47,8 +47,26 @@ internal fun IndoorScreen(state: AppState, actions: AppActions, outdoor: () -> U
     }
 
     if (editor != 0) {
+        var pending by remember { mutableStateOf<IndoorCommand.Save?>(null) }
+        fun submit(entry: IndoorCommand.Save) {
+            pending = null
+            send(entry) {
+                editor = 0
+                saved(entry.decision?.takeIf { it.choice == OverlapChoice.KEEP_EXISTING }?.peer ?: entry.id)
+            }
+        }
+        fun overlaps(entry: IndoorCommand.Save) = state.records.filter {
+            it.watchSource != null && sessionsOverlap(minOf(entry.timer?.started ?: entry.finished, entry.finished - entry.millis),
+                entry.finished, it.startedAtMillis, it.finishedAtMillis)
+        }
         IndoorEditor(timer, editor == 1, busy, error, { editor = 0; error = false }) { entry ->
-            send(entry) { editor = 0; saved(entry.id) }
+            if (overlaps(entry).isEmpty()) submit(entry) else pending = entry
+        }
+        pending?.let { entry ->
+            val matches = overlaps(entry)
+            if (matches.isEmpty()) LaunchedEffect(entry) { pending = null }
+            else OverlapReview(matches, entry.metrics.source.label, entry.meters, entry.millis, false,
+                { pending = null }) { submit(entry.copy(decision = it)) }
         }
         return
     }

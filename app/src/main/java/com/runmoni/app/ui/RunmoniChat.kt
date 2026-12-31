@@ -47,7 +47,7 @@ internal fun ChatScreen(state: AppState, actions: AppActions) {
 @Composable
 private fun ChatRoomContent(state: AppState, actions: AppActions) {
     var input by rememberSaveable { mutableStateOf("") }
-    var notice by remember(state.openedRoomId) { mutableStateOf(false) }
+    var notice by rememberSaveable(state.openedRoomId) { mutableStateOf(false) }
     var noticesOnly by remember(state.openedRoomId) { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var sendUnconfirmed by rememberSaveable { mutableStateOf(false) }
@@ -60,8 +60,16 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
     var unread by remember(state.openedRoomId, noticesOnly) { mutableIntStateOf(0) }
     var lastId by remember(state.openedRoomId, noticesOnly) { mutableStateOf<String?>(null) }
     var challenge by remember { mutableStateOf(false) }
-    var retryDraft by remember { mutableStateOf<String?>(null) }
-    if (challenge) CrewChallenge(state, { input = it; notice = false }, { challenge = false })
+    var retryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var retryNotice by rememberSaveable { mutableStateOf(false) }
+    fun editDraft(text: String) {
+        if (input != text) {
+            retryId = null
+            sendUnconfirmed = false
+            input = text
+        }
+    }
+    if (challenge) CrewChallenge(state, { editDraft(it); notice = false }, { challenge = false }, actions as? ChatDelivery)
     val scope = rememberCoroutineScope()
     LaunchedEffect(scroll) {
         snapshotFlow { scroll.isScrollInProgress to scroll.canScrollForward }.collect { (moving,more) ->
@@ -182,31 +190,25 @@ private fun ChatRoomContent(state: AppState, actions: AppActions) {
                     modifier = Modifier.testTag("chat_send_status").semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextField(value = input, onValueChange = { if (it.length <= if (state.communityBackend == CommunityBackend.FIREBASE) 1000 else 2000) input = it }, label = { Text(if (notice) "공지 작성" else "메시지 작성") }, modifier = Modifier.weight(1f).testTag("chat_input"), textStyle = MaterialTheme.typography.bodyLarge, maxLines = composerMaxLines, shape = RunmoniShapes.Input)
+                    TextField(value = input, onValueChange = { if (it.length <= if (state.communityBackend == CommunityBackend.FIREBASE) 1000 else 2000) editDraft(it) }, label = { Text(if (notice) "공지 작성" else "메시지 작성") }, modifier = Modifier.weight(1f).testTag("chat_input"), textStyle = MaterialTheme.typography.bodyLarge, maxLines = composerMaxLines, shape = RunmoniShapes.Input)
                     FilledIconButton(shape = RunmoniShapes.Action, onClick = {
                         if (sending || input.isBlank()) return@FilledIconButton
-                        if (sendUnconfirmed && input == retryDraft && state.messages.any {
-                            it.roomId == state.openedRoomId && it.mine && it.body == input.trim()
-                        }) {
-                            sendUnconfirmed = false
-                            retryDraft = null
-                            input = ""
-                            followLatest = true
-                            scope.launch { scroll.scrollToItem(messages.size) }
-                            return@FilledIconButton
-                        }
                         val draft = input
-                        retryDraft = draft
                         val sendNotice = notice && canNotice
+                        val id = retryId?.takeIf { retryNotice == sendNotice } ?: newMessageId()
+                        retryId = id
+                        retryNotice = sendNotice
                         followLatest = true
                         sending = true
                         sendUnconfirmed = true
                         scope.launch {
-                            val acknowledged = actions.sendMessage(state.openedRoomId, state.communityUid,
-                                state.communityBackend, draft.trim(), sendNotice)
-                            if (acknowledged && input == draft) input = ""
-                            sendUnconfirmed = !acknowledged
-                            sending = false
+                            try {
+                                val acknowledged = if (actions is ChatDelivery) actions.deliver(state.openedRoomId,
+                                    state.communityUid, state.communityBackend, draft.trim(), sendNotice, id)
+                                else actions.sendMessage(state.openedRoomId, state.communityUid,
+                                    state.communityBackend, draft.trim(), sendNotice)
+                                if (acknowledged && id == retryId && input == draft) editDraft("")
+                            } finally { sending = false }
                         }
                     }, enabled = input.isNotBlank() && !state.busy && !sending,
                         modifier = Modifier.size(52.dp).testTag("send_message")) { Icon(Icons.Outlined.Send, "메시지 보내기") }

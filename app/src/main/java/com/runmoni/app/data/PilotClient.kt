@@ -13,8 +13,9 @@ import java.util.concurrent.TimeUnit
 class PilotException(val status: Int, message: String) : Exception(message)
 class PilotClient(var baseUrl: String, var token: String = "") {
     private val http = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
-    suspend fun request(method: String, path: String, data: JSONObject? = null): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun request(method: String, path: String, data: JSONObject? = null, messageId: String? = null): JSONObject = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(baseUrl.trimEnd('/') + path)
+        if (messageId != null) builder.header("X-Message-Id", messageId)
         if (token.isNotBlank()) builder.header("Authorization", "Bearer $token")
         val body = data?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         builder.method(method, if (method in setOf("POST", "PUT", "PATCH")) body ?: "{}".toRequestBody("application/json".toMediaType()) else null)
@@ -45,7 +46,7 @@ class PilotClient(var baseUrl: String, var token: String = "") {
     suspend fun members(crewId: String) = request("GET", "/v1/crews/$crewId/members").items().map { CrewMember(it.optString("user_id", it.optString("id")), it.optString("nickname"), it.optString("role") == "owner", it.optString("role") == "dj") }
     suspend fun chat(roomId: String): List<ChatMessage> {
         val (scope, id) = roomId.split(":", limit = 2)
-        return request("GET", "/v1/${if (scope == "crew") "crews" else "parties"}/$id/messages").items().map { ChatMessage(it.optString("id"), roomId, it.optString("nickname"), it.optString("body"), it.optLong("created_at_ms"), it.optString("kind") == "announcement") }
+        return request("GET", "/v1/${if (scope == "crew") "crews" else "parties"}/$id/messages").items().map { ChatMessage(it.optString("id"), roomId, it.optString("nickname"), it.optString("body"), it.optLong("created_at_ms"), it.optString("kind") == "announcement", senderId = it.optString("sender_id").ifBlank { null }) }
     }
     suspend fun presence(): List<LiveRunner> = request("GET", "/v1/presence?scope_type=pilot").items().map {
         LiveRunner(it.optString("user_id"), it.optString("nickname"), it.optDouble("latitude"), it.optDouble("longitude"), it.optLong("updated_at_ms"), it.optJSONObject("avatar").toAvatar())

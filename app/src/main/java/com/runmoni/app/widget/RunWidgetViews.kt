@@ -88,6 +88,13 @@ internal object RunWidgetViews {
                     setOnClickPendingIntent(R.id.run_widget_root, open)
                     setOnClickPendingIntent(R.id.run_widget_open, open)
                     setTextViewText(R.id.run_widget_title, actions.status(context))
+                    if (widthDp >= 208 && actions.indoorToken != null) {
+                        val toggle = Intent(context,RunWidgetProvider::class.java).setAction(RunWidgetProvider.INDOOR)
+                            .setData(identity(actions.indoorToken, "toggle"))
+                        setOnClickPendingIntent(R.id.run_widget_open,PendingIntent.getBroadcast(context,0,toggle,FLAGS))
+                        setImageViewResource(R.id.run_widget_open,if(base!=null) R.drawable.run_widget_pause_icon else R.drawable.run_widget_resume_icon)
+                        setContentDescription(R.id.run_widget_open,if(base!=null) "실내 일시정지" else "실내 재개")
+                    }
                     if (base != null) setChronometer(R.id.run_widget_indoor_clock, base, null, true)
                     else {
                         setViewVisibility(R.id.run_widget_indoor_clock, View.GONE)
@@ -100,7 +107,7 @@ internal object RunWidgetViews {
                 yield(confirmation(context, snapshot.runId, actions.confirmation, content))
                 yield(confirmation(context, snapshot.runId, actions.confirmation))
             }
-            if (widthDp >= 240 && actions.savedRunId != null && actions.start != null)
+            if (widthDp >= 240 && actions.training == null && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
             if (widthDp >= 96 && heightDp in 48..maxStripHeight) {
                 if (isIdle(snapshot) && (actions.start != null || actions.indoorRunning != null) && actions.savedRunId == null)
@@ -258,8 +265,8 @@ internal object RunWidgetViews {
         actions.retry != null && snapshot != null -> R.string.run_widget_retry to
             RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.RETRY, snapshot.runId, actions.retry))
         actions.savedRunId != null -> R.string.run_widget_result to RunWidgetIntents.result(context, actions.savedRunId)
-        actions.start != null -> R.string.run_widget_start to
-            RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", actions.start))
+        actions.start != null -> (if(actions.training!=null) R.string.run_widget_plan else R.string.run_widget_start) to
+            RunWidgetIntents.pending(context, RunWidgetTap(RunWidgetOperation.START, "", actions.start, actions.training))
         actions.needsApp && isIdle(snapshot) -> R.string.run_widget_prepare to open
         resumeInApp -> R.string.run_widget_resume_in_app to open
         else -> R.string.run_widget_open to open
@@ -291,11 +298,11 @@ internal object RunWidgetViews {
         val mark = statusMark(content, actionStatus)
         val icon = when {
             direct && pause -> R.drawable.run_widget_pause_icon
-            direct || primaryLabel == R.string.run_widget_start -> R.drawable.run_widget_resume_icon
+            direct || primaryLabel in listOf(R.string.run_widget_start,R.string.run_widget_plan) -> R.drawable.run_widget_resume_icon
             resumeInApp -> R.drawable.run_widget_resume_in_app_icon
             else -> R.drawable.run_widget_forward
         }
-        val useText = textStart && !direct && (primaryLabel == R.string.run_widget_start || actions.indoorRunning != null)
+        val useText = textStart && !direct && (primaryLabel in listOf(R.string.run_widget_start,R.string.run_widget_plan) || actions.indoorRunning != null)
         val actionView = if (useText) R.id.run_widget_strip_start else R.id.run_widget_open
         val summary = actionStatus ?: description(content, footer(snapshot, compact = true), idle)
         val density = context.resources.displayMetrics.density
@@ -311,9 +318,9 @@ internal object RunWidgetViews {
             setTextViewText(R.id.run_widget_duration, content.duration)
             setContentDescription(R.id.run_widget_duration, "러닝 시간 ${content.duration}")
             setViewVisibility(R.id.run_widget_distance, if (!idle && showDistance) View.VISIBLE else View.GONE)
-            setTextViewText(R.id.run_widget_distance, content.distance)
+            setTextViewText(R.id.run_widget_distance, actions.stage.takeIf { live } ?: content.distance)
             setTextViewText(R.id.run_widget_strip_start, context.getString(
-                if (actions.indoorRunning != null) R.string.run_widget_indoor_short else R.string.run_widget_start_short))
+                if (actions.indoorRunning != null) R.string.run_widget_indoor_short else if(actions.training!=null) R.string.run_widget_plan else R.string.run_widget_start_short))
             setViewVisibility(R.id.run_widget_strip_start, if (useText) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.run_widget_open, if (useText) View.GONE else View.VISIBLE)
             setImageViewResource(R.id.run_widget_open, icon)
@@ -336,7 +343,7 @@ internal object RunWidgetViews {
         views.setViewVisibility(R.id.run_widget_identity, if (idle || minimal) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.run_widget_status_row, if (idleReady) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.run_widget_title, if (idleReady) View.GONE else View.VISIBLE)
-        views.setTextViewText(R.id.run_widget_title, actionStatus ?: if (!compact) content.title else when {
+        views.setTextViewText(R.id.run_widget_title, actionStatus ?: actions.stage.takeIf { live } ?: if (!compact) content.title else when {
             snapshot?.phase == RunPhase.RECOVERY -> "중단된 러닝"
             content.stale -> "마지막 러닝 정보"
             snapshot?.blocked == true || snapshot?.finishing == true -> "저장 확인"

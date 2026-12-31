@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.CoursePaceEntry
 import com.runmoni.app.domain.RunRecord
+import com.runmoni.app.domain.lacksMeasuredDistance
 import com.runmoni.app.domain.RunResultAnalysis
 import com.runmoni.app.domain.SameCourseComparison
 import kotlinx.coroutines.Dispatchers
@@ -74,10 +75,15 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
                 }
                 ComparisonMetric("거리", currentDistance?.let { "$it km" }, previousDistance?.let { "$it km" },
                     distanceDifference(currentDistance, previousDistance))
-                ComparisonMetric("러닝 시간", current.activeDurationMillis.takeIf { it >= 0 }?.let(::duration),
-                    previous.activeDurationMillis.takeIf { it >= 0 }?.let(::duration), timeDifference(current, previous))
+                val mixed = (current.watchSource == null) != (previous.watchSource == null)
+                if (mixed) SmallNote("워치는 휴식을 포함한 전체 경과 기준이라 시간과 페이스 차이는 표시하지 않아요.")
+                ComparisonMetric(when { mixed -> "시간"; current.watchSource != null -> "전체 경과"; else -> "러닝 시간" },
+                    current.activeDurationMillis.takeIf { it >= 0 }?.let(::duration),
+                    previous.activeDurationMillis.takeIf { it >= 0 }?.let(::duration),
+                    if (mixed) null else timeDifference(current, previous))
                 ComparisonMetric("평균 페이스", currentPace?.let { "${formatResultPace(it)} /km" },
-                    previousPace?.let { "${formatResultPace(it)} /km" }, paceDifference(currentPace, previousPace))
+                    previousPace?.let { "${formatResultPace(it)} /km" },
+                    if (mixed) null else paceDifference(currentPace, previousPace))
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,6 +121,7 @@ private fun ComparisonHeading(title: String, record: RunRecord, modifier: Modifi
     val dateStyle = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
     Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+        if (record.watchSource != null) SmallNote("워치 · 전체 경과")
         Text(comparisonDay.format(time), style = dateStyle, color = RunmoniColors.Muted, textAlign = TextAlign.End)
         Text(comparisonTime.format(time), style = dateStyle, color = RunmoniColors.Muted, textAlign = TextAlign.End)
     }
@@ -235,7 +242,7 @@ private fun comparisonDate(record: RunRecord) =
     comparisonDate.format(Instant.ofEpochMilli(record.startedAtMillis).atZone(ZoneId.systemDefault()))
 
 private fun comparisonDistance(record: RunRecord): String? =
-    record.distanceMeters.takeIf { it.isFinite() && it >= 0 }?.let(::distance)
+    record.distanceMeters.takeIf { it.isFinite() && it >= 0 && !record.lacksMeasuredDistance() }?.let(::distance)
 
 private fun distanceDifference(current: String?, previous: String?): String? {
     val delta = (current?.toBigDecimalOrNull() ?: return null) - (previous?.toBigDecimalOrNull() ?: return null)

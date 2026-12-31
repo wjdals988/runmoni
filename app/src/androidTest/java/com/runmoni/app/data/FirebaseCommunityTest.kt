@@ -54,7 +54,10 @@ class FirebaseCommunityTest {
             val listener = launch { b.messages(crew.id).collect { events.send(it) } }
             try {
                 withTimeout(30_000) { while (events.receive().fromCache) { /* wait for actual server */ } }
-                a.sendMessage(crew.id, "실시간 확인 $suffix", true)
+                val messageId = "a".repeat(20)
+                a.sendMessage(crew.id, "실시간 확인 $suffix", true, messageId)
+                a.sendMessage(crew.id, "실시간 확인 $suffix", true, messageId)
+                assertTrue(runCatching { a.sendMessage(crew.id, "다른 공지", true, messageId) }.isFailure)
                 val received = withTimeout(30_000) {
                     var value: FirebaseRoomMessages
                     do { value = events.receive() } while (value.messages.none { it.body == "실시간 확인 $suffix" })
@@ -67,7 +70,9 @@ class FirebaseCommunityTest {
                 assertTrue(b.canAnnounce(crew.id))
                 b.sendMessage(crew.id, "DJ 공지", true)
             } finally { listener.cancelAndJoin(); events.close() }
-            b.sendMessage(party.id, "삭제 전 파티 기록", false)
+            val proof = "러닝 인증 · 5500m · 1800초 · #123456789abc"
+            b.sendMessage(party.id, proof, false)
+            assertEquals(listOf(proof), a.challengePosts(party.id, 0L, System.currentTimeMillis() + 60_000).map { it.body })
             b.leave(crew.id)
             assertFalse(b.snapshot().crews.first { it.id == crew.id }.joined)
             // Public metadata remains visible, but a party membership/organizer

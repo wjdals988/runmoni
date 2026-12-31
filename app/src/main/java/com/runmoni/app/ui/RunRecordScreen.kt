@@ -115,7 +115,7 @@ private fun RunRecordPageContent(
     }
     val hasRecordId = record.id.isNotBlank()
     val backupState = cloud.automaticBackup.record(record.id)
-    val canBackUp = record.watchSource == null && hasRecordId && record.finishedAtMillis > 0 && cloud.uid.isNotBlank() && !cloud.busy && !operationBusy &&
+    val canBackUp = !record.id.startsWith("restored-") && record.watchSource == null && hasRecordId && record.finishedAtMillis > 0 && cloud.uid.isNotBlank() && !cloud.busy && !operationBusy &&
         backupState != AutomaticBackupRecordState.EXCLUDED && backupState != AutomaticBackupRecordState.SAVED
     LaunchedEffect(backupState) {
         if (backupState == AutomaticBackupRecordState.SAVED || backupState == AutomaticBackupRecordState.EXCLUDED) {
@@ -228,7 +228,10 @@ private fun RunRecordPageContent(
                     Column(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(top = RunmoniLayout.ContentGap),
                         verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         RunRecordSummary(record, analysis.elapsedMillis, showNewlySavedMotion, onNewlySavedMotionShown)
-                        if (record.watchSource != null) Text("Health Connect · 기기에만 저장한 운동 요약이에요. 경로는 가져오지 않았어요.",color = RunmoniColors.Muted)
+                        ManualLapSummary(record)
+                        TrainingReview(record, comparisonRecords, onPrepareAgain?.let { if (operationBusy) null else prepareAgainAction })
+                        if (record.watchSource != null) Text("Health Connect · 휴식이 포함될 수 있어요. 시간과 페이스는 전체 경과 기준이에요.",color = RunmoniColors.Muted)
+                        MergedOriginals(record.id)
                         if (hasRoute) ResultRouteFocus(record, comparisonRecords, geometry, selectedRoute, onReplay, openMap)
                         if (record.interrupted) Surface(color = RunmoniColors.EnvironmentCautionWash,
                             shape = RunmoniShapes.Action) {
@@ -277,7 +280,7 @@ private fun RunRecordPageContent(
                                     Spacer(Modifier.width(8.dp))
                                     Text("경로 보기")
                                 }
-                                if (onPrepareAgain != null) TextButton(onClick = prepareAgainAction,
+                                if (onPrepareAgain != null && rememberJournal().lesson(record.id) == null) TextButton(onClick = prepareAgainAction,
                                     shape = RunmoniShapes.Action, enabled = !operationBusy,
                                     modifier = Modifier.heightIn(min = 48.dp).testTag("record_prepare_again")
                                         .recordActionSnapshot(prepareAgainAction)) { Text("이 훈련 다시 준비") }
@@ -369,27 +372,30 @@ private fun RunRecordPageContent(
                                 initialized = true, saving = persistence.saving, creditPending = true,
                                 pendingCreditRunIds = setOf(record.id)), actions::retryRunPersistence)
                         if (record.indoor == null && record.watchSource == null) {
-                            Text(AUTOMATIC_BACKUP_PRIVACY,
-                                style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                            if (cloud.uid.isNotBlank()) {
-                                RecordStatusLine(when (backupState) {
-                                    AutomaticBackupRecordState.SAVED -> Icons.Outlined.CloudDone
-                                    AutomaticBackupRecordState.EXCLUDED -> Icons.Outlined.CloudOff
-                                    AutomaticBackupRecordState.CONFLICT -> Icons.Outlined.WarningAmber
-                                    else -> Icons.Outlined.CloudQueue
-                                }, cloud.automaticBackupMessage(record.id), Modifier.testTag("automatic_cloud_backup_status"))
-                                if (backupState != AutomaticBackupRecordState.SAVED && backupState != AutomaticBackupRecordState.EXCLUDED) {
-                                    TextButton(shape = RunmoniShapes.Action, onClick = {
-                                        if (pageAlive && latestContext === confirmationContext && latestCanBackUp) { backupRequest = Any(); backupFor = record.id }
-                                    }, enabled = canBackUp,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backup_cloud_run")) {
-                                        Text("자동 백업 다시 시도")
-                                    }
-                                }
-                                Text("백업 계정: ${cloud.accountLabel}\n${cloud.status}",
+                            if (record.id.startsWith("restored-")) SmallNote("파일에서 복원한 기록이에요. 포인트와 Google 자동 백업 대상에서 제외돼요.")
+                            else {
+                                Text(AUTOMATIC_BACKUP_PRIVACY,
                                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                            } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
-                                style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                                if (cloud.uid.isNotBlank()) {
+                                    RecordStatusLine(when (backupState) {
+                                        AutomaticBackupRecordState.SAVED -> Icons.Outlined.CloudDone
+                                        AutomaticBackupRecordState.EXCLUDED -> Icons.Outlined.CloudOff
+                                        AutomaticBackupRecordState.CONFLICT -> Icons.Outlined.WarningAmber
+                                        else -> Icons.Outlined.CloudQueue
+                                    }, cloud.automaticBackupMessage(record.id), Modifier.testTag("automatic_cloud_backup_status"))
+                                    if (backupState != AutomaticBackupRecordState.SAVED && backupState != AutomaticBackupRecordState.EXCLUDED) {
+                                        TextButton(shape = RunmoniShapes.Action, onClick = {
+                                            if (pageAlive && latestContext === confirmationContext && latestCanBackUp) { backupRequest = Any(); backupFor = record.id }
+                                        }, enabled = canBackUp,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("backup_cloud_run")) {
+                                            Text("자동 백업 다시 시도")
+                                        }
+                                    }
+                                    Text("백업 계정: ${cloud.accountLabel}\n${cloud.status}",
+                                        style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                                } else Text("설정에서 Google 계정을 연결하면 완료 기록 요약을 자동 백업해요.",
+                                    style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                            }
                             HorizontalDivider(color = RunmoniColors.Line)
                             if (hasRoute) ProtectedGpxControl(record, enabled = hasRecordId && !operationBusy) { radius ->
                                 if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId &&
@@ -492,28 +498,29 @@ private fun RunRecordSummary(record: RunRecord, elapsedMillis: Long?, showNewlyS
             color = RunmoniTrack.Detail, modifier = Modifier.testTag("record_date"))
         if ((record.indoor != null || record.watchSource != null) && record.distanceMeters == 0.0) {
             Text(duration(record.activeDurationMillis), style = MaterialTheme.typography.displayMedium.copy(fontFamily = RunNumberFont), color = RunmoniTrack.OnBoard)
-            Text("시간만 기록", color = RunmoniTrack.Detail)
+            Text(if (record.watchSource != null) "전체 경과만 기록" else "시간만 기록", color = RunmoniTrack.Detail)
             return@RunningMetricPanel
         } else RecordDistance(distance(record.distanceMeters), maxSize = if (largeText) 44f else 56f)
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         val time = duration(record.activeDurationMillis)
-        val elapsed = elapsedMillis?.let(::duration)
+        val elapsed = elapsedMillis?.takeIf { record.watchSource == null }?.let(::duration)
+        val timeLabel = if (record.watchSource != null) "전체 경과" else "러닝 시간"
         val elapsedLabel = if (record.interrupted) "저장 경과" else "전체 경과"
         val pace = averagePace(record.distanceMeters, record.activeDurationMillis)
-        val labels = listOfNotNull("러닝 시간 $time", elapsed?.let { "$elapsedLabel $it" }, "평균 $pace /km")
+        val labels = listOfNotNull("$timeLabel $time", elapsed?.let { "$elapsedLabel $it" }, "평균 $pace /km")
         Box(Modifier.fillMaxWidth().testTag("record_duration_pace")
             .clearAndSetSemantics { text = AnnotatedString(labels.joinToString(" · ")) }) {
-            RecordSummaryMetrics(time, elapsed, elapsedLabel, pace, largeText)
+            RecordSummaryMetrics(timeLabel, time, elapsed, elapsedLabel, pace, largeText)
         }
     }
 }
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun RecordSummaryMetrics(active: String, elapsed: String?, elapsedLabel: String, pace: String, largeText: Boolean) {
-    val times = listOfNotNull(UiMetric("러닝 시간", active, tag = "record_active_time"),
+private fun RecordSummaryMetrics(timeLabel: String, active: String, elapsed: String?, elapsedLabel: String, pace: String, largeText: Boolean) {
+    val times = listOfNotNull(UiMetric(timeLabel, active, tag = "record_active_time"),
         elapsed?.let { UiMetric(elapsedLabel, it, tag = "record_elapsed") })
-    val average = UiMetric(if (largeText && elapsed == null) "평균" else "평균 페이스", pace, "/km", "record_average_pace")
+    val average = UiMetric(if (timeLabel == "전체 경과") "경과 페이스" else if (largeText && elapsed == null) "평균" else "평균 페이스", pace, "/km", "record_average_pace")
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (elapsed != null && (largeText || maxWidth < 312.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {

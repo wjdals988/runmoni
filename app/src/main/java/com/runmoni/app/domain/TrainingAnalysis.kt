@@ -1,0 +1,77 @@
+package com.runmoni.app.domain
+
+import java.time.LocalDate
+
+/** A slot belongs to a plan week even if the runner moves it across a calendar boundary. */
+internal data class TrainingSlot(val key: Int, val date: LocalDate, val plan: OutdoorTraining)
+
+internal class TrainingCalendar(
+    val start: LocalDate,
+    first: OutdoorLesson,
+    target: Int,
+    moved: Map<Int, Int> = emptyMap(),
+) {
+    private val lessons = listOf(first) + OutdoorLesson.entries.filterNot { it == first }
+    val slots = (0 until 18).map { key ->
+        val week = key / 3
+        val offset = moved[key]?.takeIf { it in 0..41 } ?: (week * 7 + listOf(0, 2, 5)[key % 3])
+        val lesson = lessons[key % 3]
+        TrainingSlot(key, start.plusDays(offset.toLong()), OutdoorTraining(lesson, week + 1,
+            target.coerceIn(15, 90), bookends = lesson == OutdoorLesson.REPEATS, skipLast = lesson == OutdoorLesson.REPEATS))
+    }.sortedBy { it.date }
+
+    fun destinations(slot: TrainingSlot, today: LocalDate): List<LocalDate> {
+        if (slot.date < today || slot !in slots) return emptyList()
+        return (0L..41L).map { start.plusDays(it) }.filter { d -> d >= today && slots.none { it.date == d } }
+    }
+}
+
+internal data class TrainingSegment(val number: Int, val meters: Double, val millis: Long)
+internal data class TrainingSet(val run: TrainingSegment, val recovery: TrainingSegment? = null)
+
+/** Boundary 0 ends warm-up. Skipping the final recovery advances twice with one sample.
+ * Never reconstruct a time by interpolating across a missing boundary on old workouts. */
+internal data class TrainingReviewData(
+    val warmup: TrainingSegment?,
+    val sets: List<TrainingSet>,
+    val cooldown: TrainingSegment?,
+    val completed: Boolean,
+) {
+    val fastest = sets.minByOrNull { it.run.millis }
+    val halfDifferenceSeconds: Double?
+        get() {
+            val n = sets.size / 2
+            if (n == 0) return null
+            return (sets.takeLast(n).sumOf { it.run.millis } - sets.take(n).sumOf { it.run.millis }) / (n * 1000.0)
+        }
+    companion object {
+        fun from(plan: OutdoorTraining, steps: List<RepBoundary>, meters: Double, millis: Long): TrainingReviewData {
+            var previous = RepBoundary()
+            val sets = mutableListOf<TrainingSet>()
+            var warmup: TrainingSegment? = null
+            for (next in steps) {
+                if (previous.done(plan.repeats) || next.millis > millis || next.meters > meters ||
+                    next.millis <= previous.millis || next.meters < previous.meters || !next.meters.isFinite()) break
+                val delta = TrainingSegment(previous.number, next.meters - previous.meters, next.millis - previous.millis)
+                if (plan.bookends && warmup == null) {
+                    if (next.index != 0 || next.millis < 300_000) break
+                    warmup = delta.copy(number = 0)
+                } else {
+                    val skip = plan.skipLast && previous.index == plan.repeats * 2 - 2
+                    if (next.index != previous.index + (if (skip) 2 else 1)) break
+                    if (previous.recovering) {
+                        if (delta.millis < 90_000) break
+                        sets[sets.lastIndex] = sets.last().copy(recovery = delta)
+                    } else {
+                        if (delta.meters < 400.0) break
+                        sets += TrainingSet(delta)
+                    }
+                }
+                previous = next
+            }
+            val done = previous.done(plan.repeats)
+            val cool = if (done && plan.bookends) TrainingSegment(0, meters - previous.meters, millis - previous.millis) else null
+            return TrainingReviewData(warmup, sets, cool, done && (cool == null || cool.millis >= 300_000L))
+        }
+    }
+}

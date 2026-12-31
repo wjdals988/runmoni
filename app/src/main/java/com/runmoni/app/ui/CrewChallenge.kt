@@ -33,12 +33,24 @@ internal fun CrewUniform(crew: Crew, avatar: AvatarStyle, actions: AppActions) {
 }
 
 @Composable
-internal fun CrewChallenge(state: AppState, onDraft: (String) -> Unit, close: () -> Unit) {
+internal fun CrewChallenge(state: AppState, onDraft: (String) -> Unit, close: () -> Unit,
+                           delivery: ChatDelivery? = null) {
     val room = state.openedRoomId
     val zone = ZoneId.systemDefault()
     val month = YearMonth.now(zone)
     val party = state.parties.firstOrNull { "party:${it.id}" == room && (it.joined || it.isOrganizer) && !it.cancelled }
-    val total = remember(state.messages,room,month) { CrewMileage.total(state.messages,room,month,zone) }
+    var archive by remember(room, month, zone) { mutableStateOf<List<ChatMessage>?>(null) }
+    var loading by remember(room, month, zone) { mutableStateOf(delivery != null) }
+    LaunchedEffect(delivery, room, month, zone) {
+        archive = delivery?.challengePosts(room, state.communityUid, state.communityBackend,
+            month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        loading = false
+    }
+    val summaries = remember(archive, state.messages) { (archive.orEmpty() + state.messages).distinctBy { it.id } }
+    val active = remember(summaries, room, month, zone) { CrewMileage.active(summaries, room, month, zone) }
+    val total = remember(active) { CrewMileage.meters(active) }
+    val removable = active.values.filter { CrewMileage.withdraw(it) != null }.reversed()
     val options = state.records.mapNotNull { record ->
         if (CrewMileage.month(record.finishedAtMillis,zone) != month || party != null &&
             record.startedAtMillis !in (party.startsAtMillis-3600000)..(party.startsAtMillis+86400000)) return@mapNotNull null
@@ -51,14 +63,35 @@ internal fun CrewChallenge(state: AppState, onDraft: (String) -> Unit, close: ()
                 Text("${distance(total.toDouble())} / 500 km", style=MaterialTheme.typography.headlineMedium)
                 LinearProgressIndicator(progress = { (total / 500000f).coerceIn(0f,1f) },
                     modifier = Modifier.fillMaxWidth().padding(vertical=12.dp), color=RunmoniColors.Coral)
-                Text("불러온 이번 달 대화 속 인증 합계예요. 기록을 선택하면 거리·시간과 중복 확인 번호가 입력돼요. 보내기 전 내용을 확인하세요. 위치는 포함하지 않아요.",
+                Text(when {
+                    loading -> "이번 달 인증을 확인하고 있어요."
+                    archive == null -> "월간 합계를 확인하지 못해 최근 대화 속 인증만 표시해요."
+                    else -> "${month.monthValue}월에 공유한 인증 · 중복 제외"
+                }, color = RunmoniColors.Muted, style = MaterialTheme.typography.bodySmall)
+                Text("인증할 기록을 선택하면 거리·시간과 중복 확인 번호가 입력돼요. 위치는 포함하지 않아요.",
                     style=MaterialTheme.typography.bodyMedium)
+            }
+            if (joined && removable.isNotEmpty()) {
+                item {
+                    Text("내 인증", style = MaterialTheme.typography.titleMedium)
+                    Text("합계 제외 메시지를 보내면 챌린지에서 빠져요. 이전 대화는 그대로 남아요.",
+                        style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+                }
+                items(removable, key = { "withdraw:${it.id}" }) { post ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(dateTime(post.createdAtMillis) + " · " + post.body.substringAfter(" · ").substringBefore(" · "),
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { CrewMileage.withdraw(post)?.let { onDraft(it); close() } },
+                            enabled = !state.busy && !loading) { Text("합계 제외") }
+                    }
+                }
+                item { Text("인증할 기록", style = MaterialTheme.typography.titleMedium) }
             }
             if (!joined) item { Text("참가한 멤버가 기록을 제출할 수 있어요.") }
             else if (options.isEmpty()) item { Text("제출할 수 있는 이번 달 러닝이 없어요.") }
             else items(options,key = { it.first.id }) { (record,body) ->
-                val submitted = state.messages.any { it.roomId == room && it.body == body }
-                TextButton({ onDraft(body); close() },enabled = !submitted && !state.busy,modifier = Modifier.fillMaxWidth()) {
+                val submitted = CrewMileage.tag(body)?.let { it in active } == true
+                TextButton({ onDraft(body); close() },enabled = !submitted && !state.busy && !loading,modifier = Modifier.fillMaxWidth()) {
                     Text(dateTime(record.startedAtMillis)+" · ${distance(record.distanceMeters)} km · ${duration(record.activeDurationMillis)}" +
                         if (submitted) " · 제출됨" else "")
                 }

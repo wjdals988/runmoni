@@ -182,6 +182,11 @@ class RunRepository internal constructor(
     private fun StoredRun.timer() = IndoorTimer(id, startedAtMillis, activeDurationMillis, indoorSince,
         indoorBoot ?: -1, runGoal(), runInterval())
 
+    internal suspend fun readyIndoorTimer(): IndoorTimer? { initialization.await(); return indoorTimer.value }
+    internal suspend fun widgetRecords(): List<RunRecord> {
+        initialization.await()
+        return dao.records().first().map { row -> recordWithPoints(row, emptyList()) }
+    }
     suspend fun indoor(command: IndoorCommand, boot: Int): Boolean {
         initialization.await()
         return mutex.withLock {
@@ -198,7 +203,7 @@ class RunRepository internal constructor(
                     previous.corrected(command, wall) ?: return@withLock false
                 }
                 is IndoorCommand.Start -> {
-                    if (current != null || command.goal?.kind == RunGoalKind.DISTANCE) return@withLock false
+                    if (current != null || command.goal?.distanceBased == true) return@withLock false
                     val interval = command.interval
                     StoredRun(UUID.randomUUID().toString(), wall, indoorSource = IndoorSource.TIMER.name,
                         indoorSince = now, indoorBoot = boot, goalKind = command.goal?.kind?.name,
@@ -229,7 +234,14 @@ class RunRepository internal constructor(
                 }
             }
             // No GPS origin, cloud backup ledger, community sync or mileage for self-reported runs.
-            dao.save(next)
+            if (command is IndoorCommand.Save) {
+                val ok = database.withTransaction {
+                    val matches = dao.records().first().filter { it.watchSource != null &&
+                        sessionsOverlap(next.startedAtMillis, next.finishedAtMillis, it.startedAtMillis, it.finishedAtMillis) }
+                    storeWithDecision(next, matches, command.decision)
+                }
+                if (!ok) return@withLock false
+            } else dao.save(next)
             publishIndoor(next.takeIf { it.finishedAtMillis == 0L }?.timer())
             true
         }
@@ -262,7 +274,7 @@ class RunRepository internal constructor(
             val previous = unfinished.takeIf { recover }
             engine = RunEngine()
             val row = previous?.copy(interrupted = true) ?: StoredRun(UUID.randomUUID().toString(),
-                System.currentTimeMillis(), goalKind = goal?.kind?.name, goalTarget = goal?.target ?: 0,
+                System.currentTimeMillis(), timingEvidence = "continuous", goalKind = goal?.kind?.name, goalTarget = goal?.target ?: 0,
                 intervalRunSeconds = interval?.runSeconds ?: 0, intervalRecoverySeconds = interval?.recoverySeconds ?: 0,
                 intervalRepeats = interval?.repeats ?: 0, intervalVibration = interval?.vibration == true)
             if (previous != null) engine.restore(row.distanceMeters, row.activeDurationMillis, row.segment,
@@ -357,6 +369,7 @@ class RunRepository internal constructor(
             if (active.value.phase != RunPhase.RUNNING) return@withLock
             engine.tick(SystemClock.elapsedRealtime(), true)
             engine.breakSegment()
+            stored = stored?.copy(timingEvidence = "paused")
             publish(active.value.copy(phase = RunPhase.PAUSED, pauseReason = reason))
             checkpoint()
         }
@@ -513,7 +526,7 @@ class RunRepository internal constructor(
             // Replaying the wallet's persistent run-id ledger is safe after process death.
             // A failed credit scan must not stop the unfinished-record recovery above.
             if (creditScanPending) {
-                dao.records().first().filter { it.indoorSource == null && it.watchSource == null }.forEach { pendingCredits[it.id] = it.mileage }
+                dao.records().first().filter { !it.id.startsWith("restored-") && it.indoorSource == null && it.watchSource == null }.forEach { pendingCredits[it.id] = it.mileage }
                 creditScanPending = false
             }
             val entries = pendingCredits.toMap()
@@ -546,29 +559,57 @@ class RunRepository internal constructor(
         publish()
     }
     // Import summaries locally. Do not register cloud origins or issue mileage.
-    internal suspend fun importWatch(rows: List<WatchWorkout>): Int = mutex.withLock {
+    internal suspend fun importWatch(rows: List<WatchWorkout>, decisions: Map<String, OverlapDecision> = emptyMap()): Int = mutex.withLock {
         database.withTransaction {
             check(dao.unfinished() == null)
-            val history = dao.records().first().toMutableList()
             rows.count { item ->
-                if (!item.valid(System.currentTimeMillis()) || dao.get(item.id) != null ||
-                    history.any { item.overlaps(it.startedAtMillis,it.finishedAtMillis) }) false
+                if (!item.valid(System.currentTimeMillis()) || dao.get(item.id) != null) false
                 else {
                     val stored = StoredRun(item.id,item.start,item.finish,item.meters ?: 0.0,item.elapsed,item.elapsed,
                         watchSource = "Health Connect", indoorSource = if (item.treadmill) IndoorSource.WATCH.name else null)
-                    dao.save(stored)
-                    history.add(stored)
-                    true
+                    val matches = dao.records().first().filter { item.overlaps(it.startedAtMillis,it.finishedAtMillis) }
+                    storeWithDecision(stored, matches, decisions[item.id])
                 }
             }
         }
     }
 
+    // Review and write run in the same transaction. Never collapse a device GPS run
+    // carrying points, mileage or a cloud origin. A later undo restores both originals.
+    private suspend fun storeWithDecision(next: StoredRun, matches: List<StoredRun>, decision: OverlapDecision?): Boolean {
+        if (matches.isEmpty() && decision == null) {
+            dao.save(next)
+            return true
+        }
+        if (decision == null) return false
+        val peer = matches.firstOrNull { it.id == decision.peer } ?: return false
+        if ((matches.size > 1 && decision.choice != OverlapChoice.SEPARATE) ||
+            matches.map { it.id }.toSet() - peer.id != decision.additional) return false
+        if (!decision.matches(peer.id,peer.startedAtMillis,peer.finishedAtMillis,
+                peer.activeDurationMillis,peer.distanceMeters)) return false
+        when (decision.choice) {
+            OverlapChoice.SEPARATE -> dao.save(next)
+            OverlapChoice.KEEP_EXISTING -> dao.save(next.copy(hiddenBy = peer.id))
+            OverlapChoice.KEEP_INCOMING -> {
+                if (peer.indoorSource == null && peer.watchSource == null) return false
+                dao.save(next)
+                dao.save(peer.copy(hiddenBy = next.id))
+                dao.regroup(peer.id, next.id)
+            }
+        }
+        return true
+    }
+
+    internal suspend fun separate(id: String) = mutex.withLock { dao.separate(id) }
+
     suspend fun delete(id: String) = mutex.withLock {
         check(id != active.value.id && id != indoorTimer.value?.id) { "진행 중인 기록은 먼저 종료해 주세요." }
         if (creditScanPending || id in pendingCredits) retryCredits()
         check(!creditScanPending && id !in pendingCredits) { "포인트 적립을 먼저 다시 확인한 뒤 기록을 삭제해 주세요." }
-        dao.delete(id)
+        database.withTransaction {
+            dao.separate(id)
+            dao.delete(id)
+        }
         runCatching { onRunDeleted(id) }
     }
     suspend fun record(id: String): RunRecord? = dao.get(id)?.let { toRecord(it) }
@@ -584,6 +625,7 @@ class RunRepository internal constructor(
             !GpsSignalFreshness.isStale(lastGpsSignalElapsedMillis, SystemClock.elapsedRealtime())
         stored = row.copy(distanceMeters = engine.distanceMeters, activeDurationMillis = engine.activeDurationMillis,
             elapsedDurationMillis = elapsed, segment = engine.segment,
+            timingEvidence = if (engine.segment > 0 && row.timingEvidence == "continuous") "gap" else row.timingEvidence,
             splitsJson = JSONArray().apply {
                 engine.splits.forEach { put(JSONObject().put("km", it.kilometer).put("duration", it.durationMillis)) }
             }.toString(),
@@ -614,7 +656,7 @@ class RunRepository internal constructor(
                 JSONObject(encoded).takeIf { it.optInt("lookVersion") == 1 }?.toAvatar()
             } }.getOrNull()
         },
-        watchSource = row.watchSource,
+        watchSource = row.watchSource, timingEvidence = row.timingEvidence,
         indoor = row.indoorSource?.let { IndoorMetrics(IndoorSource.valueOf(it), row.calories, row.heartRate, row.incline,
             row.originalIndoorMillis, row.originalIndoorMeters, row.indoorEditedAt) },
         reflection = RunReflection.fromStorage(row.perceivedEffort, row.privateNote))
@@ -631,6 +673,76 @@ class RunRepository internal constructor(
             RunLapAnchor(anchor.getInt("km"), anchor.getInt("from"), anchor.getInt("to"), anchor.getDouble("fraction"))
         }
     }.getOrDefault(emptyList())
+
+    internal suspend fun restoreArchive(context: Context, archive: TransferPreview, expected: Set<String>,
+        locations: Boolean): Int = withContext(Dispatchers.IO) {
+        initialization.await()
+        mutex.withLock {
+            check(persistenceState.value.initialized && active.value.phase == RunPhase.IDLE && pendingFinish == null)
+            val prefs = TrainingJournal(context).prefs
+            val before = prefs.all
+            val updates = mutableMapOf<String,Any>()
+            var written = false
+            fun apply(values: Map<String,*>) = prefs.edit().apply {
+                for (key in updates.keys) when (val value = values[key]) {
+                    null -> remove(key)
+                    is String -> putString(key,value)
+                    is Int -> putInt(key,value)
+                    is Long -> putLong(key,value)
+                }
+            }.commit()
+            // Finish the paired local writes even if the settings screen is closed during restore.
+            withContext(NonCancellable) {
+                try {
+                    database.withTransaction {
+                        check(dao.unfinished() == null)
+                        val ids = (dao.records().first().map { it.id } + dao.hiddenIds().first()).toSet()
+                        val fresh = archive.fresh(ids)
+                        require(fresh.isNotEmpty() && expected == fresh.map { it.run.id }.toSet())
+                        val pristine = ids.isEmpty() && before.none { (key,_) ->
+                            key.startsWith("name.") || key.startsWith("slot.") || key.startsWith("limit.") || key == "defaultShoe"
+                        }
+                        val shoes = fresh.map { it.shoe }.filter { it > 0 }.distinct().sorted()
+                        val mapping = mutableMapOf<Int, Int>()
+                        if (pristine) {
+                            updates.putAll(archive.journal.filterKeys { it !in before })
+                        } else {
+                            var latest = prefs.getInt("lastShoe", 3)
+                            for (shoe in shoes) {
+                                val newId = ++latest
+                                require(newId <= 1000)
+                                mapping[shoe] = newId
+                                updates["lastShoe"] = latest
+                                updates["name.$newId"] = archive.journal["name.$shoe"] ?: "이전 러닝화 $shoe"
+                                updates["limit.$newId"] = archive.journal["limit.$shoe"] ?: 500
+                            }
+                        }
+                        for (item in fresh) {
+                            val id = item.run.id
+                            check(dao.get(id) == null)
+                            dao.save(if (locations) item.run else item.run.copy(lapAnchorsJson = "[]"))
+                            if (locations) item.points.chunked(500).forEach { dao.savePoints(it) }
+                            if (item.shoe > 0) updates["shoe.$id"] = mapping[item.shoe] ?: item.shoe
+                            if (item.lesson.isNotEmpty()) updates["lesson.$id"] = item.lesson
+                            if (item.lessonDay > 0) updates["lessonDay.$id"] = item.lessonDay
+                            if (item.steps.isNotEmpty()) {
+                                updates["history.$id"] = item.steps
+                                updates["rep.$id"] = item.steps.substringAfterLast(';')
+                            }
+                            if (item.laps.isNotEmpty()) updates["laps.$id"] = item.laps
+                        }
+                        check(prefs.all == before)
+                        written = true
+                        check(apply(updates))
+                        fresh.size
+                    }
+                } catch (failure: Throwable) {
+                      if (written) apply(before)
+                      throw failure
+                }
+            }
+        }
+    }
 
     internal fun close() { scope.cancel() }
 

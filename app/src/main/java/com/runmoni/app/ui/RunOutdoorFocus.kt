@@ -78,9 +78,12 @@ internal fun OutdoorRunPanel(
     gpsStatus: String,
     currentPace: Int?,
     gpsTone: RunGpsTone,
+    avatar: com.runmoni.app.domain.AvatarStyle = com.runmoni.app.domain.AvatarStyle(),
     onClose: () -> Unit,
 ) {
     val compact = LocalDensity.current.fontScale >= 1.3f
+    val journal = rememberJournal()
+    val stage = journal.lesson(run.id)?.let { com.runmoni.app.domain.TrainingStage.from(run,it,journal.boundary(run.id)) }
     val interval = run.interval
     val progress = interval?.progress(run.activeDurationMillis)
     val timingInterval = progress != null && progress.stage != RunIntervalStage.COMPLETE
@@ -97,7 +100,9 @@ internal fun OutdoorRunPanel(
             }
         }
 
-        if (interval != null && progress != null && timingInterval) {
+        if (stage != null) {
+            LiveStage(stage, avatar, run.phase == RunPhase.RUNNING)
+        } else if (interval != null && progress != null && timingInterval) {
             OutdoorIntervalTiming(run, interval, progress)
         } else {
             if (progress?.stage == RunIntervalStage.COMPLETE) Text("인터벌 완료 · 기록 계속", color = RunmoniTrack.Detail,
@@ -111,7 +116,7 @@ internal fun OutdoorRunPanel(
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-            if (timingInterval) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style)
+            if (timingInterval || stage != null) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style)
             Text("시간 ${duration(run.activeDurationMillis)}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_duration"))
             Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,
@@ -123,7 +128,7 @@ internal fun OutdoorRunPanel(
 @Composable
 private fun OutdoorRunGoal(run: ActiveRun, gpsTone: RunGpsTone) {
     val goal = run.goal ?: return
-    val distanceGoal = goal.kind == RunGoalKind.DISTANCE
+    val distanceGoal = goal.distanceBased
     if (distanceGoal && (!run.distanceMeters.isFinite() || run.distanceMeters < 0)) return
 
     val progress = goal.progress(run.distanceMeters, run.activeDurationMillis)

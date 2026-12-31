@@ -82,7 +82,7 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                 HomeHeading(homeClock, compact = false, modifier = Modifier.weight(1.12f))
                 HomeDepartureWeather(state.weather, homeClock, onWeather, Modifier.weight(1f))
             }
-            if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }))
+            if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }), actions, today)
             if (largeText) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")) {
                 HomeDepartureWeather(state.weather, homeClock, onWeather)
             }
@@ -358,6 +358,16 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
                         period = 0
                         revealLatest++
                     } else EmptyCard("이 기간에는 기록이 없어요", "러닝을 마치면 여기에 기록돼요.", "러닝 준비", onRun)
+                }
+            }
+            val favorites = remember(state.records, trainingJournal) {
+                state.records.filter { it.points.isNotEmpty() && trainingJournal.prefs.getBoolean("savedCourse.${it.id}",false) }
+            }
+            if (favorites.isNotEmpty()) {
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                ValueRow("자주 뛰는 코스", "${favorites.size}개 · ${if(expanded) "접기" else "보기"}","saved_courses") {expanded=!expanded}
+                if (expanded) favorites.forEach { r ->
+                    ValueRow(dateTime(r.startedAtMillis), "${distance(r.distanceMeters)} km", "course_${r.id}") {onRecord(r)}
                 }
             }
             if (state.records.isNotEmpty()) RunPersonalRecordsSection(state.records,

@@ -14,7 +14,7 @@ internal data class RunPersonalRecords(val longest: RunRecord?, val quickestKilo
         fun from(records: List<RunRecord>, throughMillis: Long): RunPersonalRecords {
             val counts = records.groupingBy(RunRecord::id).eachCount()
             val completed = records.filter {
-                it.indoor == null && it.watchSource == null && it.id.isNotBlank() && counts[it.id] == 1 && !it.interrupted && it.startedAtMillis > 0 &&
+                !it.id.startsWith("restored-") && it.indoor == null && it.watchSource == null && it.id.isNotBlank() && counts[it.id] == 1 && !it.interrupted && it.startedAtMillis > 0 &&
                     it.finishedAtMillis > it.startedAtMillis && it.finishedAtMillis <= throughMillis &&
                     it.activeDurationMillis in 1..(it.finishedAtMillis - it.startedAtMillis) &&
                     it.distanceMeters.isFinite() && it.distanceMeters >= 10 &&
@@ -34,7 +34,7 @@ internal data class RunPersonalRecords(val longest: RunRecord?, val quickestKilo
             // unbroken sessions with continuous measured splits for timed PRs.
             val races = listOf(5, 10).mapNotNull { km ->
                 completed.asSequence().filter { record ->
-                    record.distanceMeters >= km * 1000 && record.elapsedDurationMillis == record.activeDurationMillis &&
+                    record.distanceMeters >= km * 1000 && record.continuousTiming() &&
                         record.splits.size >= km && (0 until km).all { i ->
                             val split = record.splits[i]
                             split.kilometer == i + 1 && split.durationMillis in MIN_KILOMETER_MILLIS..record.activeDurationMillis
@@ -46,4 +46,11 @@ internal data class RunPersonalRecords(val longest: RunRecord?, val quickestKilo
             return RunPersonalRecords(longest, quickest, races)
         }
     }
+}
+
+/** Legacy sessions have no reliable stop log. Keep their stricter eligibility. */
+internal fun RunRecord.continuousTiming() = when (timingEvidence) {
+    "continuous" -> elapsedDurationMillis >= activeDurationMillis
+    null -> elapsedDurationMillis == activeDurationMillis
+    else -> false
 }

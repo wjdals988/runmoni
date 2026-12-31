@@ -18,7 +18,9 @@ class AutoPauseController {
         val settingDecision = onTick(now, enabled, phase, reason)
         if (!enabled) return settingDecision
         if (speed == null || !speed.isFinite() || speed < 0 || accuracy == null || !accuracy.isFinite() || accuracy !in 0f..20f) {
-            reset()
+            // Ignore a duplicate provider sample during the same fix burst.
+            // A weak sample replacing a scheduled fix still resets observation.
+            if (lastSampleAt?.let { now - it in 0..250 } != true) reset()
             return Decision.NONE
         }
         lastSampleAt = now

@@ -771,17 +771,50 @@ class FirebaseCommunityRepository internal constructor(context: Context, testApp
                 if (synchronized(lock) { closed || epoch != ticket } || uid != user) { close(); return@addSnapshotListener }
                 if (snapshot != null) trySend(FirebaseRoomMessages(snapshot.documents.filterNot { it.metadata.hasPendingWrites() }.reversed().map {
                     ChatMessage(it.id, id, it.getString("nickname").orEmpty(), it.getString("body").orEmpty(),
-                        it.getTimestamp("createdAt")?.toDate()?.time ?: 0, it.getString("kind") == "announcement", it.getString("authorUid") == user)
+                        it.getTimestamp("createdAt")?.toDate()?.time ?: 0, it.getString("kind") == "announcement", it.getString("authorUid") == user, it.getString("authorUid"))
                 }, snapshot.metadata.isFromCache))
             }
         awaitClose { listener.remove() }
     }
-    suspend fun sendMessage(id: String, body: String, notice: Boolean) = network {
-        val user = identity(); require(body.isNotBlank() && body.length <= 1000) { "메시지는 1~1000자로 입력해 주세요." }
-        val message = room(id).collection("messages").document()
+    /** Read only the challenge prefix using the existing room membership and list limits.
+     * No composite index or guest-readable leaderboard. Never report a truncated page as a full month. */
+    suspend fun challengePosts(id: String, from: Long, until: Long): List<ChatMessage> = network {
+        val user = identity()
+        requireReadableMembership(id, user)
+        val prefix = "러닝 인증 · "
+        val query = room(id).collection("messages")
+            .whereGreaterThanOrEqualTo("body", prefix).whereLessThan("body", "러닝 인증 ·!")
+            .orderBy("body").limit(50)
+        val posts = mutableListOf<ChatMessage>()
+        var cursor: DocumentSnapshot? = null
+        for (page in 1..20) {
+            val documents = (cursor?.let { query.startAfter(it) } ?: query).get(Source.SERVER).await().documents
+            for (doc in documents) {
+                val created = doc.getTimestamp("createdAt")?.toDate()?.time ?: continue
+                if (created >= from && created < until && !doc.metadata.hasPendingWrites())
+                    posts += ChatMessage(doc.id, id, "", doc.getString("body").orEmpty(), created,
+                        mine = doc.getString("authorUid") == user, senderId = doc.getString("authorUid"))
+            }
+            if (documents.size < 50) return@network posts
+            cursor = documents.last()
+        }
+        error("이번 달 인증을 모두 확인하지 못했어요.")
+    }
+
+    suspend fun sendMessage(id: String, body: String, notice: Boolean, messageId: String = newMessageId()) = network {
+        val user = identity()
+        require(body.isNotBlank() && body.length <= 1000) { "메시지는 1~1000자로 입력해 주세요." }
+        require(messageId.matches(Regex("[a-z0-9]{20}")))
+        val message = room(id).collection("messages").document(messageId)
         db().runTransaction { tx ->
             val mine = tx.get(member(id, user)); val p = tx.get(profile(user))
             require(mine.exists()) { "이 크루나 파티에 먼저 참여해 주세요." }
+            val prior = tx.get(message)
+            if (prior.exists()) {
+                require(prior.getString("authorUid") == user && prior.getString("body") == body.trim() &&
+                    prior.getString("kind") == if (notice) "announcement" else "chat")
+                return@runTransaction Unit
+            }
             require(Timestamp.now().seconds - (mine.getTimestamp("lastMessageAt")?.seconds ?: 0) >= 2) { "메시지는 2초 간격으로 보내 주세요." }
             val nickname = p.getString("nickname").orEmpty()
             tx.set(message, mapOf("authorUid" to user, "nickname" to nickname, "body" to body.trim(),
