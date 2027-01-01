@@ -50,6 +50,8 @@ class RunnerSharingPreferenceStore(private val preferences: SharedPreferences) {
         return saved.takeIf { gate.get() === before && (before.acceptedUid == null || before.acceptedUid == it) }.orEmpty()
     }
 
+    fun hasChoice() = gate.get().single != null || preferredUid().isNotBlank()
+
     fun enabledFor(uid: String): Boolean = uid.isNotBlank() && (onceFor(uid) || preferredUid() == uid)
 
     /** No disk access or writer lock: callers suppress before stopping sharing. */

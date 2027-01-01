@@ -71,7 +71,22 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
     val hasForecast = state.weather.snapshot != null
     val forecastStillPresent by rememberUpdatedState(hasForecast)
     val activeRun = state.activeRun.takeIf { it.id.isNotBlank() && it.phase != RunPhase.IDLE }
+    val meeting = state.parties.filter { party ->
+        party.nearStart(homeClock) && state.crews.any { it.id == party.crewId && it.joined }
+    }.minByOrNull { kotlin.math.abs(it.startsAtMillis - homeClock) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    var switchIndoor by remember(state.preParty, activeRun, state.indoorTimer) { mutableStateOf(false) }
+    if (switchIndoor && actions != null) DismissibleAlertDialog(
+        onDismissRequest = { switchIndoor = false },
+        title = { Text("실내 러닝으로 바꿀까요?") },
+        text = { Text("파티 참가 상태는 유지돼요. 파티 출발 준비를 취소하고 이전 야외 훈련 설정을 복원해요.") },
+        confirmButton = { TextButton({
+            switchIndoor = false
+            actions.restorePreParty()
+            actions.planIndoor(state.indoorGoal, state.indoorInterval)
+            onRun()
+        }, Modifier.testTag("confirm_home_indoor")) { Text("실내로 전환") } },
+        dismissButton = { TextButton({ switchIndoor = false }) { Text("취소") } })
     var alertShoe by rememberSaveable { mutableStateOf<Int?>(null) }
     if (actions != null) page?.let {
         TrainingHub(it, state, actions, onDismiss = { page = null; alertShoe = null },
@@ -86,6 +101,7 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                 HomeHeading(homeClock, compact = false, modifier = Modifier.weight(1.12f))
                 HomeDepartureWeather(state.weather, homeClock, onWeather, Modifier.weight(1f))
             }
+            if (meeting != null) HomeMeeting(meeting, homeClock) { onParty(meeting) }
             if (activeRun == null && actions != null && state.preParty == null) TurnHome(state,actions,onRun)
             if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }), actions, today, onRecord)
             if (largeText) Box(Modifier.fillMaxWidth().testTag("home_avatar_conditions_stacked")) {
@@ -106,8 +122,11 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                     RunningEnvironmentScore.from(state.weather, homeClock)?.band in
                         setOf(RunningEnvironmentBand.CAUTION, RunningEnvironmentBand.POOR)) {
                     TextButton(onClick = {
-                        actions.planIndoor(state.indoorGoal, state.indoorInterval)
-                        onRun()
+                        if (state.preParty != null) switchIndoor = true
+                        else {
+                            actions.planIndoor(state.indoorGoal, state.indoorInterval)
+                            onRun()
+                        }
                     }, modifier = Modifier.heightIn(min = 48.dp).testTag("home_indoor")) {
                         Text("실내 러닝 준비")
                     }
@@ -146,7 +165,7 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                 showRefresh = hasCurrentForecast)
         }
 
-        val next = state.parties.filter { it.joined && !it.cancelled && it.startsAtMillis >= System.currentTimeMillis() }.minByOrNull { it.startsAtMillis }
+        val next = state.parties.filter { it.joined && !it.cancelled && it.startsAtMillis >= homeClock && it.id != meeting?.id }.minByOrNull { it.startsAtMillis }
         if (next != null) ScreenSection("예정된 파티", action = "모두 보기", onAction = onCrew) {
             PartySummary(next) { onParty(next) }
         }
@@ -555,4 +574,29 @@ private fun RecordedDayPicker(days: List<Map.Entry<LocalDate, Int>>, title: Stri
             }
         },
         confirmButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("닫기") } })
+}
+
+@Composable
+private fun HomeMeeting(party: Party, now: Long, prepare: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val left = (party.startsAtMillis - now + 59_999L) / 60_000L
+    var copied by remember(party) { mutableStateOf(false) }
+    ScreenSection(if (left > 0) "모임까지 ${left}분" else "모임이 시작됐어요",
+        action = "출발 준비", onAction = prepare, modifier = Modifier.testTag("home_meeting")) {
+        PartySummary(party, prepare)
+        if (party.kind == PartyKind.LOCAL && party.meetingLabel.isNotBlank()) {
+            TextButton(onClick = {
+                if (party.nearStart(System.currentTimeMillis())) {
+                    context.getSystemService(android.content.ClipboardManager::class.java)?.let {
+                        it.setPrimaryClip(android.content.ClipData.newPlainText("집결지", party.meetingLabel))
+                        copied = true
+                    }
+                }
+            }, modifier = Modifier.testTag("home_meeting_copy")) {
+                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (copied) "복사됨" else "집결지 복사")
+            }
+        }
+    }
 }

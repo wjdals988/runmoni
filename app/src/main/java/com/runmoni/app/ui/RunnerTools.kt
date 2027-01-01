@@ -19,6 +19,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.runmoni.app.domain.*
+import com.runmoni.app.data.fuel
+import com.runmoni.app.data.coach
+import kotlin.math.roundToInt
 import com.runmoni.app.widget.RunWidgetLook
 import com.runmoni.app.widget.WidgetLooks
 import kotlinx.coroutines.delay
@@ -85,24 +88,71 @@ internal fun LiveStage(stage: TrainingStage, avatar: AvatarStyle, running: Boole
 
 @Composable
 internal fun ReminderSettings() {
-    val prefs = rememberJournal().prefs
-    val minutes = prefs.getInt("fuelMinutes",0)
-    val snack = prefs.getBoolean("fuelSnack",false)
+    val journal = rememberJournal()
     var open by remember { mutableStateOf(false) }
-    ValueRow("야외 보급 알림", if (minutes == 0) "꺼짐" else "${if (snack) "간식" else "물"} · ${minutes}분마다", "fuel_settings") { open=true }
-    if (open) {
-        var value by remember { mutableFloatStateOf(if (minutes == 0) 30f else minutes.toFloat()) }
-        var type by remember { mutableIntStateOf(if (minutes == 0) 0 else if (snack) 2 else 1) }
-        AlertDialog(onDismissRequest={open=false},title={Text("보급 알림")},text={
-            Column(verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                DestinationTabs(listOf("꺼짐","물","간식"),type,{type=it},"fuel_type")
-                if (type>0) {
-                    Text("운동 시간 ${value.toInt()}분마다")
-                    Slider(value,{value=it},valueRange=5f..120f,steps=22)
-                    Text("일시정지한 시간은 제외해요. 음성 또는 구간 진동을 켜 주세요.")
+    val water = journal.fuel("water").minutes
+    val food = journal.fuel("food").minutes
+    val summary = listOfNotNull(if(water>0) "물 ${water}분" else null, if(food>0) "간식 ${food}분" else null)
+    ValueRow("야외 보급 알림",summary.joinToString(" · ").ifEmpty { "꺼짐" },"fuel_settings") { open=true }
+    if (!open) return
+    var drink by remember { mutableIntStateOf(water) }
+    var snack by remember { mutableIntStateOf(food) }
+    TrainingSheet("보급 일정",{open=false},footer={
+        Button({
+            journal.prefs.edit().putInt("fuel.water",drink).putInt("fuel.food",snack).apply()
+            open=false
+        },Modifier.fillMaxWidth().heightIn(min=52.dp),shape=RunmoniShapes.Action) { Text("일정 저장") }
+    }) {
+        FuelPeriod("물",drink,20) { drink=it }
+        HorizontalDivider()
+        FuelPeriod("간식 · 에너지젤",snack,45) { snack=it }
+        SmallNote("운동 시간 기준으로 일시정지를 제외해요. 겹치면 한 번만 알려요. 음성 또는 구간 진동을 켜 주세요.")
+    }
+}
+
+@Composable
+private fun FuelPeriod(label:String,minutes:Int,initial:Int,set:(Int)->Unit) {
+    ToggleRow(label,if(minutes>0) "운동 시간 ${minutes}분마다" else "알림 꺼짐",minutes>0,{set(if(it) initial else 0)})
+    if(minutes>0) Slider(minutes.toFloat(),{ set((it/5).roundToInt()*5) },valueRange=5f..120f,steps=22)
+}
+
+@Composable
+internal fun FuelLive(run:ActiveRun,locked:Boolean) {
+    if(run.phase!=RunPhase.RUNNING || run.id.isBlank()) return
+    val journal=rememberJournal()
+    val now=run.activeDurationMillis
+    val rows=listOf("water" to "물","food" to "간식").mapNotNull { (key,label) ->
+        val timer=journal.fuel(key,run.id)
+        if(!timer.enabled) null else Triple(key,label,timer)
+    }.sortedBy { (_,_,t) -> t.schedule(t.occurrence(now)) }
+    if(rows.isEmpty()) return
+    val first=rows.first().third.let { it.schedule(it.occurrence(now)) }
+    val next=rows.filter { (_,_,t) -> t.schedule(t.occurrence(now))==first }.joinToString(" + ") { it.second }
+    var expanded by remember(run.id) { mutableStateOf(false) }
+    Surface(shape=RunmoniShapes.Action,color=Color(0xFF202125),contentColor=Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("다음 보급  ·  $next",color=RunCoral,style=MaterialTheme.typography.labelLarge)
+                    Text(if(first<=now) "지금" else duration(first-now+999),style=MaterialTheme.typography.headlineMedium,
+                        fontFamily=if(first<=now) null else RunNumberFont)
+                }
+                if(!locked) TextButton({expanded=!expanded}) { Text(if(expanded) "접기" else "일정 보기",color=Color.White) }
+            }
+            if(!locked && (expanded || now>=first)) rows.forEach { (key,label,timer) ->
+                val at=timer.occurrence(now)
+                val scheduled=timer.schedule(at)
+                val saved=timer.changed>0 && timer.schedule(timer.changed)>=now-120_000L
+                fun update(time:Long) { journal.prefs.edit().putLong("$key.${run.id}",time).apply() }
+                HorizontalDivider(color=Color.White.copy(alpha=.2f))
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("$label  ${duration(scheduled)}",Modifier.weight(1f))
+                    if(saved) TextButton({ update(0) }) { Text(if(timer.snoozed) "원래 일정" else "완료 취소",color=Color.White) }
+                    else TextButton({ update(-at) }) { Text("5분 미루기",color=Color.White) }
+                    if(!saved || timer.snoozed) TextButton({ update(at) }) { Text("완료",color=RunCoral) }
                 }
             }
-        },confirmButton={ TextButton({ prefs.edit().putInt("fuelMinutes",if(type==0) 0 else value.toInt()).putBoolean("fuelSnack",type==2).apply();open=false }) {Text("저장")} })
+        }
     }
 }
 
@@ -162,37 +212,80 @@ private fun WidgetConfiguration(id: Int, i: Int, summary: String?) {
     val context = LocalContext.current
     val publisher = com.runmoni.app.widget.RunWidgetPublisher
     val store = com.runmoni.app.data.TurnStore(context)
+    val journal = rememberJournal()
+    val records by (context.applicationContext as com.runmoni.app.RunmoniApplication).runs.records.collectAsState()
+    var picking by remember(id) { mutableStateOf(false) }
+    var ticket by remember(id,records) { mutableStateOf(publisher.scheduled(context,id)) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         var selected by remember(id) { mutableIntStateOf(when {
+            publisher.pinnedMode(context,id) -> 3
             store.widget(id) -> 2
             publisher.configured(context,id) -> 1
             else -> 0
         }) }
         Text("위젯 ${i+1} · 시작할 러닝",style = MaterialTheme.typography.titleSmall)
-        DestinationTabs(listOf("자유 러닝","오늘 훈련","저장 코스"),selected,{
-            selected = it
-            store.widget(id,it == 2)
-            publisher.configure(context,id,it == 1)
+        DestinationTabs(listOf("자유 러닝","오늘 훈련","저장 코스","단골 훈련"),selected,{
+            if (it == 3) picking = true else {
+                selected = it
+                store.widget(id,it == 2)
+                publisher.configure(context,id,it == 1)
+                ticket = null
+            }
         },"widget_mode_$id")
+        if (selected == 3) ValueRow(publisher.favoriteTitle(ticket) ?: "단골 훈련 다시 선택", "변경", "widget_change_$id") { picking = true }
+        if (picking) {
+            val choices = records.sortedByDescending { it.startedAtMillis }
+                .mapNotNull { run -> journal.lesson(run.id)?.let { it to run.id } }
+                .distinctBy { it.first.summary() to (it.first.bookends to it.first.skipLast) }.take(5)
+            fun pin(plan: OutdoorTraining?, source: String?, mixed: CoachConfig? = null) {
+                store.widget(id,false)
+                publisher.configure(context,id,false,plan,source,mixed)
+                selected = 3
+                ticket = publisher.scheduled(context,id)
+                picking = false
+            }
+            TrainingSheet("단골 훈련 고정", { picking = false }, footer = {}) {
+                SmallNote("혼자 달리는 훈련만 고정해요. 위치 공개가 켜져 있으면 앱에서 먼저 확인해요.")
+                val mixed = (listOf(journal.prefs.coach() to null) +
+                    records.sortedByDescending { it.startedAtMillis }.map { journal.prefs.coach(it.id) to it.id })
+                    .filter { it.first.custom }.distinctBy { (c, _) -> listOf(c.work,c.rest,c.sets,c.beginner) }.take(5)
+                if (mixed.isNotEmpty()) Text("내 혼합 인터벌", style = MaterialTheme.typography.titleMedium)
+                mixed.forEachIndexed { n, (c, source) ->
+                    val title = if (c.beginner) "걷기·달리기 28분" else "${c.work.label} × ${c.sets}회 · 회복 ${c.rest.label}"
+                    ValueRow(title, "고정", "widget_pin_mixed_$n") { pin(null, source, c) }
+                }
+                Text("추천", style = MaterialTheme.typography.titleMedium)
+                OutdoorLesson.entries.forEach { kind ->
+                    val plan = OutdoorTraining(kind, 3, journal.prefs.getInt("target", 26).coerceIn(15,90))
+                    ValueRow(plan.summary(), "고정", "widget_pin_$kind") { pin(plan,null) }
+                }
+                if (choices.isNotEmpty()) Text("최근 훈련", style = MaterialTheme.typography.titleMedium)
+                choices.forEachIndexed { n, (plan,source) ->
+                    val detail = listOfNotNull("준비·정리".takeIf { plan.bookends }, "마지막 회복 생략".takeIf { plan.skipLast })
+                    ValueRow((listOf(plan.summary()) + detail).joinToString(" · "), "고정", "widget_recent_$n") { pin(plan,source) }
+                }
+            }
+        }
         Text(when(selected) {
+            3 -> if (publisher.sharingConflict(context)) "위치 공개를 끈 뒤 시작해 주세요" else "위치 공개 안 함 · 파티 없이 시작"
             2 -> summary?.let { "${store.alias()} · $it" } ?: "야외 러닝의 코스에서 설정을 먼저 저장하세요"
             1 -> "오늘 일정이 없으면 앱에서 준비해요"
             else -> "자유 러닝을 시작해요"
         },style=MaterialTheme.typography.bodySmall,color=RunmoniColors.Muted)
-        WidgetLookPicker(id, selected)
+        WidgetLookPicker(id, selected, ticket)
     }
 }
 
 @Composable
-private fun WidgetLookPicker(id: Int, mode: Int) {
+private fun WidgetLookPicker(id: Int, mode: Int, ticket: String?) {
     val context = LocalContext.current
     var look by remember(id) { mutableStateOf(WidgetLooks.selected(context, id)) }
-    val preview = remember(id, look, mode) {
+    val preview = remember(id, look, mode, ticket) {
         val host = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
         val width = host.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160).coerceIn(96, 360)
         val height = host.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 72).coerceIn(48, 160)
         val view = com.runmoni.app.widget.RunWidgetViews.forSize(context, null, false, width, height,
-            RunWidgetActions(start = "preview", training = listOf(null, "preview", "preview|turn|")[mode]),
+            RunWidgetActions(start = "preview", training = listOf(null, "preview", "preview|turn|", ticket)[mode]),
             com.runmoni.app.widget.WidgetLooks.face(context, id))
         Triple(view, width, height)
     }

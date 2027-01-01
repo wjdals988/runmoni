@@ -18,6 +18,7 @@ import com.runmoni.app.domain.*
 import com.runmoni.app.data.PilotClient
 import com.runmoni.app.data.SecureSession
 import com.runmoni.app.data.TrainingJournal
+import com.runmoni.app.data.fuel
 import com.runmoni.app.BuildConfig
 import com.runmoni.app.widget.RunWidgetIntents
 import com.runmoni.app.widget.RunWidgetPublisher
@@ -218,14 +219,20 @@ class RunTrackingService : Service(), LocationListener {
                     if (RunWidgetPublisher.scheduled(this,id) != token) return
                     turns.favorite() ?: return
                 } else command.turn
+                var mixedPin: com.runmoni.app.domain.CoachConfig? = null
                 val lesson = if (widget?.training != null && !turnWidget) {
                     val id = widget.training.substringBefore('|').toIntOrNull() ?: return
                     val records = repository.widgetRecords()
                     if (RunWidgetPublisher.scheduled(this,id) != widget.training) return
-                    journal.todayPlan(java.time.LocalDate.now(),records)?.takeIf {
+                    if (widget.training.contains("|pin|")) {
+                        if (RunWidgetPublisher.sharingConflict(this)) return
+                        mixedPin = RunWidgetPublisher.mixedPin(this, id)
+                        if (mixedPin != null) null else RunWidgetPublisher.pinned(this, id) ?: return
+                    } else journal.todayPlan(java.time.LocalDate.now(),records)?.takeIf {
                         it.encode() == widget.training.substringAfterLast('|')
                     } ?: return
                 } else command.lesson
+                if (turnPlan?.ready() == false) return
                 repository.begin(command.action == RECOVER, lesson?.goal ?: command.goal, command.intervalPlan)
                 val run = repository.active.value
                 recordingRunId = run.id
@@ -242,7 +249,7 @@ class RunTrackingService : Service(), LocationListener {
                 autoPause.reset()
                 lastGnssAt = -60000L
                 reminders.start(run, distancePlan, boundary)
-                coach.start(run,command.action == START,!command.party && widget == null && lesson == null && run.interval == null && turnPlan == null)
+                coach.start(run,command.action == START,!command.party && widget == null && lesson == null && run.interval == null && turnPlan == null, mixedPin)
                 paceGuard = PaceGuard()
                 intervalCueTracker.start(run)
                 lastIntervalVibrationAt = null
@@ -256,6 +263,9 @@ class RunTrackingService : Service(), LocationListener {
                 else if (hasPreciseLocation()) recorderOperation { repository.resume(expectedRunId = command.expectedRunId) }
                 else repository.gpsStatus("정밀 위치 권한을 확인한 뒤 계속 달릴 수 있어요.")
                 syncResources()
+                val expected = if (control == RunNotificationControl.PAUSE) RunPhase.PAUSED else RunPhase.RUNNING
+                if (widget != null && repository.active.value.phase == expected && preferences.getBoolean("lapVibration", false))
+                    deliverLapVibration()
             }
             FINISH -> {
                 if (command.expectedRunId.isNullOrBlank() || command.expectedRunId != repository.active.value.id) return
@@ -401,7 +411,7 @@ class RunTrackingService : Service(), LocationListener {
             }
         } ?: intervalCueTracker.observe(run, live, repository.checkpointedIntervalMillis(run.id))
         val reminder = if (live && run.id == recordingRunId) reminders.observe(run,distancePlan,boundary,
-            journal.prefs.getInt("fuelMinutes",0),journal.prefs.getBoolean("fuelSnack",false)) else null
+            journal.fuel("water",run.id),journal.fuel("food",run.id)) else null
         val turn = if (live && run.id == recordingRunId) turns.observe(run,turnRoute) else null
         val working = live && run.id==recordingRunId && coach.working &&
             run.interval?.let { it.progress(run.activeDurationMillis).stage == RunIntervalStage.RUN } != false &&

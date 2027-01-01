@@ -91,4 +91,27 @@ class TrainingJournalTest {
         assertEquals(slots[1].plan, journal.todayPlan(today.plusDays(3), listOf(record)))
         assertEquals(slots[0], journal.calendar()!!.slots[0])
     }
+
+    @Test fun weeklyEditsAffectOnlyOneRunAndKeepCompletedRecords() = withJournal { journal ->
+        val today = LocalDate.now()
+        val plan = OutdoorTraining(OutdoorLesson.PACE, 3, 30)
+        journal.setRepeat(WeeklyRepeat(today,1 shl (today.dayOfWeek.value - 1),plan))
+        val slots = journal.calendar()!!.slots
+        assertEquals(6, slots.size)
+        assertEquals(plan, journal.todayPlan(today, emptyList()))
+        val time = System.currentTimeMillis()
+        journal.begin(ActiveRun("a",RunPhase.RUNNING,startedAtMillis = time,goal = plan.goal),plan)
+        val records = listOf(RunRecord("a",time,time+1800000,5000.0,1800000))
+        assertFalse(journal.skip(slots.first(), records))
+        assertTrue(journal.skip(slots[1], records))
+        assertFalse(journal.move(slots[2], slots[3].date,records))
+        val target = today.plusDays(4)
+        assertTrue(journal.move(slots[2],target,records))
+        assertEquals(plan,journal.todayPlan(target,records))
+        assertTrue(journal.undoMove(slots[2],target,records))
+        assertEquals(slots - slots[1],journal.calendar()!!.slots)
+        journal.setRepeat(null)
+        assertNull(journal.calendar())
+        assertEquals(plan,journal.lesson("a"))
+    }
 }

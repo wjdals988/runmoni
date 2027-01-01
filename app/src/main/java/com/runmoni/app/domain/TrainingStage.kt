@@ -53,6 +53,25 @@ internal data class TrainingStage(val title: String, val value: String, val unit
     }
 }
 
+// A change applies to just the selected occurrence, keeping later alarms on the original cadence.
+internal data class FuelTimer(val minutes:Int, val changed:Long = 0L, val snoozed:Boolean=false) {
+    val enabled get() = minutes in 5..120
+    private val period get() = minutes*60_000L
+    fun due(now:Long):Long {
+        require(enabled)
+        if (snoozed && changed>0 && changed+300_000L > now) return changed+300_000L
+        val base = (now / period + 1) * period
+        return if (changed==base) base+period else base
+    }
+    fun crossed(previous:Long, now:Long) = enabled && now>previous && due(previous)<=now
+    // Keep the current occurrence actionable for two minutes after it rings.
+    fun occurrence(now:Long):Long {
+        val next = due((now-120_000L).coerceAtLeast(0))
+        return if (snoozed && next==changed+300_000L) changed else next
+    }
+    fun schedule(at:Long) = if(snoozed && at==changed) at+300_000L else at
+}
+
 internal class TimedReminders {
     private var prior = 0L
     private var goalMet = false
@@ -64,9 +83,11 @@ internal class TimedReminders {
     }
     private fun cooldownDone(run: ActiveRun, plan: OutdoorTraining?, rep: RepBoundary) =
         plan?.bookends == true && rep.done(plan.repeats) && run.activeDurationMillis - rep.millis >= 300000
-    fun observe(run: ActiveRun, plan: OutdoorTraining?, rep: RepBoundary, minutes: Int, snack: Boolean): String? {
+    fun observe(run: ActiveRun, plan: OutdoorTraining?, rep: RepBoundary, minutes: Int, snack: Boolean) =
+        observe(run,plan,rep,FuelTimer(if(snack) 0 else minutes),FuelTimer(if(snack) minutes else 0))
+
+    fun observe(run: ActiveRun, plan: OutdoorTraining?, rep: RepBoundary, water:FuelTimer, food:FuelTimer): String? {
         val now = run.activeDurationMillis
-        val period = minutes * 60000L
         val goal = run.goal?.progress(run.distanceMeters,now)?.reached == true
         val done = cooldownDone(run,plan,rep)
         if (run.phase != RunPhase.RUNNING) return null
@@ -74,8 +95,13 @@ internal class TimedReminders {
         val message = buildList {
             if (goal && !goalMet) add("목표에 도달했어요.")
             if (done && !cooled) add("정리 운동을 마쳤어요.")
-            if (minutes in 5..180 && now/period > prior/period)
-                add(if (snack) "간식 알림 시간이에요." else "물 마실 시간이에요.")
+            val drink = water.crossed(prior,now)
+            val snack = food.crossed(prior,now)
+            when {
+                drink && snack -> add("물과 간식 알림 시간이에요.")
+                drink -> add("물 마실 시간이에요.")
+                snack -> add("간식 알림 시간이에요.")
+            }
         }
         prior = now
         goalMet = goalMet || goal

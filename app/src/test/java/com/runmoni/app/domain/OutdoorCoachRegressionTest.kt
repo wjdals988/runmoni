@@ -96,6 +96,73 @@ class OutdoorCoachRegressionTest {
         assertTrue(walks.coachStages("test").isEmpty())
     }
 
+    @Test fun deadlineCannotRollOverBetweenPlanningAndStart() {
+        val zone=java.time.ZoneId.of("Asia/Seoul")
+        val end=java.time.LocalDateTime.parse("2027-01-01T20:00").atZone(zone).toInstant().toEpochMilli()
+        val clock=TurnPlan(TurnKind.DEADLINE,1200)
+        assertFalse(clock.ready(end-1200000,zone))
+        val booked=TurnPlan.decode(clock.copy(arrivalMillis=end).encode())!!
+        assertTrue(booked.ready(end-1200000,zone))
+        assertFalse(booked.ready(end+60000,zone))
+        assertEquals(end,booked.deadline(end+60000,zone))
+        assertFalse(booked.ready(end-30000,zone))
+    }
+
+    @Test fun previewSearchIncludesLeadAndEnoughHistoryToVerifyDirection() {
+        val points=(0..200).map { sample(it,5*it).points.single() }
+        val route=TurnRoute.from(RunRecord("route",0,distanceMeters=1000.0,points=points))!!
+        val plan=TurnPlan(TurnKind.POINT,1000,source="route",index=200,lead=3)
+        val run=sample(140,700).copy(points=points.take(141))
+        assertEquals(300.0,route.approach(run,plan)!!,0.1)
+        assertNull(route.approach(run.copy(points=run.points.takeLast(2)),plan))
+        assertFalse(plan.copy(target=320).ready())
+    }
+
+    @Test fun lapAfterSignalBreakStartsAtFirstReacquiredFix() {
+        val prefs=preferences(CoachConfig(lap=400))
+        val coach=CoachStore(prefs)
+        coach.start(sample(0,0),true,true)
+        fun locate(sec:Int,m:Int,segment:Int) {
+            val run=sample(sec,m)
+            coach.lap(run.copy(points=run.points.map { it.copy(segment=segment) }),false,false,false)
+        }
+        locate(120,390,0)
+        locate(180,390,1)
+        locate(186,410,1)
+        assertEquals(listOf(183000L),prefs.autoTimes("test"))
+    }
+
+    @Test fun continuousPaceRestartsAfterBreak() {
+        val engine=RunEngine()
+        fun point(i:Int) { engine.addPoint(TrackPoint(i,i*10.0/111194.0,0.0,5f,3000L*i)) }
+        (0..95).forEach(::point)
+        assertNull(engine.rollingPaceSeconds())
+        (96..110).forEach(::point)
+        assertEquals(300,engine.rollingPaceSeconds())
+        engine.breakSegment()
+        (111..150).forEach(::point)
+        assertNull(engine.rollingPaceSeconds())
+        (151..220).forEach(::point)
+        assertEquals(300,engine.rollingPaceSeconds())
+    }
+
+    @Test fun fuelSnoozeMergesCuesAndResumesNormalCadence() {
+        val minute=60000L
+        val water=FuelTimer(20,40*minute,true)
+        val snack=FuelTimer(45)
+        val reminder=TimedReminders()
+        val rep=RepBoundary()
+        fun run(minutes:Int)=sample(minutes*60,0)
+        reminder.start(run(38),null,rep)
+        assertNull(reminder.observe(run(40),null,rep,water,snack))
+        assertEquals("물과 간식 알림 시간이에요.",reminder.observe(run(45),null,rep,water,snack))
+        assertNull(reminder.observe(run(45),null,rep,water,snack))
+        assertNull(reminder.observe(run(46),null,rep,water,snack))
+        assertEquals(60*minute,water.due(46*minute))
+        assertFalse(water.copy(snoozed=false).crossed(38*minute,40*minute))
+        assertFalse(FuelTimer(0).crossed(0,60*minute))
+    }
+
     private fun preferences(config:CoachConfig):SharedPreferences {
         val values=mutableMapOf<String,Any?>("coach." to config.encode())
         val loader=javaClass.classLoader

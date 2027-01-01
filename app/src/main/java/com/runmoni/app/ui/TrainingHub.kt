@@ -378,22 +378,58 @@ internal fun NextRunShoeRow(records: List<RunRecord>) {
 }
 
 @Composable
-internal fun TrainingShoeRow(record: RunRecord) {
+internal fun TrainingShoeRow(record: RunRecord, history: List<RunRecord>) {
+    if (record.distanceMeters <= 0.0 || !record.distanceMeters.isFinite()) return
     val journal = rememberJournal()
     val prefs = journal.prefs
     val key = "shoe.${record.id}"
     val assigned = prefs.getInt(key, 0)
     var select by rememberSaveable(record.id) { mutableStateOf(false) }
-    if (record.distanceMeters <= 0.0) return
+    var prior by rememberSaveable(record.id) { mutableIntStateOf(-1) }
+    var changedTo by rememberSaveable(record.id) { mutableIntStateOf(-1) }
+    fun assign(id: Int) {
+        if (id == 0) prefs.edit().remove(key).apply() else prefs.edit().putInt(key, id).apply()
+    }
     DestinationRow("착용 러닝화", prefs.shoeName(assigned), Icons.Outlined.DirectionsRun, { select = true },
         Modifier.testTag("record_shoe"))
-    if (select) TrainingSheet("착용 러닝화", { select = false }, footer = {}) {
-        val active = journal.activeShoes()
-        (listOf(0) + active + journal.archivedShoes()).forEach { id ->
-            DestinationRow(prefs.shoeName(id), if (id > 0 && id !in active) "보관한 신발" else "", if (id == assigned) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, {
-                if (id == 0) prefs.edit().remove(key).apply() else prefs.edit().putInt(key, id).apply()
+    if (prior >= 0 && changedTo == assigned) {
+        TextButton(onClick = {
+            if (prefs.getInt(key, 0) == changedTo) assign(prior)
+            prior = -1
+        }, modifier = Modifier.testTag("record_shoe_undo")) { Text("변경 취소  ·  ${prefs.shoeName(prior)}") }
+    }
+    if (!select) return
+    val active = journal.activeShoes()
+    val totals = remember(record, history, journal) {
+        (listOf(record) + history).distinctBy { it.id }.filter { it.distanceMeters.isFinite() && it.distanceMeters > 0 }
+            .groupBy { prefs.getInt("shoe.${it.id}", 0) }.mapValues { (_, runs) -> runs.sumOf { it.distanceMeters } }
+    }
+    var candidate by rememberSaveable(record.id, assigned) { mutableIntStateOf(assigned) }
+    TrainingSheet("착용 러닝화", { select = false }, footer = {
+        if (candidate != assigned) {
+            HorizontalDivider(color = RunmoniColors.Line)
+            shoeMileageChanges(totals, record.distanceMeters, assigned, candidate).forEach { change ->
+                Text(prefs.shoeName(change.shoe), style = MaterialTheme.typography.labelMedium,
+                    color = RunmoniColors.Muted, modifier = Modifier.padding(top = 8.dp))
+                Text("${distance(change.before)}  →  ${distance(change.after)} km",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+            }
+            Button(onClick = {
+                if (prefs.getInt(key, 0) == assigned) {
+                    prior = assigned
+                    changedTo = candidate
+                    assign(candidate)
+                }
                 select = false
-            })
+            }, shape = RunmoniShapes.Action, colors = ButtonDefaults.buttonColors(containerColor = RunCoral,
+                contentColor = Color.Black), modifier = Modifier.padding(top = 10.dp).fillMaxWidth()
+                .heightIn(min = 52.dp).testTag("record_shoe_apply")) { Text("이번 기록에 적용") }
+        }
+    }) {
+        (listOf(0) + active + journal.archivedShoes()).forEach { id ->
+            DestinationRow(prefs.shoeName(id), if (id > 0 && id !in active) "보관한 신발" else "",
+                if (id == candidate) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                { candidate = id }, Modifier.testTag("record_shoe_$id"))
         }
     }
 }

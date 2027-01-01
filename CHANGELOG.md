@@ -1,3 +1,7 @@
+# 런모니 0.38.0-dev · 목표 페이스표와 훈련 비교
+
+거리 목표에 맞춰 통과 시간을 계획하고 남은 구간의 페이스를 확인한다. 반환 안내와 GPS 복구 후 랩 계산, 위젯 훈련 고정, 반복 요일, 인터벌 비교와 실내 기록 확인 등을 포함한다. [20개 변경 사항](docs/ROADMAP_038.md)
+
 # 런모니 0.37.0-dev · 다시 훈련하기와 위젯 조작
 
 한국 시간 2027-01-01 21:30에 기존 배포 키로 서명한 개발 프리뷰(code 72)를 공개했다. APK 출처는 `d565a7ab8d69410c44c06b31b3dca6ae3ef4a774`이며 크기는 235,298,068바이트다. SHA-256은 `f32fde2a622c5acbd13a6c7ba2a8ca3816958fa655f7e6a797a00364c0c7d117`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.37.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/53135415827)

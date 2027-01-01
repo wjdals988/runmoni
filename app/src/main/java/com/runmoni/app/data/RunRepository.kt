@@ -387,6 +387,7 @@ class RunRepository internal constructor(
         gpsSignalStale = false
         val old = active.value
         val alternative = location.provider != android.location.LocationManager.GPS_PROVIDER
+        if (alternative) engine.resetRollingPace()
         val status = when {
             alternative && location.accuracy > 30 -> "대체 위치 부정확 · 거리 계산에서 제외"
             alternative -> "대체 위치 사용 중 · 위성 신호 대기"
@@ -682,6 +683,7 @@ class RunRepository internal constructor(
             }.toString())
         val liveSatellite = liveFix && !run.alternativeFix
         active.value = run.copy(distanceMeters = engine.distanceMeters, activeDurationMillis = engine.activeDurationMillis, elapsedDurationMillis = elapsed,
+            rollingPaceSeconds = if (liveSatellite) engine.rollingPaceSeconds() else null,
             currentPaceSecondsPerKm = if (liveSatellite) engine.currentPaceSecondsPerKm() else null,
             currentSpeedMetersPerSecond = if (liveSatellite) engine.currentSpeedMetersPerSecond() else null,
             lastCompletedSplit = engine.splits.lastOrNull())

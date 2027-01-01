@@ -5,6 +5,9 @@ import com.runmoni.app.data.coach
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -256,7 +259,7 @@ private fun RunRecordPageContent(
                     }
 
                     Column(Modifier.fillMaxWidth().padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CoachSummary(record)
+                        CoachSummary(record, availableHistory)
                         insights?.let { PaceExplorer(record, analysis, it) }
                     }
                     if (!rememberJournal().prefs.coach(record.id).custom) {
@@ -275,16 +278,49 @@ private fun RunRecordPageContent(
                                     modifier = Modifier.testTag("record_goal_outcome"))
                             }
                             fastest?.let {
+                                val context = LocalContext.current
+                                val chosen = analysis.fastestSplits.firstOrNull { lap -> lap.kilometer == selectedKilometer } ?: it
+                                val canFocus = remember(geometry, record.lapAnchors, chosen.kilometer) {
+                                    geometry.lapRoute(chosen.kilometer, record.lapAnchors) != null
+                                }
+                                val focus = {
+                                    selectedKilometer = chosen.kilometer
+                                    openMap(chosen.kilometer)
+                                }
                                 val quickest = formatResultPace(it.paceSeconds)
                                 val label = if (analysis.fastestSplits.size > 1) "공동 ${analysis.fastestSplits.size}개"
                                 else "${it.kilometer - 1}–${it.kilometer} km"
                                 val title = if (analysis.hasMissingSplits) "저장된 구간 중 가장 빠른 1km" else "가장 빠른 1km"
-                                FlowRow(Modifier.fillMaxWidth().testTag("record_fastest_split").semantics(mergeDescendants = true) {},
+                                FlowRow(Modifier.fillMaxWidth().then(if (canFocus) Modifier
+                                    .clickable(onClickLabel = "가장 빠른 구간 지도 보기", onClick = focus)
+                                    .heightIn(min = 48.dp).padding(vertical = 12.dp) else Modifier)
+                                    .testTag("record_fastest_split").semantics(mergeDescendants = true) {},
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(title, style = MaterialTheme.typography.titleMedium)
                                     Text("$label · $quickest /km", color = RunmoniColors.RouteBlue,
                                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+                                    if (canFocus) Icon(Icons.Outlined.Route, null, Modifier.size(20.dp), tint = RunmoniColors.RouteBlue)
+                                }
+                                if (onShare != null && hasRecordId && !persistence.historyUnavailable) {
+                                    val range = "${chosen.kilometer - 1}–${chosen.kilometer} km"
+                                    TextButton(onClick = {
+                                        if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId &&
+                                            !latestBusy && latestActions.canShareRun(record)) {
+                                            // Share only the selected split summary. No points, places, dates or image metadata.
+                                            val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                                                .putExtra(Intent.EXTRA_TEXT, "runmoni · $title\n$range  ·  1 km  ·  ${duration(chosen.paceSeconds * 1000)}")
+                                            try {
+                                                context.startActivity(Intent.createChooser(intent, "구간 기록 공유"))
+                                            } catch (_: android.content.ActivityNotFoundException) {
+                                                android.widget.Toast.makeText(context, "공유할 앱을 찾을 수 없어요", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }, enabled = !operationBusy, modifier = Modifier.testTag("record_share_fastest")) {
+                                        Icon(Icons.Outlined.Share, null, Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("$range 기록만 공유")
+                                    }
                                 }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -381,7 +417,7 @@ private fun RunRecordPageContent(
                     }
 
                     Column(Modifier.padding(horizontal = gutter)) {
-                        TrainingShoeRow(record)
+                        if (hasRecordId && !operationBusy && !persistence.historyUnavailable) TrainingShoeRow(record, availableHistory)
                         if (hasRecordId && !operationBusy && !persistence.historyUnavailable) RunConditionEntry(record)
                     }
                     RunReflectionSection(record, actions, Modifier.padding(horizontal = gutter),

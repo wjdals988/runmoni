@@ -1,6 +1,10 @@
 package com.runmoni.app.widget
 
 import android.Manifest
+import com.runmoni.app.domain.CoachConfig
+import com.runmoni.app.data.coach
+import com.runmoni.app.domain.OutdoorTraining
+import com.runmoni.app.domain.OutdoorLesson
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -39,12 +43,57 @@ object RunWidgetPublisher {
     private var appRequiredFor: String? = null
     private var finishRetryable = false
     private var stage: String? = null
+    internal fun pinnedMode(context: Context, id: Int) =
+        context.getSharedPreferences("widget_modes", Context.MODE_PRIVATE).contains("pin.$id")
+
+    internal fun pinned(context: Context, id: Int): OutdoorTraining? {
+        val prefs = context.getSharedPreferences("widget_modes", Context.MODE_PRIVATE)
+        val plan = OutdoorTraining.decode(prefs.getString("pin.$id", null)) ?: return null
+        val source = prefs.getString("origin.$id", null) ?: return plan
+        return plan.takeIf { com.runmoni.app.data.TrainingJournal(context).lesson(source) == plan }
+    }
+
+    // Only the work/rest prescription goes into the launcher ticket.
+    private fun CoachConfig.stages() = "mixed:${work.code()}:${rest.code()}:$sets:$beginner"
+
+    internal fun mixedPin(context: Context, id: Int): CoachConfig? {
+        val prefs = context.getSharedPreferences("widget_modes", Context.MODE_PRIVATE)
+        val key = prefs.getString("pin.$id", null)?.takeIf { it.startsWith("mixed:") } ?: return null
+        val journal = com.runmoni.app.data.TrainingJournal(context).prefs
+        val origin = prefs.getString("origin.$id", null)
+        val plan = if (origin != null) journal.coach(origin)
+            else CoachConfig.decode(prefs.getString("mixed.$id", null))
+        return plan.takeIf { it.custom && it.stages() == key }
+    }
+
+    internal fun sharingConflict(context: Context) =
+        (context.applicationContext as com.runmoni.app.RunmoniApplication).sharingPreference.hasChoice() ||
+            context.getSharedPreferences("runmoni", Context.MODE_PRIVATE).getBoolean("publicLocation", false)
+
+    internal fun favoriteTitle(ticket: String?): String? {
+        if (ticket?.contains("|pin|") != true) return null
+        if (ticket.contains("|pin|mixed:")) {
+            val parts = ticket.substringAfterLast('|').split(':')
+            val work = parts.getOrNull(1)?.toIntOrNull()?.let { com.runmoni.app.domain.StepTarget.read(it) } ?: return null
+            val sets = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in 2..20 } ?: return null
+            return if (parts.getOrNull(4) == "true") "걷기·달리기" else "${work.label} × ${sets}회"
+        }
+        val plan = OutdoorTraining.decode(ticket.substringAfterLast('|')) ?: return null
+        return when (plan.lesson) {
+            OutdoorLesson.REPEATS -> "400 m × ${plan.repeats}회"
+            OutdoorLesson.PACE -> "5 km · ${plan.minutes}분"
+            OutdoorLesson.EASY -> "3 km"
+        }
+    }
+
     internal fun configured(context: Context, id: Int) =
-        com.runmoni.app.data.TurnStore(context).widget(id) ||
+        com.runmoni.app.data.TurnStore(context).widget(id) || pinnedMode(context,id) ||
             context.getSharedPreferences("widget_modes",Context.MODE_PRIVATE).getBoolean("plan.$id",false)
 
-    @Synchronized internal fun configure(context: Context,id: Int, enabled: Boolean) {
-        context.getSharedPreferences("widget_modes",Context.MODE_PRIVATE).edit().putBoolean("plan.$id",enabled).apply()
+    @Synchronized internal fun configure(context: Context,id: Int, enabled: Boolean, pin: OutdoorTraining? = null, source: String? = null, mixed: CoachConfig? = null) {
+        context.getSharedPreferences("widget_modes",Context.MODE_PRIVATE).edit().putBoolean("plan.$id",enabled)
+            .putString("mixed.$id",mixed?.encode())
+            .putString("pin.$id",mixed?.stages() ?: pin?.encode()).putString("origin.$id",source).apply()
         val cache = RunWidgetCache.from(context)
         if (cache.startToken()!=null) cache.writeStartToken(UUID.randomUUID().toString())
         renderGeneration++
@@ -60,6 +109,12 @@ object RunWidgetPublisher {
 
     internal fun scheduled(context: Context,id: Int): String? {
         val turn = com.runmoni.app.data.TurnStore(context)
+        if (pinnedMode(context,id)) {
+            if (turn.widget(id)) return null
+            mixedPin(context,id)?.let { return "$id|pin|${it.stages()}" }
+            val plan = pinned(context,id) ?: return null
+            return "$id|pin|${plan.encode()}"
+        }
         if (turn.widget(id)) return turn.ticket(id)
         if (!configured(context,id)) return null
         val day = java.time.LocalDate.now()
@@ -98,6 +153,9 @@ object RunWidgetPublisher {
         val completed = schedule?.takeUnless { it.contains("|turn|") }?.let { trainingResult(context,it) }
         val rejected = rejectedSchedule?.substringBefore('|') == id.toString()
         return when {
+            pinnedMode(context,id) && schedule == null -> RunWidgetActions(needsApp = true, planStatus = "단골 훈련 다시 선택")
+            schedule?.contains("|pin|") == true && sharingConflict(context) ->
+                RunWidgetActions(needsApp = true, planStatus = "위치 공개 설정 확인")
             completed != null -> RunWidgetActions(savedRunId = completed, planStatus = "오늘 훈련 완료")
             rejected && schedule != rejectedSchedule -> RunWidgetActions(needsApp = true, planStatus = "일정 변경 · 앱에서 확인")
             rejected -> RunWidgetActions(needsApp = true, planStatus = "시작 조건 확인")

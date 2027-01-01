@@ -28,16 +28,22 @@ internal class CoachStore(private val prefs:SharedPreferences) {
     val speakTurn get() = prefs.coach().speakTurn
     private var stage = MixedStage()
     private var count = 0
+    private var segment = 0
     private var priorTime = 0L
     private var priorDistance = 0.0
     private var id = ""
-    fun start(run:ActiveRun, fresh:Boolean, allowMixed:Boolean) {
+    @JvmOverloads
+    fun start(run:ActiveRun, fresh:Boolean, allowMixed:Boolean, pinned:CoachConfig? = null) {
         id = run.id
-        config = if (fresh) prefs.coach().let { it.copy(custom=it.custom && allowMixed, beginner=it.beginner && it.custom && allowMixed) } else prefs.coach(id)
+        config = if (fresh) prefs.coach().let {
+            if (pinned != null) it.copy(custom=true, beginner=pinned.beginner, work=pinned.work, rest=pinned.rest, sets=pinned.sets)
+            else it.copy(custom=it.custom && allowMixed, beginner=it.beginner && it.custom && allowMixed)
+        } else prefs.coach(id)
         if (fresh) prefs.edit().putString("coach.$id",config.encode()).apply()
         stage = if(fresh && config.beginner) MixedStage(-1) else prefs.stage(id)
         if(stage.index<0) prefs.edit().putString("stage.$id","-1,0,0").apply()
         count = maxOf((run.distanceMeters/config.lap).toInt().coerceAtLeast(0),prefs.autoTimes(id).size)
+        segment = run.points.lastOrNull()?.segment ?: 0
         priorTime = run.activeDurationMillis
         priorDistance = run.distanceMeters
     }
@@ -68,6 +74,12 @@ internal class CoachStore(private val prefs:SharedPreferences) {
     fun lap(run:ActiveRun,voice:Boolean,sayPace:Boolean,vibrate:Boolean):RunLapCue? {
         if (run.id!=id || !run.distanceMeters.isFinite()) return null
         val n = (run.distanceMeters/config.lap).toInt()
+        // Reacquisition starts a new interpolation window even at unchanged distance.
+        val fix = run.points.lastOrNull()
+        if (fix != null && fix.accuracyMeters in 0f..30f && fix.segment != segment) {
+            segment = fix.segment
+            priorTime = run.activeDurationMillis
+        }
         val prevD = priorDistance
         val prevT = priorTime
         // A timer publication is not a new distance sample.

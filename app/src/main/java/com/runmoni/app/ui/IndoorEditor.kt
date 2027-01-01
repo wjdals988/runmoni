@@ -230,7 +230,7 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
                 accepted?.let { scan ->
                     scan.result.time?.let { parsed ->
                         val original = scan.rawTime ?: parsed
-                        SmallNote("사진 판독  $original  →  $parsed")
+                        SmallNote(if (rawTime == parsed) "사진 판독  $original  →  $parsed" else "사진 참고  $parsed  ·  입력 시간  $rawTime")
                     } ?: SmallNote("사진에서 시간을 확정하지 못했어요. 운동 시간을 직접 확인해 주세요.")
                 }
                 ScanDetail(accepted, accepted?.result?.time, "시간")
@@ -293,28 +293,21 @@ internal fun IndoorEditor(timer: IndoorTimer?, photo: Boolean, busy: Boolean, er
     }
     review?.let { scan ->
         val result = scan.result
-        fun change(label: String, old: String, value: String) =
-            if (old.isBlank() || old == value) "$label  $value" else "$label  $old → $value"
-        val changes = listOfNotNull(
-            if (timer == null) change("종료", dateTime(finish), scan.taken?.let { dateTime(it) } ?: "촬영 시각 없음 · 입력 시작 시각") else "타이머 종료 시각 유지",
-            result.time?.let { change("시간", rawTime, it) },
-            result.distance?.let {
-                val old = if (distance.isBlank()) "" else "$distance " + when {
-                    confirmUnit -> "단위 미정"; miles -> "mi"; else -> "km"
-                }
-                change("거리", old, "$it " + when {
-                    result.confirmUnit -> "단위 미정"; result.miles -> "mi"; else -> "km"
-                })
-            },
-            result.calories?.let { change("칼로리", kcal, it) },
-            result.heart?.let { change("평균 심박수", heart, it) },
-            result.incline?.let { change("경사도", incline, it) },
-        )
-        val canFill = inputs().fillBlanks(result) != inputs()
+        val before = inputs()
+        val merged = before.fillBlanks(result)
+        val canFill = merged != before
         DismissibleAlertDialog({ review = null }, title = { Text("사진의 기록을 확인해 주세요") },
-            text = { Text(changes.joinToString("\n") +
-                if (timer != null) "\n\n타이머와 기존 입력은 그대로 두고 빈칸만 채워요."
-                else "\n\n교체하면 직접 수정한 값도 바뀌고 사진에 없는 항목은 비워요. 같은 운동이라면 빈칸만 채울 수 있어요.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SmallNote("사진 판독  ·  ${result.time ?: "시간 미확인"}  /  ${result.distanceLabel()}")
+                    ScanProjection("빈칸만 채우기", merged, before, dateTime(finish), millis)
+                    if (timer == null) {
+                        HorizontalDivider()
+                        ScanProjection("새 기록으로 교체", result, null, dateTime(scan.taken ?: originalFinish), 0)
+                        SmallNote("교체하면 사진에 없는 값은 비워요.")
+                    }
+                }
+            },
             confirmButton = {
                 if (timer == null) TextButton({ applyScan(scan) }, Modifier.testTag("ocr_replace")) { Text("새 기록으로 교체") }
             },
@@ -457,4 +450,31 @@ private fun ScanDetail(scan: Scan?, value: String?, label: String) {
         Image(crop.asImageBitmap(), "사진 속 $label", Modifier.widthIn(max = 150.dp).height(44.dp))
         SmallNote("사진에서 읽은 $label")
     }
+}
+
+private fun Treadmill.Reading.distanceLabel() = distance?.let {
+    "$it " + when { confirmUnit -> "단위 미정"; miles -> "mi"; else -> "km" }
+} ?: "거리 미확인"
+
+@Composable
+private fun ScanProjection(title: String, reading: Treadmill.Reading, old: Treadmill.Reading?, finish: String, millis: Long) {
+    val ms = if (old?.time != null) millis else (reading.time?.let { Treadmill.seconds(it) } ?: 0L) * 1000
+    val meters = (reading.distance?.toDoubleOrNull() ?: 0.0) * if (reading.miles) 1609.344 else 1000.0
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    SmallNote("종료  $finish")
+    @Composable fun field(name: String, value: String?, prior: String?) {
+        if (value == null) return
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(name, Modifier.weight(1f))
+            Text(value + if (prior != null) " 유지" else if (old != null) " 추가" else "",
+                color = if (old != null && prior == null) RunmoniColors.CoralInk else LocalContentColor.current)
+        }
+    }
+    field("시간", if (ms > 0) duration(ms) else reading.time, old?.time)
+    field("거리", reading.distanceLabel(), old?.distance)
+    field("칼로리", reading.calories, old?.calories)
+    field("평균 심박수", reading.heart, old?.heart)
+    field("경사도", reading.incline, old?.incline)
+    if (!reading.confirmUnit && ms > 0 && meters >= 10)
+        Text("저장 페이스  ${averagePace(meters, ms)} /km", style = MaterialTheme.typography.titleLarge)
 }

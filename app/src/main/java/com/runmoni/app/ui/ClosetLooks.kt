@@ -34,6 +34,8 @@ internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int,
         else studio
     }
 
+    fun worn(date: LocalDate = LocalDate.now()) = copy(studio = resolved(date))
+
     fun preview(base: AvatarStyle) = base.copy(costume = costume, headwear = hat, eyewear = glasses)
 
     fun shuffled(holdCostume: Boolean, holdHat: Boolean, holdGoggles: Boolean) = ClosetLook(
@@ -123,15 +125,16 @@ internal fun ClosetLibrarySheet(
             dismissButton = { TextButton({ editing = null }) { Text("취소") } })
     }
     val current = ClosetLook(avatar, rememberJournal().prefs.look())
+    val saved = library.looks.any { it.worn() == current }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = RunmoniColors.Cream) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = pageGutter()),
             contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Text("이 기기에 저장한 코디", style = MaterialTheme.typography.titleLarge)
                 SmallNote("배경·동반자·러닝화·배번호까지 저장해요. 공유할 때 배번호는 숨겨요.")
-                TextButton(enabled = current !in library.looks, onClick = { library.toggleLook(current) },
+                TextButton(enabled = !saved, onClick = { library.toggleLook(current) },
                     modifier = Modifier.testTag("closet_save_look")) {
-                    Text(if (current in library.looks) "저장된 코디예요" else "지금 입은 코디 저장")
+                    Text(if (saved) "저장된 코디예요" else "지금 입은 코디 저장")
                 }
             }
             items(library.looks, key = { it.key }) { look ->
@@ -155,7 +158,7 @@ internal fun ClosetLibrarySheet(
                                 style = MaterialTheme.typography.labelSmall)
                             if (studio.gear.bib.isNotEmpty()) Text("배번호 ${studio.gear.bib}",
                                 style = MaterialTheme.typography.labelSmall)
-                            if (current == look) Text("착용 중", style = MaterialTheme.typography.labelSmall)
+                            if (current == look.worn()) Text("착용 중", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     IconButton({ editing = look }) {

@@ -657,6 +657,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     else -> gpsLabel.substringBefore(" · ")
                 }
                 OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, state.profile.avatar, locked = lockActive, onClose = { if (lockActive) asking=true else onOutdoorFocus(false) })
+                FuelLive(run,lockActive)
                 if (state.publicLocation || state.sharingPreferenceEnabled) {
                     TextButton({ actions.setPublicLocation(false) },enabled=!lockActive && !state.sharing.busy) {
                         Text(if (state.publicLocation) "위치 공개 중 · 중지" else "위치 공유 설정 끄기")
@@ -711,7 +712,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         TurnSetupRow(state,actions)
                         ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
                             ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
-                        CoachRow(coachConflict)
+                        CoachRow(coachConflict, state.plannedRunGoal, state.profile.avatar, actions::setRunGoal)
                         if(mixedActive) SmallNote("자동 정지 제외 · 회복 중에도 시간은 흐릅니다")
                         if (state.trainingDraft == null) RunTrainingPresets(state, actions)
                     }
@@ -745,6 +746,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         onDark = true, compact = compactLive)
                     TurnLive(run,state.profile.avatar)
                     CoachLive(run,lockActive,state.profile.avatar)
+                    FuelLive(run,lockActive)
                     OutdoorCoaching(run)
                     run.interval?.let { RunIntervalLive(it, run.activeDurationMillis) }
                     if (compactLive) run.goal?.let { ActiveRunGoal(it, run.distanceMeters, run.activeDurationMillis, compact = true) }
@@ -839,7 +841,12 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                 } else if (run.phase == RunPhase.IDLE) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         RunStartLocation(state.locationAccess, actions, Modifier.heightIn(min = 32.dp))
-                        Button(onClick = actions::startRun,
+                        var reviewTurn by remember { mutableStateOf(false) }
+                        if (reviewTurn) TurnSheet(state,actions) { reviewTurn=false }
+                        Button(onClick = {
+                            if (state.preParty == null && state.turnPlan?.ready() == false) reviewTurn=true
+                            else actions.startRun()
+                        },
                             colors = ButtonDefaults.buttonColors(containerColor = RunCoral, contentColor = Color.Black),
                             enabled = !persistence.blocksNewRun && !(persistence.saving && persistence.issue != null),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start_run"),

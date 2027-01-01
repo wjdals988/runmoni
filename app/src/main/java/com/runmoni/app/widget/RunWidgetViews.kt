@@ -111,10 +111,10 @@ internal object RunWidgetViews {
             if (widthDp >= 96 && heightDp >= 48 && snapshot != null && actions.live != null &&
                 actions.showsRunControls(content) && (!directFinish || heightDp <= maxStripHeight)) {
                 if (widthDp >= 208 && actions.confirmation == null)
-                    yield(compactControls(context, snapshot, content, actions, heightDp, true, true))
-                yield(compactControls(context, snapshot, content, actions, heightDp, true))
-                if (heightDp >= 80) yield(compactControls(context, snapshot, content, actions, heightDp, false, stacked = true))
-                yield(compactControls(context, snapshot, content, actions, heightDp, false))
+                    yield(compactControls(context, snapshot, content, actions, widthDp, heightDp, true, true))
+                yield(compactControls(context, snapshot, content, actions, widthDp, heightDp, true))
+                if (heightDp >= 80) yield(compactControls(context, snapshot, content, actions, widthDp, heightDp, false, stacked = true))
+                yield(compactControls(context, snapshot, content, actions, widthDp, heightDp, false))
             }
             if (widthDp >= 240 && actions.training == null && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
@@ -126,7 +126,7 @@ internal object RunWidgetViews {
                     setImageViewResource(R.id.run_widget_open, R.drawable.run_widget_save_icon)
                     setContentDescription(R.id.run_widget_open, "저장 완료 · 결과 보기")
                     setViewVisibility(R.id.widget_second, View.VISIBLE)
-                    setImageViewResource(R.id.widget_second, R.drawable.run_widget_resume_icon)
+                    setImageViewResource(R.id.widget_second, R.drawable.run_widget_start_next_icon)
                     setContentDescription(R.id.widget_second, context.getString(R.string.run_widget_start))
                     setOnClickPendingIntent(R.id.widget_second, RunWidgetIntents.pending(context,
                         RunWidgetTap(RunWidgetOperation.START, "", actions.start)))
@@ -249,8 +249,9 @@ internal object RunWidgetViews {
         }
 
     private fun compactControls(context: Context, run: RunWidgetSnapshot, content: RunWidgetContent,
-                                actions: RunWidgetActions, height: Int, showTime: Boolean, distance: Boolean = false, stacked: Boolean = false): RemoteViews =
+                                actions: RunWidgetActions, width: Int, height: Int, showTime: Boolean, distance: Boolean = false, stacked: Boolean = false): RemoteViews =
         strip(context, run, true, actions, height, showDistance = distance, showBody = showTime).apply {
+            setViewVisibility(R.id.widget_gap, if (width >= 104) View.VISIBLE else View.GONE)
             setViewVisibility(R.id.widget_second, View.VISIBLE)
             val density = context.resources.displayMetrics.density
             val pad = (minOf(4f, (height - 48) / 2f) * density).toInt()
@@ -371,8 +372,10 @@ internal object RunWidgetViews {
             setTextViewText(R.id.run_widget_week_label, context.getString(
                 if (compactKm) R.string.run_widget_week_km else R.string.run_widget_week))
             setTextViewText(R.id.run_widget_total, if (compactKm) face.week?.removeSuffix(" km") else face.week ?: "—")
-            setTextViewText(R.id.run_widget_open, context.getString(if (short) shortWord else word))
-            setContentDescription(R.id.run_widget_open, "런모니, ${context.getString(word)}")
+            val pin = RunWidgetPublisher.favoriteTitle(actions.training)?.takeIf { actions.start != null }
+            val primary = pin?.let { "$it 시작" } ?: context.getString(word)
+            setTextViewText(R.id.run_widget_open, if (!short) primary else pin ?: context.getString(shortWord))
+            setContentDescription(R.id.run_widget_open, "런모니, $primary")
             setOnClickPendingIntent(R.id.run_widget_open, intent)
         }
     }
@@ -402,12 +405,13 @@ internal object RunWidgetViews {
         }
         val useText = textStart && !direct && (actions.start != null || actions.indoorRunning != null || actions.planStatus != null)
         val actionView = if (useText) R.id.run_widget_strip_start else R.id.run_widget_open
-        val summary = actionStatus ?: description(content, footer(snapshot, compact = true), idle)
+        val summary = RunWidgetPublisher.favoriteTitle(actions.training) ?: actionStatus ?: description(content, footer(snapshot, compact = true), idle)
         val density = context.resources.displayMetrics.density
         val gutter = (4 * density).roundToInt()
         val vertical = (minOf(4f, (heightDp - 48) / 2f) * density).toInt()
         return RemoteViews(context.packageName, R.layout.run_widget_strip).apply {
             setViewVisibility(R.id.widget_second, View.GONE)
+            setViewVisibility(R.id.widget_gap, View.GONE)
             setViewVisibility(R.id.widget_caption, View.GONE)
             setViewPadding(R.id.run_widget_panel, gutter, vertical, gutter, vertical)
             setContentDescription(R.id.run_widget_root, summary)
@@ -468,8 +472,10 @@ internal object RunWidgetViews {
         views.setOnClickPendingIntent(R.id.run_widget_root, open)
         val (primaryLabel, primaryAction) = primaryAction(context, snapshot, actions, resumeInApp, open)
         views.setOnClickPendingIntent(R.id.run_widget_open, primaryAction)
-        views.setContentDescription(R.id.run_widget_open, context.getString(primaryLabel))
-        views.setTextViewText(R.id.run_widget_open, context.getString(primaryLabel))
+        val title = RunWidgetPublisher.favoriteTitle(actions.training)?.takeIf { actions.start != null }
+            ?.let { "$it 시작" } ?: context.getString(primaryLabel)
+        views.setContentDescription(R.id.run_widget_open, title)
+        views.setTextViewText(R.id.run_widget_open, title)
         if (!minimal) {
             // Empty placeholders are not run metrics. Keep idle focused on one app action.
             views.setViewVisibility(R.id.run_widget_metrics, if (idle) View.GONE else View.VISIBLE)
