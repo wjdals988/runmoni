@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.runmoni.app.data.TurnStore
+import com.runmoni.app.data.coach
 import com.runmoni.app.domain.*
 import kotlinx.coroutines.*
 import java.time.*
@@ -47,6 +48,7 @@ internal fun TurnHome(state: AppState, actions: AppActions, onRun: () -> Unit) {
 internal fun TurnSetupRow(state: AppState, actions: AppActions) {
     var editing by remember { mutableStateOf(false) }
     ValueRow("코스",state.turnPlan?.let { if (it.follows) it.summary else "왕복 · ${it.summary}" } ?: "자유 코스","choose_turn") { editing=true }
+    if(state.turnPlan!=null) SmallNote("안내 · "+turnOutput(state.voiceGuidance,rememberJournal().prefs.coach().speakTurn,state.lapVibration))
     if (editing) TurnSheet(state,actions) { editing=false }
 }
 
@@ -77,6 +79,9 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
         var preview by remember { mutableStateOf(value?.preview ?: true) }
         var voice by remember { mutableStateOf(state.voiceGuidance) }
         var vibrate by remember { mutableStateOf(state.lapVibration) }
+        val prefs=rememberJournal().prefs
+        var speak by remember { mutableStateOf(prefs.coach().speakTurn) }
+        var lead by remember { mutableIntStateOf(value?.lead ?: 1) }
         var audio by remember { mutableStateOf(false) }
         var save by remember { mutableStateOf(false) }
         var name by remember { mutableStateOf(if (value!=null && favorite==value) store.alias() else "") }
@@ -111,7 +116,7 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
             TurnKind.FOLLOW, TurnKind.REVERSE -> 0
         }
         val plan = TurnPlan(kind,target,preview,if(useRoute) source else "", if (useRoute) index else -1,
-            if (useRoute && !point) length else 0,margin)
+            if (useRoute && !point) length else 0,margin,lead)
         val valid = plan.valid() && (!useRoute || route?.accepts(plan)==true) &&
             (kind!=TurnKind.DEADLINE || plan.deadline(System.currentTimeMillis())-System.currentTimeMillis()>(margin+1)*60000L)
         val context = LocalContext.current
@@ -121,6 +126,7 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
         TrainingSheet("코스 설정",close,footer={
             Button({
                 if (save) store.save(plan,name)
+                if(speak!=prefs.coach().speakTurn) prefs.edit().putString("coach.",prefs.coach().copy(speakTurn=speak).encode()).apply()
                 if (voice!=state.voiceGuidance) actions.setVoiceGuidance(voice)
                 if (vibrate!=state.lapVibration) actions.setLapVibration(vibrate)
                 if (alignGoal && matchingGoal != null) actions.setRunGoal(matchingGoal)
@@ -199,10 +205,12 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
                 ToggleRow("러닝 목표도 맞추기",if (alignGoal) "${matchingGoal.label}로 설정" else
                     goal?.let { "기존 목표 ${it.label} 유지" } ?: "왕복 안내만 사용",alignGoal,{alignGoal=it})
             } else if (goal!=null) Text("훈련 목표 ${goal.label}는 그대로 유지돼요",color=RunmoniColors.Muted)
-            ToggleRow("미리 알림",if (timed) "반환 1분 전" else "반환 100 m 전",preview,{ preview=it })
-            ValueRow("반환 알림",listOfNotNull(if (voice) "음성" else null,if (vibrate) "진동" else null).joinToString(" + ").ifEmpty { "화면만" },"turn_alert") { audio=!audio }
+            ToggleRow("미리 알림",if (timed) "반환 ${lead}분 전" else "반환 ${lead*100} m 전",preview,{ preview=it })
+            if(preview) DestinationTabs((1..3).map { if(timed) "${it}분" else "${it*100} m" },lead-1,{lead=it+1},"turn_lead")
+            ValueRow("반환 알림",turnOutput(voice,speak,vibrate),"turn_alert") { audio=!audio }
             if (audio) {
                 ToggleRow("음성 안내","러닝 전체에 적용",voice,{voice=it})
+                ToggleRow("반환 음성","왕복과 코스 안내에 적용",speak,{speak=it},voice)
                 ToggleRow("진동","랩과 반환에 적용 · 반환 때 길게 두 번",vibrate,{vibrate=it})
             }
             ToggleRow("왕복 설정 저장",if (favorite==null) "홈과 위젯에서 다시 사용" else "기존 ‘${store.alias()}’ 설정을 교체해요",save,{ save=it })
@@ -250,18 +258,16 @@ internal fun TurnLive(run: ActiveRun, avatar: AvatarStyle, locked: Boolean = fal
             }
             drawPath(arrow,RunCoral,style=Stroke(w*.1f,cap=StrokeCap.Round,join=StrokeJoin.Round))
         } else Text(status.compact.substringAfter(" "),color=Color.White,
-            fontSize=when(status.stage) { -1 -> 26.sp; 3,4 -> 42.sp; else -> 56.sp },
-            lineHeight=58.sp,fontFamily=RunNumberFont)
+            fontSize=when(status.stage) { -1 -> 26.sp; 3,4 -> 42.sp; else -> 68.sp },
+            lineHeight=72.sp,fontFamily=RunNumberFont)
         Text(status.detail,color=RunmoniTrack.OnBoard,style=MaterialTheme.typography.bodyMedium)
         if (bearing != null && run.distanceMeters >= 100) Text(bearing,color=RunmoniTrack.Detail,
             style=MaterialTheme.typography.labelMedium,modifier=Modifier.testTag("home_bearing"))
-        if (!due) BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
-            val f = if (back) 1-status.fraction else status.fraction
-            Spacer(Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomStart).background(Color.DarkGray))
-            Spacer(Modifier.fillMaxWidth(f).height(3.dp).align(Alignment.BottomStart).background(RunCoral))
-            AvatarMini(avatar,Modifier.offset(x=(maxWidth-36.dp)*f).size(36.dp,52.dp).scale(if (back) -1f else 1f,1f),
-                running=run.phase==RunPhase.RUNNING,decorative=true)
-        }
+        if(!back && status.stage in 0..1 && run.distanceMeters>0 && TurnLogic.reliable(run,now))
+            Text("지금 반환 시 총 ${TurnPlan.km(run.distanceMeters*2+plan.tail)} 예상",color=RunCoral,
+                style=MaterialTheme.typography.labelMedium)
+        if (!due && status.stage >= 0) RunnerLane(avatar, if (back) 1-status.fraction else status.fraction,
+            run.phase == RunPhase.RUNNING, back)
         if (!locked && run.phase==RunPhase.RUNNING && run.activeDurationMillis>0) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Button({ store.confirm(run,undo=back) },modifier=Modifier.heightIn(min=48.dp).testTag("turn_mark"),

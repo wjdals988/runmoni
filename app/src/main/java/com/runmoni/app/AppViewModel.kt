@@ -35,6 +35,7 @@ sealed interface UiRequest {
         val interval: RunIntervalPlan? = null,
         val training: OutdoorTraining? = null,
         val turn: String? = null,
+        val partyId:String? = null,
     ) : UiRequest
     data class PreviewLocation(val weather: Boolean) : UiRequest
     data object ResumeRunPermission : UiRequest
@@ -163,6 +164,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
                 mutableState.update { previous -> previous.copy(
                     communityProfileConnection = connection,
                     signedIn = connection.connected, communityUid = accepted,
+                    singleRunSharing = app.sharingPreference.onceFor(accepted),
                     sharingPreferenceEnabled = app.sharingPreference.enabledFor(accepted),
                     sharingConsentRunId = previous.sharingConsentRunId.takeIf { before.communityUid == accepted },
                     serverConnected = if (connection.serverVerified) previous.serverConnected else false,
@@ -303,11 +305,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     private fun commandRun(action: String, expectedRunId: String? = null, goal: RunGoal? = null,
         interval: RunIntervalPlan? = null, training: OutdoorTraining? = null, turn: String? = null) {
         val lesson = training?.takeIf { action == RunTrackingService.START && it.goal == goal && interval == null }
-        if (!RunTrackingService.command(app, action, expectedRunId, goal, interval, lesson, turn))
+        if (!RunTrackingService.command(app, action, expectedRunId, goal, interval, lesson, turn, party = state.value.preParty != null))
             permissionDenied("러닝 화면을 열고 위치 권한을 확인한 뒤 다시 시도해 주세요.")
     }
     fun beginWithPermission(recover: Boolean, goal: RunGoal? = null, interval: RunIntervalPlan? = null,
-        training: OutdoorTraining? = null, turn: String? = null) {
+        training: OutdoorTraining? = null, turn: String? = null, partyId:String? = null) {
+        if (!recover && (partyId!=state.value.preParty?.partyId || !PartyDraft.mayStart(state.value)))
+            return permissionDenied("참가 상태 또는 출발 가능 시간을 확인해 주세요.")
         commandRun(if (recover) RunTrackingService.RECOVER else RunTrackingService.START,
             goal = goal.takeUnless { recover }, interval = interval.takeUnless { recover }, training = training, turn = turn)
     }
@@ -333,9 +337,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun startRun() {
         if (app.runs.indoorTimer.value != null) return
         val current = state.value
+        if (!PartyDraft.mayStart(current)) return permissionDenied("참가 상태 또는 출발 가능 시간을 확인해 주세요.")
         if (!current.runPersistence.blocksNewRun)
             requests.tryEmit(UiRequest.RunPermission(false, current.plannedRunGoal, current.plannedRunInterval, current.trainingDraft,
-                current.turnPlan?.takeIf { current.preParty == null && !current.prepareIndoor }?.encode()))
+                current.turnPlan?.takeIf { current.preParty == null && !current.prepareIndoor }?.encode(),current.preParty?.partyId))
     }
     override fun recoverRun() { if (!state.value.runPersistence.blocksNewRun) requests.tryEmit(UiRequest.RunPermission(true)) }
     override fun openLocationSettings() { requests.tryEmit(UiRequest.LocationSettings) }
@@ -374,7 +379,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             else current.copy(prepareIndoor = false, trainingDraft = plan, plannedRunGoal = plan?.goal, plannedRunInterval = null)
         }
     }
-    override fun prepareParty(goal: RunGoal) { mutableState.update { PartyDraft.prepare(it, goal) } }
+    override fun prepareParty(goal: RunGoal, partyId: String?) { mutableState.update { PartyDraft.prepare(it, goal, partyId) } }
     override fun restorePreParty() { mutableState.update { PartyDraft.restore(it) } }
     override fun setRunGoal(goal: RunGoal?) {
         mutableState.update { if (it.activeRun.phase == RunPhase.IDLE && it.plannedRunGoal != goal) it.copy(plannedRunGoal = goal, trainingDraft = null) else it }
@@ -421,8 +426,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     }
 
     override suspend fun prepareTrainingAgain(record: RunRecord, isCurrent: () -> Boolean): Boolean {
-        val plan = TrainingJournal(app).lesson(record.id)
-        if (!isCurrent() || !RunTrainingPreparation.available(state.value, record, plan)) return false
+        val journal = TrainingJournal(app)
+        val plan = journal.lesson(record.id)
+        val coach = journal.prefs.coach(record.id)
+        if (!isCurrent() || !RunTrainingPreparation.available(state.value, record, plan, coach.custom)) return false
         val saved = try {
             app.runs.record(record.id)
         } catch (cancelled: CancellationException) {
@@ -432,10 +439,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
         } ?: return false
         currentCoroutineContext().ensureActive()
         val current = mutableState.value
-        if (!isCurrent() || !RunTrainingPreparation.matches(record, saved, plan) ||
-            !RunTrainingPreparation.available(current, record, plan) ||
+        if (!isCurrent() || journal.prefs.coach(record.id) != coach || journal.lesson(record.id) != plan ||
+            !RunTrainingPreparation.matches(record, saved, plan, coach.custom) ||
+            !RunTrainingPreparation.available(current, record, plan, coach.custom) ||
             !RunTrainingPreparation.recorderReady(app.runs.active.value, app.runs.persistence.value)) return false
-        return mutableState.compareAndSet(current, RunTrainingPreparation.applyTo(current, saved, plan))
+        if (!mutableState.compareAndSet(current, RunTrainingPreparation.applyTo(current, saved, plan))) return false
+        if (saved.indoor == null) {
+            val next = RunTrainingPreparation.repeatCoach(journal.prefs.coach(), coach)
+            journal.prefs.edit().putString("coach.", next.encode()).apply()
+        }
+        return true
     }
     override fun setPublicLocation(enabled: Boolean) {
         if (!enabled) {
@@ -824,13 +837,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     override fun canShareRun(record: RunRecord): Boolean = RunShareAccess.allowed(state.value, record)
     override fun canShareRunVideo(record: RunRecord, avatar: AvatarStyle): Boolean =
         RunShareAccess.allowedVideo(state.value, record, avatar)
-    override fun exportProtectedRun(id: String, radius: Int) = ignoreJob(work {
+    override fun exportProtectedRun(id: String, radius: Int, expected: List<List<TrackPoint>>) = ignoreJob(work {
         val record = app.runs.record(id) ?: error("기록이 없습니다.")
         check(record.finishedAtMillis > 0 && record.points.isNotEmpty())
         val file = withContext(Dispatchers.IO) {
             val places = RoutePrivacy.frequentPlaces(app.runDatabase.runs().recentEndpoints().map {
                 it.runId to TrackPoint(it.sequence,it.latitude,it.longitude,it.accuracyMeters,it.recordedAtMillis,it.segment)
             })
+            check(radius > 0 && expected.isNotEmpty() && RoutePrivacy.checkedSegments(record.points, radius, places) == expected) {
+                "보호 범위가 바뀌었어요. 공개 지점을 다시 확인해 주세요."
+            }
             GpxCache.createProtected(app.cacheDir, record, radius, places)
         }
         check(app.runs.record(id)?.points == record.points)
@@ -949,6 +965,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
                 mutateLocalProfile { it.copy(name = requested.nickname) }
                 mutableState.update { it.copy(signedIn = true, communityUid = acknowledgedUid,
                     communityProfileConnection = if (firebaseMode) firebaseRooms.profileConnectionState.value else it.communityProfileConnection,
+                    singleRunSharing = app.sharingPreference.onceFor(acknowledgedUid),
                     sharingPreferenceEnabled = app.sharingPreference.enabledFor(acknowledgedUid),
                     communityGuest = if (expectedBackend == CommunityBackend.FIREBASE || createdHttpGuest) true else it.communityGuest,
                     publicLocation = if (createdHttpGuest) false else it.publicLocation,
@@ -1209,7 +1226,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
                 val stillMember = it.openedRoomId.isBlank() || snapshot.crews.any { r -> r.id == openedId && r.joined } || visibleParties.any { r -> r.id == openedId && r.joined }
                 val profileUi = if (identityChanged) UnifiedProfileUi(savedSerial = it.unifiedProfile.savedSerial,
                     connectedSerial = it.unifiedProfile.connectedSerial, connecting = it.unifiedProfile.connecting) else it.unifiedProfile
-                it.copy(communityProfileConnection = firebaseRooms.profileConnectionState.value, sharingPreferenceEnabled = app.sharingPreference.enabledFor(accepted), profile = wallet.read(), crews = snapshot.crews.map { crew -> crew.copy(isDj = it.crews.any { old -> old.id == crew.id && old.isDj }) }, parties = visibleParties, crewPartiesError = scopedError,
+                it.copy(communityProfileConnection = firebaseRooms.profileConnectionState.value, singleRunSharing = app.sharingPreference.onceFor(accepted),
+                    sharingPreferenceEnabled = app.sharingPreference.enabledFor(accepted), profile = wallet.read(), crews = snapshot.crews.map { crew -> crew.copy(isDj = it.crews.any { old -> old.id == crew.id && old.isDj }) }, parties = visibleParties, crewPartiesError = scopedError,
                     signedIn = snapshot.signedIn, communityGuest = true, communityUid = accepted,
                     unifiedProfile = if (unchangedProfileOperation) profileUi.copy(connectedNickname = snapshot.nickname, connectedNicknameKey = snapshot.nicknameKey) else profileUi,
                     sharingConsentRunId = if (identityChanged) null else it.sharingConsentRunId,

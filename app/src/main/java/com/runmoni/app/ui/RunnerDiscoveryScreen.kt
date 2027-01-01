@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -282,7 +283,8 @@ internal fun RunnerSharingConsent(state: AppState, actions: AppActions) {
                 Text("러닝 중 닉네임·미니미와 약 100m 단위 위치를 다른 연결 사용자에게 보여줘요. 정확한 GPS 경로와 포인트는 공유하지 않아요.")
                 listOf(true,false).forEach { single ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .toggleable(once == single,role = Role.RadioButton) { once = single },
+                        .testTag(if (single) "sharing_once" else "sharing_always")
+                        .selectable(once == single, role = Role.RadioButton) { once = single },
                         verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(once == single, null)
                         Text(if (!single) "이 계정으로 매번 공유" else if (state.activeRun.id.isBlank()) "다음 야외 러닝 한 번만" else "이번 러닝만")
@@ -290,7 +292,7 @@ internal fun RunnerSharingConsent(state: AppState, actions: AppActions) {
                 }
                 Text("일시정지·종료하면 전송을 멈춰요. 연결이 끊기면 이전 위치가 최장 75초 남을 수 있어요.")
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(adult, role = Role.Checkbox, onValueChange = { adult = it }),
+                    .testTag("sharing_adult_consent").toggleable(adult, role = Role.Checkbox, onValueChange = { adult = it }),
                     verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(adult, onCheckedChange = null)
                     Text("성인이며 위치 공개에 동의해요.", Modifier.weight(1f))

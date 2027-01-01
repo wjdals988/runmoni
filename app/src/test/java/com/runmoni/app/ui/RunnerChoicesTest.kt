@@ -1,12 +1,36 @@
 package com.runmoni.app.ui
 
 import com.runmoni.app.domain.*
+import com.runmoni.app.avatar.RaceFinish
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Test
 
 class RunnerChoicesTest {
+    @Test fun closetPreservesLegacyNamesAndRestoresStudioWithoutRevivingExpiredSeason() {
+        val old = requireNotNull(ClosetLook.decode("25:10:8"))
+        assertEquals("25:10:8", old.key)
+        val studio = StudioLook(4, 2, RaceFinish(3, "007", 6))
+        val look = old.copy(studio = studio)
+        assertEquals(look, ClosetLook.decode(look.key))
+        assertEquals(studio, look.resolved(LocalDate.of(2027, 7, 8)))
+        assertEquals(studio.copy(gear = studio.gear.copy(edition = 0)), look.resolved(LocalDate.of(2027, 9, 8)))
+        assertEquals(look.studio, look.shuffled(true, false, false).studio)
+        assertEquals(0, look.shuffled(false, true, true).studio.gear.edition)
+        for (key in listOf("25:10:8:1", "25:10:8:5:0:1:007:6", "25:10:8:0:0:0:1234:6", "25:10:8:0:0:0::99"))
+            assertNull(ClosetLook.decode(key))
+    }
+
+    @Test fun sharingAfterStartIsDistinctFromLiveSharing() {
+        val idle = AppState()
+        assertEquals("지금 공유 전 → 출발 후 공유 안 함", idle.partyLocationLabel())
+        val enabled = idle.copy(sharingPreferenceEnabled = true)
+        assertEquals("지금 공유 전 → 출발 후 매번", enabled.partyLocationLabel())
+        assertEquals("지금 공유 전 → 출발 후 이번만", enabled.copy(singleRunSharing = true).partyLocationLabel())
+        assertEquals("지금 공유 중 → 출발 후 매번", enabled.copy(publicLocation = true).partyLocationLabel())
+    }
+
     @Test fun tenShufflesKeepPinnedAccessoriesAndChangeOnlyUnlockedItems() {
         val initial = ClosetLook(25, 10, 8)
         var worn = initial

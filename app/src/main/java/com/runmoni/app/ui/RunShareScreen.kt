@@ -132,7 +132,19 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     val content = remember(record) { RunShareContent.from(record) }
     var unprotected by remember(record.id) { mutableStateOf(false) }
     val radius = if (unprotected) 0 else session.radius.intValue
-    val preparedRoute = protectedCourse(record,radius)
+    val app = context.applicationContext as com.runmoni.app.RunmoniApplication
+    var refresh by remember(record.id) { mutableIntStateOf(0) }
+    val history by app.runs.records.collectAsState()
+    var reviewedHistory by remember(record.id) { mutableStateOf(history) }
+    LaunchedEffect(history) {
+        if (reviewedHistory != history && draft.showRoute) {
+            editRevision++
+            draft = draft.copy(showRoute = false)
+            message = "기록이 바뀌었어요. 코스 보호 범위를 확인하고 다시 켜 주세요."
+        }
+        reviewedHistory = history
+    }
+    val preparedRoute = key(refresh) { protectedCourse(record,radius) }
     val outline = preparedRoute?.outline
     val normalized = draft.normalized().copy(showRoute = draft.showRoute && outline != null)
     val includedName = if (normalized.showName) RunShareText.clean(runnerName, 32) else ""
@@ -245,10 +257,22 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         // These immutable values describe the exact preview, not a later selection.
         val summary = content?.let {
             val title = if (it.indoor) "runmoni · 실내 러닝" else "runmoni"
-            if (it.timeOnly) "$title · ${it.duration}" else "$title · ${it.distance} km · ${it.duration} · ${it.pace} /km"
+            val time = if (it.watchElapsed) "${it.timeLabel} ${it.duration}" else it.duration
+            if (it.timeOnly) "$title · $time" else "$title · ${it.distance} km · $time · ${it.pace} /km"
         }.orEmpty()
         exportJob = scope.launch {
             try {
+                if (normalized.showRoute) {
+                    val fresh = computeProtection(app, record, radius)
+                    if (!stillCurrent()) return@launch
+                    if (fresh.failed || fresh.segments != preparedRoute?.segments || history != app.runs.records.value) {
+                        refresh++
+                        editRevision++
+                        draft = draft.copy(showRoute = false)
+                        operationError = "위치 보호 범위를 다시 확인하고 코스를 켜 주세요."
+                        return@launch
+                    }
+                }
                 if (toGallery) {
                     if (!stillCurrent()) return@launch
                     imageStore.save(snapshot, isCurrent = ::stillCurrent)
@@ -320,7 +344,7 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         }, onSave = { export(true) }, onShare = { export(false) }, onBack = onBack,
         previewDescription = preview?.input?.let { frame ->
             val run = frame.content
-            listOf("공유 이미지 미리보기", if (run.timeOnly) (if (run.indoor) "실내 러닝 " else "러닝 시간 ") + run.duration else "거리 ${run.distance} km, 러닝 시간 ${run.duration}, 평균 페이스 ${run.pace} /km",
+            listOf("공유 이미지 미리보기", if (run.timeOnly) (if (run.indoor && !run.watchElapsed) "실내 러닝 " else "${run.timeLabel} ") + run.duration else "거리 ${run.distance} km, ${run.timeLabel} ${run.duration}, 평균 페이스 ${run.pace} /km",
                 run.date.takeIf { frame.draft.showDate }, frame.name.takeIf { it.isNotBlank() },
                 "경로 윤곽 포함".takeIf { frame.route != null },
                 frame.draft.caption.takeIf { it.isNotBlank() })

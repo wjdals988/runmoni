@@ -1,5 +1,7 @@
 package com.runmoni.app.ui
 
+import com.runmoni.app.data.coach
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -257,7 +259,9 @@ private fun RunRecordPageContent(
                         CoachSummary(record)
                         insights?.let { PaceExplorer(record, analysis, it) }
                     }
-                    analysis.halfPace?.let { RunRecordHalfPace(it, Modifier.padding(horizontal = gutter)) }
+                    if (!rememberJournal().prefs.coach(record.id).custom) {
+                        analysis.halfPace?.let { RunRecordHalfPace(it, Modifier.padding(horizontal = gutter)) }
+                    }
 
                     val fastest = analysis.fastestSplits.firstOrNull()
                     val firstSplit = analysis.splits.firstOrNull()
@@ -421,9 +425,9 @@ private fun RunRecordPageContent(
                                     style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
                             }
                             HorizontalDivider(color = RunmoniColors.Line)
-                            if (hasRoute) ProtectedGpxControl(record, enabled = hasRecordId && !operationBusy) { radius ->
+                            if (hasRoute) ProtectedGpxControl(record, enabled = hasRecordId && !operationBusy) { radius, expected ->
                                 if (pageAlive && latestContext === confirmationContext && record.id == latestRecordId &&
-                                    !latestBusy && latestActions.canShareRun(record)) latestActions.exportProtectedRun(record.id, radius)
+                                    !latestBusy && latestActions.canShareRun(record)) latestActions.exportProtectedRun(record.id, radius, expected)
                             }
                             TextButton(shape = RunmoniShapes.Action, onClick = exportAction, enabled = hasRecordId && record.points.isNotEmpty() && !operationBusy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("export_run").recordActionSnapshot(exportAction)) {

@@ -22,6 +22,39 @@ class CommunityRoomsTest : RunmoniDesignTestBase() {
     private val party = Party("open-party", crew.id, "주말 원격 5K", PartyKind.REMOTE,
         System.currentTimeMillis() + 3600000, distanceKm = 5.0, capacity = 10, participantCount = 2)
 
+    @Test fun gatheringShowsLocationScopeBeforeChatAndClosesPreparationAtDeadline() {
+        val start = 1_800_000_000_000L
+        val now = mutableLongStateOf(start - PARTY_MEETING_WINDOW - 60_000L)
+        val local = party.copy(kind = PartyKind.LOCAL, title = "한강 저녁 5K", joined = true,
+            startsAtMillis = start, meetingLabel = "공원 2번 입구")
+        val state = mutableStateOf(AppState(signedIn = true, crews = listOf(crew.copy(joined = true)),
+            parties = listOf(local), sharingPreferenceEnabled = true, singleRunSharing = true))
+        val actions = RunmoniUiTest.FakeActions(state)
+        compose.setContent {
+            CompositionLocalProvider(LocalPartyWallClock provides { now.longValue }) {
+                ViewportBox(Viewport(390)) { RunmoniTheme { PartyDialog(state.value, local, actions) {} } }
+            }
+        }
+        val copy = compose.onNodeWithTag("party_copy_meeting")
+        copy.assertDoesNotExist()
+        compose.runOnIdle { now.longValue = start - PARTY_MEETING_WINDOW }
+        copy.assertIsEnabled()
+        val prepare = compose.onNodeWithTag("party_prepare")
+        val chat = compose.onNodeWithTag("open_party_chat")
+        assertTrue(prepare.getUnclippedBoundsInRoot().top < chat.getUnclippedBoundsInRoot().top)
+        val scope = compose.onNodeWithTag("party_location_scope")
+        scope.performScrollTo().assertTextEquals("지금 공유 전 → 출발 후 이번만")
+        compose.onNodeWithTag("party_location_settings").performScrollTo().performClick()
+        scope.assertTextEquals("지금 공유 전 → 출발 후 공유 안 함")
+        compose.runOnIdle {
+            assertEquals(listOf(false), actions.locationChanges)
+            now.longValue = start + PARTY_MEETING_WINDOW
+        }
+        copy.assertDoesNotExist()
+        prepare.assertDoesNotExist()
+        chat.assertExists()
+    }
+
     @Test fun joinedRunnerCanPrepareUpcomingPartyInCalendar() {
         val now = mutableLongStateOf(1_800_000_000_000L)
         val local = party.copy(kind = PartyKind.LOCAL, title = "한강 저녁 5K", joined = true,

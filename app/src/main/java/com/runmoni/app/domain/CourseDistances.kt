@@ -8,21 +8,29 @@ import kotlin.math.abs
  * and both ghost clocks. A pause or an implausible edge must never be patched by interpolation.
  */
 internal object CourseDistances {
-    fun from(record: RunRecord): DoubleArray? {
+    fun from(record: RunRecord, splitSegments: Boolean = false): DoubleArray? {
         val points = record.points
         if (points.size < 2 || !record.distanceMeters.isFinite() || record.distanceMeters <= 0.0) return null
-        val engine = RunEngine()
+        var engine = RunEngine()
+        var offset = 0.0
         val corrected = DoubleArray(points.size)
         val raw = DoubleArray(points.size)
         var origin = 0
         for (i in points.indices) {
             val point = points[i]
+            if (splitSegments && i > 0 && point.segment != points[i - 1].segment) {
+                engine = RunEngine()
+                origin = i
+                offset = corrected[i - 1]
+                corrected[i] = offset
+                raw[i] = raw[i - 1]
+            }
             engine.tick(point.recordedAtMillis, true)
             engine.addPoint(point)
             if (engine.segment != 0) return null
-            if (i == 0) continue
+            if (i == origin) continue
             raw[i] = raw[i - 1] + distance(points[i - 1], point)
-            corrected[i] = engine.distanceMeters
+            corrected[i] = offset + engine.distanceMeters
             if (corrected[i] == corrected[origin]) continue
             // Use the same anchor and radial distance as the recorder's split crossing.
             // A backwards wobble must not let the clock count a boundary twice.

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.data.LocalCourses
 import com.runmoni.app.data.TurnStore
+import com.runmoni.app.data.coach
 import com.runmoni.app.domain.*
 import kotlinx.coroutines.*
 import kotlin.math.roundToInt
@@ -41,12 +42,14 @@ internal fun CourseSheet(state: AppState, actions: AppActions, store: TurnStore,
     var mode by remember { mutableStateOf(Source.LIBRARY) }
     var selected by remember { mutableStateOf(initial?.source.orEmpty()) }
     var draft by remember { mutableStateOf(emptyList<TrackPoint>()) }
+    var sections by remember { mutableStateOf(emptyList<TurnRoute>()) }
     var imported by remember { mutableStateOf<TurnRoute?>(null) }
     var reversed by remember { mutableStateOf(initial?.kind == TurnKind.REVERSE) }
     var warn by remember { mutableStateOf(initial?.preview ?: true) }
     var save by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var alignGoal by remember { mutableStateOf(false) }
+    var speak by remember { mutableStateOf(journal.prefs.coach().speakTurn) }
     var voice by remember { mutableStateOf(state.voiceGuidance) }
     var vibrate by remember { mutableStateOf(state.lapVibration) }
     var busy by remember { mutableStateOf(false) }
@@ -75,16 +78,18 @@ internal fun CourseSheet(state: AppState, actions: AppActions, store: TurnStore,
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !busy) {
             imported = null
+            sections = emptyList()
             error = null
             busy = true
             scope.launch {
                 try {
-                    imported = withContext(Dispatchers.IO) {
+                    sections = withContext(Dispatchers.IO) {
                         require(uri.scheme == ContentResolver.SCHEME_CONTENT)
-                        requireNotNull(context.contentResolver.openInputStream(uri)).use { CourseGpx.read(it) }
+                        requireNotNull(context.contentResolver.openInputStream(uri)).use { CourseGpx.sections(it) }
                     }
+                    imported = sections.singleOrNull()
                 } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { error = "파일을 읽지 못했어요. 경로가 하나로 이어진 UTF-8 GPX인지 확인하세요." }
+                catch (_: Exception) { error = "파일을 읽지 못했어요. 100 m 이상 구간이 있는 UTF-8 GPX인지 확인하세요." }
                 finally { busy=false }
             }
         }
@@ -158,12 +163,14 @@ internal fun CourseSheet(state: AppState, actions: AppActions, store: TurnStore,
                         choose(id)
                         draft = emptyList()
                         imported = null
+                        sections = emptyList()
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { error = "기기 저장 공간과 코스 수를 확인하세요." }
                     finally { busy = false }
                 }
             } else if (chosen != null && chosen.valid()) {
                 if (save) store.save(chosen,title)
+                if(speak!=journal.prefs.coach().speakTurn) journal.prefs.edit().putString("coach.",journal.prefs.coach().copy(speakTurn=speak).encode()).apply()
                 if (voice != state.voiceGuidance) actions.setVoiceGuidance(voice)
                 if (vibrate != state.lapVibration) actions.setLapVibration(vibrate)
                 if (alignGoal && matchingGoal != null) actions.setRunGoal(matchingGoal)
@@ -240,7 +247,17 @@ internal fun CourseSheet(state: AppState, actions: AppActions, store: TurnStore,
                 if (!busy) try { picker.launch(arrayOf("*/*")) }
                 catch (_: android.content.ActivityNotFoundException) { error="파일을 선택할 앱이 없어요." }
             }
-            Text("UTF-8 · 최대 2 MB · 12,000점 · 트랙 한 구간 또는 경로 하나. 지점 간격은 최대 5 km예요.",
+            if (sections.size > 1) {
+                Text("사용 가능한 ${sections.size}개 구간 중 하나를 선택하세요.", style = MaterialTheme.typography.titleMedium)
+                SmallNote("중단되거나 가려진 구간은 이어 붙이지 않아요.")
+                sections.forEachIndexed { index, path ->
+                    ValueRow("${index + 1}구간 · ${distance(path.progress.last())} km",
+                        if (imported === path) "선택됨" else "미리보기", "gpx_section_$index") {
+                        if (!busy) imported = path
+                    }
+                }
+            }
+            Text("UTF-8 · 최대 2 MB · 12,000점 · 트랙 하나에서 최대 128구간 또는 경로 하나. 지점 간격은 최대 5 km예요.",
                 style=MaterialTheme.typography.bodyMedium,color=RunmoniColors.Muted)
         }
         if (building) {
@@ -269,8 +286,10 @@ internal fun CourseSheet(state: AppState, actions: AppActions, store: TurnStore,
                     style=MaterialTheme.typography.bodyMedium)
                 if (matchingGoal != null && state.plannedRunGoal != matchingGoal)
                     ToggleRow("러닝 목표도 맞추기",if (alignGoal) "${matchingGoal.label}로 설정" else "기존 러닝 목표 유지",alignGoal,{alignGoal=it})
-                ToggleRow("이탈 알림","코스에서 50 m 이상 벗어난 상태가 이어질 때",warn,{warn=it})
+                Text("코스 안내  ·  "+turnOutput(voice,speak,vibrate))
+                ToggleRow("이탈·방향 알림","50 m 초과 이탈 또는 지속적인 역방향 이동",warn,{warn=it})
                 ToggleRow("음성 안내","러닝 전체에 적용",voice,{voice=it})
+                ToggleRow("반환 음성","왕복과 코스 안내에 적용",speak,{speak=it},voice)
                 ToggleRow("진동","랩과 코스에 적용",vibrate,{vibrate=it})
                 ToggleRow("홈과 위젯에 저장",store.favorite()?.let { "‘${store.alias()}’ 설정 교체" } ?: "저장 코스로 빠르게 준비",save,{save=it})
                 if (store.favorite()?.source == selected) TextButton({store.save(null,"")}) { Text("홈과 위젯에서 해제") }

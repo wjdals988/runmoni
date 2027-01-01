@@ -56,6 +56,15 @@ internal object Treadmill {
         val calories: String? = null, val heart: String? = null, val incline: String? = null,
         val confirmUnit: Boolean = false) {
         val count get() = listOfNotNull(time,distance,calories,heart,incline).size
+        fun fillBlanks(next: Reading) = Reading(
+            time = time ?: next.time,
+            distance = distance ?: next.distance,
+            miles = if (distance != null) miles else next.miles,
+            calories = calories ?: next.calories,
+            heart = heart ?: next.heart,
+            incline = incline ?: next.incline,
+            confirmUnit = if (distance != null) confirmUnit else next.confirmUnit,
+        )
     }
 
     // Retain only unambiguous evidence. If two passes disagree on a field

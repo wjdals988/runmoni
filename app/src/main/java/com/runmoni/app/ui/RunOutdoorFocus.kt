@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.runmoni.app.ui
+import com.runmoni.app.data.coach
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -102,13 +103,12 @@ internal fun OutdoorRunPanel(
         }
 
         val round = journal.prefs.contains("turn.plan.${run.id}")
-        TurnLive(run,avatar,locked)
-        CoachLive(run,locked,avatar)
+        val mixed = journal.prefs.coach(run.id).custom
         if (stage != null) {
             LiveStage(stage, avatar, run.phase == RunPhase.RUNNING)
         } else if (interval != null && progress != null && timingInterval) {
             OutdoorIntervalTiming(run, interval, progress)
-        } else if (!round) {
+        } else if (!round && !mixed) {
             if (progress?.stage == RunIntervalStage.COMPLETE) Text("인터벌 완료 · 기록 계속", color = RunmoniTrack.Detail,
                 style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("outdoor_interval_stage"))
             Text("거리", color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelSmall)
@@ -120,12 +120,14 @@ internal fun OutdoorRunPanel(
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-            if (round || timingInterval || stage != null) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style)
+            if (mixed || round || timingInterval || stage != null) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style)
             Text("시간 ${duration(run.activeDurationMillis)}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_duration"))
             Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_pace"))
         }
+        TurnLive(run,avatar,locked)
+        CoachLive(run,locked,avatar)
     }
 }
 

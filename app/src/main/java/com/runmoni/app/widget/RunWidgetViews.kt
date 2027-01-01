@@ -107,8 +107,31 @@ internal object RunWidgetViews {
                 yield(confirmation(context, snapshot.runId, actions.confirmation, content))
                 yield(confirmation(context, snapshot.runId, actions.confirmation))
             }
+            // The second tap at the same position cancels. A stale tap cannot save a new run.
+            if (widthDp >= 96 && heightDp >= 48 && snapshot != null && actions.live != null &&
+                actions.showsRunControls(content) && (!directFinish || heightDp <= maxStripHeight)) {
+                if (widthDp >= 208 && actions.confirmation == null)
+                    yield(compactControls(context, snapshot, content, actions, heightDp, true, true))
+                yield(compactControls(context, snapshot, content, actions, heightDp, true))
+                if (heightDp >= 80) yield(compactControls(context, snapshot, content, actions, heightDp, false, stacked = true))
+                yield(compactControls(context, snapshot, content, actions, heightDp, false))
+            }
             if (widthDp >= 240 && actions.training == null && actions.savedRunId != null && actions.start != null)
                 yield(receipt(context, actions.savedRunId, actions.start))
+            if (isIdle(snapshot) && !actions.needsApp && actions.start != null && actions.training == null &&
+                actions.savedRunId != null && widthDp >= 96 && heightDp >= 48) {
+                // A saved receipt must not force an app visit before the next run.
+                yield(strip(context, snapshot, false, actions, heightDp, showBody = false).apply {
+                    setViewPadding(R.id.run_widget_panel, 0, 0, 0, 0)
+                    setImageViewResource(R.id.run_widget_open, R.drawable.run_widget_save_icon)
+                    setContentDescription(R.id.run_widget_open, "저장 완료 · 결과 보기")
+                    setViewVisibility(R.id.widget_second, View.VISIBLE)
+                    setImageViewResource(R.id.widget_second, R.drawable.run_widget_resume_icon)
+                    setContentDescription(R.id.widget_second, context.getString(R.string.run_widget_start))
+                    setOnClickPendingIntent(R.id.widget_second, RunWidgetIntents.pending(context,
+                        RunWidgetTap(RunWidgetOperation.START, "", actions.start)))
+                })
+            }
             // Active, saved, interrupted and blocked sessions retain the safety controls.
             if (face != null && isIdle(snapshot) && snapshot?.blocked != true && snapshot?.finishing != true &&
                 actions.status(context) == null && actions.confirmation == null && widthDp >= 96 && heightDp >= 48) {
@@ -223,6 +246,41 @@ internal object RunWidgetViews {
             val status = actions.status(context) ?: description(content, footer(snapshot, compact = true), idle)
             setContentDescription(R.id.run_widget_open, context.getString(R.string.run_widget_action_summary, label, status))
             setOnClickPendingIntent(R.id.run_widget_open, action)
+        }
+
+    private fun compactControls(context: Context, run: RunWidgetSnapshot, content: RunWidgetContent,
+                                actions: RunWidgetActions, height: Int, showTime: Boolean, distance: Boolean = false, stacked: Boolean = false): RemoteViews =
+        strip(context, run, true, actions, height, showDistance = distance, showBody = showTime).apply {
+            setViewVisibility(R.id.widget_second, View.VISIBLE)
+            val density = context.resources.displayMetrics.density
+            val pad = (minOf(4f, (height - 48) / 2f) * density).toInt()
+            setViewPadding(R.id.run_widget_panel, 0, pad, 0, pad)
+            val token = actions.confirmation ?: requireNotNull(actions.live)
+            fun bind(view: Int, icon: Int, label: String, operation: RunWidgetOperation?) {
+                setImageViewResource(view, icon)
+                setContentDescription(view, "$label · ${content.duration} · ${content.distance}")
+                setOnClickPendingIntent(view, if (operation == null) open(context, run) else
+                    RunWidgetIntents.pending(context, RunWidgetTap(operation, run.runId, token)))
+            }
+            val confirming = actions.confirmation != null
+            if (stacked) {
+                setViewVisibility(R.id.widget_caption, View.VISIBLE)
+                setTextViewText(R.id.widget_caption, if (confirming) "마칠까요?" else content.duration)
+            }
+            setTextViewText(R.id.run_widget_duration, if (confirming) "마칠까요?" else content.duration)
+            setContentDescription(R.id.run_widget_root, if (confirming) "마치고 저장할까요?" else content.title)
+            if (!showTime) setViewVisibility(R.id.run_widget_metrics, View.GONE)
+            if (confirming) {
+                bind(R.id.run_widget_open, R.drawable.run_widget_save_icon, "마치고 저장", RunWidgetOperation.FINISH)
+                bind(R.id.widget_second, R.drawable.run_widget_cancel_icon, "종료 취소", RunWidgetOperation.CANCEL_FINISH)
+            } else {
+                if (content.control == RunWidgetControl.PAUSE)
+                    bind(R.id.run_widget_open, R.drawable.run_widget_pause_icon, "러닝 일시정지", RunWidgetOperation.PAUSE)
+                else if (actions.resumeNeedsApp)
+                    bind(R.id.run_widget_open, R.drawable.run_widget_resume_in_app_icon, "앱에서 재개", null)
+                else bind(R.id.run_widget_open, R.drawable.run_widget_resume_icon, "러닝 재개", RunWidgetOperation.RESUME)
+                bind(R.id.widget_second, R.drawable.run_widget_stop_icon, "종료 확인", RunWidgetOperation.ASK_FINISH)
+            }
         }
 
     private fun confirmation(context: Context, id: String, token: String? = null, metrics: RunWidgetContent? = null) = actionPair(context,
@@ -349,6 +407,8 @@ internal object RunWidgetViews {
         val gutter = (4 * density).roundToInt()
         val vertical = (minOf(4f, (heightDp - 48) / 2f) * density).toInt()
         return RemoteViews(context.packageName, R.layout.run_widget_strip).apply {
+            setViewVisibility(R.id.widget_second, View.GONE)
+            setViewVisibility(R.id.widget_caption, View.GONE)
             setViewPadding(R.id.run_widget_panel, gutter, vertical, gutter, vertical)
             setContentDescription(R.id.run_widget_root, summary)
             setViewVisibility(R.id.run_widget_brand_icon, if (idle && showBody) View.VISIBLE else View.GONE)

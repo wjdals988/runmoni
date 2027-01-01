@@ -35,7 +35,7 @@ interface AppActions {
     fun setVoiceGuidance(enabled: Boolean)
     fun setLapPaceGuidance(enabled: Boolean) {}
     fun setLapVibration(enabled: Boolean) {}
-    fun prepareParty(goal: RunGoal) {}
+    fun prepareParty(goal: RunGoal, partyId: String? = null) {}
     fun restorePreParty() {}
     fun setRunGoal(goal: RunGoal?) {}
     fun planOutdoor(plan: OutdoorTraining?) {}
@@ -61,7 +61,7 @@ interface AppActions {
     fun deleteRun(id: String)
     suspend fun saveRunReflection(id: String, reflection: RunReflection?): Boolean = false
     fun exportRun(id: String)
-    fun exportProtectedRun(id: String, radius: Int) {}
+    fun exportProtectedRun(id: String, radius: Int, expected: List<List<TrackPoint>>) {}
     fun canShareRun(record: RunRecord): Boolean = false
     fun canShareRunVideo(record: RunRecord, avatar: AvatarStyle): Boolean = canShareRun(record)
     fun configureServer(url: String)

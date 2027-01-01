@@ -15,27 +15,51 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.runmoni.app.domain.*
+import com.runmoni.app.avatar.RaceFinish
+import java.time.LocalDate
 
-/** Save just the three visible pieces. Gender, owned items, points and old layers stay intact. */
-internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int) {
-    constructor(avatar: AvatarStyle) : this(avatar.runningSet.costume, avatar.runningHeadwear.id, avatar.goggles.id)
+/** Three-part keys (and their existing names) remain valid for the default studio look. */
+internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int, val studio: StudioLook = StudioLook()) {
+    constructor(avatar: AvatarStyle, studio: StudioLook = StudioLook()) :
+        this(avatar.runningSet.costume, avatar.runningHeadwear.id, avatar.goggles.id, studio)
 
-    val key get() = "$costume:$hat:$glasses"
+    val key get() = "$costume:$hat:$glasses" + if (studio == StudioLook()) "" else with(studio) {
+        ":$scene:$pet:${gear.shoe}:${gear.bib}:${gear.edition}"
+    }
+
+    fun resolved(date: LocalDate = LocalDate.now()): StudioLook {
+        val edition = studio.gear.edition
+        return if (edition > 4 && edition != RaceFinish.season(date))
+            studio.copy(gear = studio.gear.copy(edition = 0))
+        else studio
+    }
+
     fun preview(base: AvatarStyle) = base.copy(costume = costume, headwear = hat, eyewear = glasses)
 
     fun shuffled(holdCostume: Boolean, holdHat: Boolean, holdGoggles: Boolean) = ClosetLook(
         if (holdCostume) costume else RunningSet.entries.filter { it.costume != costume }.random().costume,
         if (holdHat) hat else RunningHeadwear.entries.filter { it.id != hat }.random().id,
         if (holdGoggles) glasses else RunningGoggles.entries.filter { it.id != glasses }.random().id,
+        if (holdCostume) studio else studio.copy(gear = studio.gear.copy(edition = 0)),
     )
 
     companion object {
         fun decode(key: String): ClosetLook? {
-            val ids = key.split(':').map { it.toIntOrNull() ?: return null }
-            if (ids.size != 3 || RunningSet.entries.none { it.costume == ids[0] } ||
+            val fields = key.split(':')
+            if (fields.size != 3 && fields.size != 8) return null
+            val ids = fields.take(3).map { it.toIntOrNull() ?: return null }
+            if (RunningSet.entries.none { it.costume == ids[0] } ||
                 RunningHeadwear.entries.none { it.id == ids[1] } ||
                 RunningGoggles.entries.none { it.id == ids[2] }) return null
-            return ClosetLook(ids[0], ids[1], ids[2])
+            val studio = if (fields.size == 3) StudioLook() else {
+                val scene = fields[3].toIntOrNull()?.takeIf { it in 0..4 } ?: return null
+                val pet = fields[4].toIntOrNull()?.takeIf { it in 0..2 } ?: return null
+                val shoe = fields[5].toIntOrNull()?.takeIf { it in 0..4 } ?: return null
+                val bib = fields[6].takeIf { it.length <= 3 && it.all { c -> c in '0'..'9' } } ?: return null
+                val edition = fields[7].toIntOrNull()?.takeIf { it in RaceFinish.names.indices } ?: return null
+                StudioLook(scene, pet, RaceFinish(shoe, bib, edition))
+            }
+            return ClosetLook(ids[0], ids[1], ids[2], studio)
         }
     }
 }
@@ -98,12 +122,13 @@ internal fun ClosetLibrarySheet(
             confirmButton = { TextButton({ library.rename(look,label); editing = null }) { Text("저장") } },
             dismissButton = { TextButton({ editing = null }) { Text("취소") } })
     }
-    val current = ClosetLook(avatar)
+    val current = ClosetLook(avatar, rememberJournal().prefs.look())
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = RunmoniColors.Cream) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = pageGutter()),
             contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 Text("이 기기에 저장한 코디", style = MaterialTheme.typography.titleLarge)
+                SmallNote("배경·동반자·러닝화·배번호까지 저장해요. 공유할 때 배번호는 숨겨요.")
                 TextButton(enabled = current !in library.looks, onClick = { library.toggleLook(current) },
                     modifier = Modifier.testTag("closet_save_look")) {
                     Text(if (current in library.looks) "저장된 코디예요" else "지금 입은 코디 저장")
@@ -115,14 +140,21 @@ internal fun ClosetLibrarySheet(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable { onWear(look) }.testTag("closet_look_${look.key}"),
                         verticalAlignment = Alignment.CenterVertically) {
-                        MiniMi(style, Modifier.size(72.dp, 104.dp), description = null)
-                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                        val studio = look.resolved()
+                        PersonalRunner(style, Modifier.size(72.dp, 104.dp), look = studio)
+                        Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
                             Text(library.names[look.key].orEmpty().ifBlank { style.runningSet.label }, style = MaterialTheme.typography.titleSmall)
                             Text(listOfNotNull(
                                 style.runningHeadwear.takeUnless { it == RunningHeadwear.NONE }?.label,
                                 style.goggles.takeUnless { it == RunningGoggles.NONE }?.label,
                             ).joinToString(" · ").ifBlank { "기본 머리 · 고글 없음" },
                                 style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
+                            if (studio != look.studio) Text("시즌 종료 · 원래 의상으로 표시",
+                                style = MaterialTheme.typography.labelSmall, color = RunmoniColors.CoralInk)
+                            else if (studio.gear.edition != 0) Text(RaceFinish.names[studio.gear.edition],
+                                style = MaterialTheme.typography.labelSmall)
+                            if (studio.gear.bib.isNotEmpty()) Text("배번호 ${studio.gear.bib}",
+                                style = MaterialTheme.typography.labelSmall)
                             if (current == look) Text("착용 중", style = MaterialTheme.typography.labelSmall)
                         }
                     }

@@ -2,6 +2,8 @@
 
 package com.runmoni.app.ui
 
+import com.runmoni.app.data.coach
+
 import android.content.res.Configuration
 
 import androidx.compose.foundation.background
@@ -508,11 +510,14 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                     val opening = recordOpening
                     val account = state.cloud.uid
                     var preparingTraining by remember(opening) { mutableStateOf(false) }
-                    val plan = rememberJournal().lesson(selectedRecord.id)
+                    val journal = rememberJournal()
+                    val plan = journal.lesson(selectedRecord.id)
+                    val coach = journal.prefs.coach(selectedRecord.id)
+                    var confirmRepeat by remember(opening, account) { mutableStateOf(false) }
                     fun isCurrentRecord() = recordOpening === opening && selectedRecordId == selectedRecord.id &&
                         sharingRecordId == null && videoRecordId == null && latestState.openedRoomId.isBlank() && latestActions === actions &&
                         latestState.cloud.uid == account && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
-                        RunTrainingPreparation.available(latestState, selectedRecord, plan)
+                        RunTrainingPreparation.available(latestState, selectedRecord, plan, coach.custom)
                     val prepareAgain: () -> Unit = {
                         if (!preparingTraining && isCurrentRecord()) {
                             preparingTraining = true
@@ -528,6 +533,19 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                             }
                         }
                     }
+                    if (confirmRepeat) DismissibleAlertDialog({ confirmRepeat = false },
+                        title = { Text("준비 중인 훈련을 바꿀까요?") },
+                        text = { Text(if (coach.custom) "달리기 ${coach.work.label} · 회복 ${coach.rest.label} × ${coach.sets}세트로 바꿔요. 준비 화면에서 확인하고 출발하세요."
+                            else "선택한 기록의 훈련으로 바꿔요. 준비 화면에서 확인하고 출발하세요.") },
+                        confirmButton = { TextButton({ confirmRepeat = false; prepareAgain() }) { Text("다시 준비") } },
+                        dismissButton = { TextButton({ confirmRepeat = false }) { Text("취소") } })
+                    val requestRepeat: () -> Unit = {
+                        val active = latestState
+                        val replacing = if (selectedRecord.indoor != null) active.indoorGoal != null || active.indoorInterval != null
+                            else active.trainingDraft != null || active.turnPlan != null || active.plannedRunGoal != null ||
+                                active.plannedRunInterval != null || journal.prefs.coach().custom
+                        if (replacing) confirmRepeat = true else prepareAgain()
+                    }
                     RunRecordScreen(selectedRecord, recordActions, state.cloud, state.runPersistence,
                         operationBusy = state.busy,
                         onShare = {
@@ -540,7 +558,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
                         onNewlySavedMotionShown = { if (newlySavedRecordId == selectedRecord.id) newlySavedRecordId = null },
                         comparisonRecords = state.records,
                         onReplay = if (replay != null) ({ showingGhost = true }) else null,
-                        onPrepareAgain = prepareAgain.takeIf { RunTrainingPreparation.available(state, selectedRecord, plan) },
+                        onPrepareAgain = requestRepeat.takeIf { RunTrainingPreparation.available(state, selectedRecord, plan, coach.custom) },
                         onBack = ::closeRecord)
                 }
             } else {
@@ -584,6 +602,8 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
     var goalPickerOpen by rememberSaveable { mutableStateOf(false) }
     var intervalPickerOpen by rememberSaveable { mutableStateOf(false) }
     val run = state.activeRun
+    val coachConflict = state.preParty!=null || state.trainingDraft!=null || state.plannedRunInterval!=null || state.turnPlan!=null
+    val mixedActive = rememberJournal().prefs.coach(run.id).custom && (run.phase!=RunPhase.IDLE || !coachConflict)
     var locked by rememberSaveable(run.id) { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     val supportsOutdoor = run.phase != RunPhase.IDLE && run.id.isNotBlank()
@@ -675,18 +695,24 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     }
                 }
                 if (run.phase == RunPhase.IDLE) {
-                    DestinationTabs(listOf("야외","실내"),0,{ if (it == 1) selectIndoor(true) },"run_env")
+                    if(state.preParty==null) DestinationTabs(listOf("야외","실내"),0,{ if (it == 1) selectIndoor(true) },"run_env")
                     RunPreparationArtwork(state.profile.avatar, state.trainingDraft)
                 }
-                if (run.phase == RunPhase.IDLE && !persistence.finishing) {
+                if (run.phase == RunPhase.IDLE && !persistence.finishing && state.preParty!=null) {
+                    Text("크루 파티 · ${state.plannedRunGoal?.label.orEmpty()}",style=MaterialTheme.typography.titleMedium)
+                    SmallNote("개인 코스·반환과 인터벌은 이번만 제외해요.")
+                    ValueRow("파티 준비 취소", "이전 훈련 복원", "restore_previous") { actions.restorePreParty() }
+                }
+                if (run.phase == RunPhase.IDLE && !persistence.finishing && state.preParty==null) {
                     Column(verticalArrangement = Arrangement.spacedBy(RunmoniLayout.TightGap)) {
                         TrainingPlanRow(state, actions)
                         NextRunShoeRow(state.records)
                         ValueRow("러닝 목표",state.plannedRunGoal?.label ?: "설정 안 함","choose_run_goal") { goalPickerOpen = true }
-                        if (state.preParty == null) TurnSetupRow(state,actions)
+                        TurnSetupRow(state,actions)
                         ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
                             ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
-                        CoachRow(state.trainingDraft!=null || state.plannedRunInterval!=null || state.turnPlan!=null)
+                        CoachRow(coachConflict)
+                        if(mixedActive) SmallNote("자동 정지 제외 · 회복 중에도 시간은 흐릅니다")
                         if (state.trainingDraft == null) RunTrainingPresets(state, actions)
                     }
                 }
@@ -729,7 +755,6 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     RunSecondaryMetrics(run, speedKmh, onTrack = false)
                     accuracy?.let { SmallNote(if (run.alternativeFix) "대체 위치 정확도 ±${it.toInt()}m" else "GPS 정확도 ±${it.toInt()}m") }
                 }
-                if (run.phase == RunPhase.IDLE && state.preParty != null) ValueRow("파티 준비 취소", "이전 훈련 복원", "restore_previous") { actions.restorePreParty() }
                 if (run.phase == RunPhase.IDLE) RunSharingPreparation(state, actions, onProfile)
                 else if (state.publicLocation || state.sharingPreferenceEnabled) {
                     TextButton({actions.setPublicLocation(false)},enabled=!state.sharing.busy) {
@@ -775,9 +800,9 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         Spacer(Modifier.width(8.dp))
                         Text("홈 화면에 러닝 위젯 추가")
                     }
-                    Text("위치가 준비되면 위젯에서 바로 시작해요. 넓은 위젯에서 마치고 저장할 수 있어요.",
+                    Text("위치가 준비되면 위젯에서 바로 시작해요. 기록 중에는 일시정지·재개와 종료 후 저장도 가능해요.",
                         style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
-                    if (run.interval != null || state.plannedRunInterval != null || state.trainingDraft?.lesson == OutdoorLesson.REPEATS ||
+                    if (mixedActive || run.interval != null || state.plannedRunInterval != null || state.trainingDraft?.lesson == OutdoorLesson.REPEATS ||
                         rememberJournal().lesson(run.id)?.lesson == OutdoorLesson.REPEATS) {
                         SmallNote("인터벌에서는 회복 시간을 재기 위해 자동 일시정지를 사용하지 않아요.")
                     } else {
@@ -814,8 +839,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                 } else if (run.phase == RunPhase.IDLE) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         RunStartLocation(state.locationAccess, actions, Modifier.heightIn(min = 32.dp))
-                        CountdownStarter(!persistence.blocksNewRun && !(persistence.saving && persistence.issue!=null), actions::startRun) { begin ->
-                        Button(onClick = begin,
+                        Button(onClick = actions::startRun,
                             colors = ButtonDefaults.buttonColors(containerColor = RunCoral, contentColor = Color.Black),
                             enabled = !persistence.blocksNewRun && !(persistence.saving && persistence.issue != null),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("start_run"),
@@ -823,7 +847,6 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                             Icon(Icons.Outlined.PlayArrow, null)
                             Spacer(Modifier.width(8.dp))
                             Text("러닝 시작", style = MaterialTheme.typography.titleMedium)
-                        }
                         }
                     }
                 } else AdaptiveActions(

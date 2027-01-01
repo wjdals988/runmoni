@@ -10,6 +10,18 @@ internal fun SharedPreferences.stage(id:String):MixedStage {
 }
 internal fun SharedPreferences.autoTimes(id:String) = getString("auto.$id",null).orEmpty().split(',').mapNotNull { it.toLongOrNull() }
 
+internal data class CoachStageRecord(val index:Int,val meters:Double,val millis:Long)
+
+internal fun SharedPreferences.coachStages(id:String):List<CoachStageRecord> =
+    getString("stages.$id",null).orEmpty().split(';').mapNotNull { raw ->
+        val fields=raw.split(',')
+        if(fields.size!=3) return@mapNotNull null
+        val index=fields[0].toIntOrNull() ?: return@mapNotNull null
+        val meters=fields[1].toDoubleOrNull() ?: return@mapNotNull null
+        val millis=fields[2].toLongOrNull() ?: return@mapNotNull null
+        CoachStageRecord(index,meters,millis).takeIf { index in 0..39 && meters.isFinite() && meters>=0 && millis>0 }
+    }
+
 internal class CoachStore(private val prefs:SharedPreferences) {
     var config = CoachConfig()
         private set
@@ -21,21 +33,34 @@ internal class CoachStore(private val prefs:SharedPreferences) {
     private var id = ""
     fun start(run:ActiveRun, fresh:Boolean, allowMixed:Boolean) {
         id = run.id
-        config = if (fresh) prefs.coach().let { it.copy(custom=it.custom && allowMixed) } else prefs.coach(id)
+        config = if (fresh) prefs.coach().let { it.copy(custom=it.custom && allowMixed, beginner=it.beginner && it.custom && allowMixed) } else prefs.coach(id)
         if (fresh) prefs.edit().putString("coach.$id",config.encode()).apply()
-        stage = prefs.stage(id)
+        stage = if(fresh && config.beginner) MixedStage(-1) else prefs.stage(id)
+        if(stage.index<0) prefs.edit().putString("stage.$id","-1,0,0").apply()
         count = maxOf((run.distanceMeters/config.lap).toInt().coerceAtLeast(0),prefs.autoTimes(id).size)
         priorTime = run.activeDurationMillis
         priorDistance = run.distanceMeters
     }
+    val working get() = !config.custom || stage.index in 0 until 2*config.sets && stage.index%2==0
     fun change(run:ActiveRun):String? {
         if (run.id!=id) return null
-        val next = stage.next(config,run)
+        val skip = config.custom && config.beginner && !stage.complete(config) &&
+            run.phase==RunPhase.RUNNING && prefs.getInt("skip.$id",-2)==stage.index
+        val next = if(skip) MixedStage(stage.index+1,run.distanceMeters,run.activeDurationMillis)
+            else stage.next(config,run)
         if (next==stage) return null
+        val edit=prefs.edit().remove("skip.$id")
+        if(!skip && stage.index in 0 until 2*config.sets) {
+            val prior=prefs.getString("stages.$id",null)
+            val record=listOf(stage.index,next.meters-stage.meters,next.time-stage.time).joinToString(",")
+            edit.putString("stages.$id",listOfNotNull(prior,record).joinToString(";"))
+        }
         stage=next
-        prefs.edit().putString("stage.$id","${stage.index},${stage.meters},${stage.time}").apply()
+        edit.putString("stage.$id","${stage.index},${stage.meters},${stage.time}").apply()
         return when {
-            next.index>=2*config.sets -> "인터벌을 마쳤어요."
+            next.complete(config) -> "인터벌을 마쳤어요."
+            next.index==2*config.sets -> "정리 걷기를 시작해요."
+            next.index%2==1 && config.beginner -> "걷기를 시작해요."
             next.index%2==1 -> "회복을 시작해요."
             else -> "${next.index/2+1}번째 달리기를 시작해요."
         }
@@ -45,6 +70,8 @@ internal class CoachStore(private val prefs:SharedPreferences) {
         val n = (run.distanceMeters/config.lap).toInt()
         val prevD = priorDistance
         val prevT = priorTime
+        // A timer publication is not a new distance sample.
+        if(run.distanceMeters<=prevD) return null
         priorDistance = run.distanceMeters
         priorTime = run.activeDurationMillis
         if (n<=count || n>2000 || priorDistance<=prevD) return null
