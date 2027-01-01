@@ -76,6 +76,8 @@ class CoachUiTest:RunmoniDesignTestBase() {
             } }
             compose.onNodeWithText("10초 느림",substring=true).assertExists()
             compose.onNodeWithText("30:00").assertExists()
+            compose.onNodeWithTag("coach_pages").performTouchInput { swipeLeft() }
+            compose.waitForIdle()
             compose.onNodeWithContentDescription("다음 곡").assertExists()
             compose.onNodeWithTag("unlock_handle").performTouchInput { swipeRight() }
             compose.runOnIdle { assertEquals(0,unlocked) }
