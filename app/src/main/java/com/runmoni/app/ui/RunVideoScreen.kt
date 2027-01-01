@@ -126,11 +126,12 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val requested = replay?.takeIf { compare && mode == RunVideoMode.COURSE && radius > 0 }
     val runs = (context.applicationContext as com.runmoni.app.RunmoniApplication).runs
     val monthly = mode == RunVideoMode.MONTH
-    val records = if (monthly) runs.records.collectAsState().value else null
+    val records = if (monthly || mode == RunVideoMode.COURSE) runs.records.collectAsState().value else null
     val historyReady = monthly && !runs.persistence.collectAsState().value.historyUnavailable
     // A history change can turn a place into a frequent location. Regenerate the
     // protected outline and require fresh consent before showing it on the recap.
-    val protection = key(records) { protectedCourse(record, radius, requested?.previous) }
+    var refresh by remember(record.id) { mutableIntStateOf(0) }
+    val protection = key(records, refresh) { protectedCourse(record, radius, requested?.previous) }
     val comparison = remember(requested, protection) {
         requested?.takeIf { it.window(protection?.segments.orEmpty()) != null }
     }
@@ -186,7 +187,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val latestInput by rememberUpdatedState(input)
     val latestOutput = output?.takeIf { it.input == input }
     fun permitted() = alive && available && allowed() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-        (mode != RunVideoMode.MONTH || currentRecords === runs.records.value)
+        (currentRecords == null || currentRecords == runs.records.value)
     fun invalidate() {
         revision++
         job?.cancel()
@@ -302,30 +303,40 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         fun current() = ticket == revision && output === candidate && latestInput == candidate.input && permitted()
         error = null
         message = null
-        if (!gallery) {
-            try {
-                if (!current()) return
-                val send = files.share(candidate.file)
-                val chooser = Intent.createChooser(send, "러닝 영상 공유").apply {
-                    clipData = send.clipData
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(chooser)
-                candidate.shared.set(true)
-            } catch (_: Exception) { error = "공유할 앱을 열지 못했어요. 영상을 저장하거나 다시 시도해 주세요." }
-            return
-        }
         operatingOn = candidate.input
         operation = VideoOperation.SAVE
         job = scope.launch {
             try {
                 if (!current()) return@launch
+                if (routeAccepted && (monthly || mode == RunVideoMode.COURSE)) {
+                    val fresh = computeProtection(context.applicationContext as com.runmoni.app.RunmoniApplication,
+                        record, radius, requested?.previous)
+                    if (!current()) return@launch
+                    if (fresh.failed || fresh.segments != protection?.segments) {
+                        refresh++
+                        routeAccepted = false
+                        output?.discard()
+                        output = null
+                        error = "위치 보호 범위를 다시 확인하고 영상을 만들어 주세요."
+                        return@launch
+                    }
+                }
+                if (!gallery) {
+                    val send = files.share(candidate.file)
+                    val chooser = Intent.createChooser(send, "러닝 영상 공유").apply {
+                        clipData = send.clipData
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(chooser)
+                    candidate.shared.set(true)
+                    return@launch
+                }
                 files.save(candidate.file, ::current)
                 ensureActive()
                 if (current()) message = "갤러리에 영상을 저장했어요."
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) {
-                if (current()) error = "영상을 저장하지 못했어요. 저장 공간을 확인해 주세요."
+                if (current()) error = if (gallery) "영상을 저장하지 못했어요. 저장 공간을 확인해 주세요." else "공유할 앱을 열지 못했어요."
             } finally { if (ticket == revision) { operation = null; operatingOn = null; job = null } }
         }
     }

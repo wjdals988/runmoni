@@ -8,25 +8,50 @@ internal data class PaceSample(val point: TrackPoint, val meters: Double, val se
 internal data class RollingBest(val meters: Int, val start: Double, val millis: Long)
 
 /** Use the same distance curve as ghost replay. No interpolation through unreliable fixes or pauses. */
-internal data class PaceTrace(val samples: List<PaceSample>, val best: List<RollingBest>, val movingMillis: Long) {
+internal data class PaceTrace(val samples: List<PaceSample>, val best: List<RollingBest>, val movingMillis: Long,
+    val observedMillis: Long, val segmented: Boolean = false) {
     companion object {
         fun from(record: RunRecord): PaceTrace? {
             val points = record.points
             if (record.watchSource != null || record.indoor != null || record.interrupted ||
-                !record.continuousTiming() || points.size < 2 || record.distanceMeters < 100 ||
+                points.size < 2 || record.distanceMeters < 100 ||
                 record.activeDurationMillis <= 0 || record.startedAtMillis <= 0 ||
                 points.first().recordedAtMillis < record.startedAtMillis ||
                 points.last().recordedAtMillis > record.finishedAtMillis) return null
+            val starts = mutableListOf(0)
             for (i in points.indices) {
                 val p = points[i]
                 if (!p.validForMap()) return null
                 if (i == 0) continue
                 val a = points[i - 1]
-                if (p.segment != a.segment || p.sequence != a.sequence + 1 ||
-                    p.recordedAtMillis - a.recordedAtMillis !in 1L until GpsSignalFreshness.STALE_AFTER_MILLIS) return null
+                if (p.sequence != a.sequence + 1 || p.recordedAtMillis <= a.recordedAtMillis) return null
+                if (p.segment != a.segment) {
+                    if (p.segment != a.segment + 1) return null
+                    starts += i
+                } else if (p.recordedAtMillis - a.recordedAtMillis >= GpsSignalFreshness.STALE_AFTER_MILLIS) return null
             }
-            val d = CourseDistances.from(record) ?: return null
+            if (starts.size == 1 && !record.continuousTiming()) return null
+            val d = CourseDistances.from(record, splitSegments = true) ?: return null
             if (d.last() < 100 || d.indices.any { it > 0 && d[it] < d[it-1] }) return null
+            val parts = starts.mapIndexedNotNull { index, start ->
+                val end = starts.getOrNull(index + 1) ?: points.size
+                val offset = d[start]
+                if (d[end - 1] - offset < 100) return@mapIndexedNotNull null
+                val local = DoubleArray(end - start) { d[start + it] - offset }
+                val trace = section(record, points.subList(start, end), local)
+                if (offset == 0.0) trace else trace.copy(
+                    samples = trace.samples.map { it.copy(meters = it.meters + offset) },
+                    best = trace.best.map { it.copy(start = it.start + offset) })
+            }
+            if (parts.isEmpty()) return null
+            if (starts.size == 1) return parts.first()
+            val best = parts.flatMap { it.best }.groupBy { it.meters }.toSortedMap().values
+                .map { group -> group.minBy { it.millis } }
+            return PaceTrace(parts.flatMap { it.samples }, best, parts.sumOf { it.movingMillis },
+                parts.sumOf { it.observedMillis }, true)
+        }
+
+        private fun section(record: RunRecord, points: List<TrackPoint>, d: DoubleArray): PaceTrace {
             val times = LongArray(points.size) { points[it].recordedAtMillis - points.first().recordedAtMillis }
             // For a stationary plateau, leave at its end and arrive at its beginning.
             fun at(meters: Double, leaving: Boolean): Double {
@@ -71,7 +96,7 @@ internal data class PaceTrace(val samples: List<PaceSample>, val best: List<Roll
                 if (d[i] - d[anchor] >= ms / 1000.0) moving += ms
                 anchor = i
             }
-            return PaceTrace(samples, best, moving)
+            return PaceTrace(samples, best, moving, times.last())
         }
     }
 }

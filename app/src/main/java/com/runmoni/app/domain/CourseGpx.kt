@@ -9,14 +9,19 @@ import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
 
-/** Accept one continuous UTF-8 GPX track or route only. Never join disconnected segments.
+/** Decode independent sections of a single UTF-8 GPX track or route. Never join disconnected segments.
  * No metadata, file URIs, timestamps or imported distances are retained. */
 internal object CourseGpx {
     private const val LIMIT = 2 * 1024 * 1024
     private val namespaces = setOf("", "http://www.topografix.com/GPX/1/0", "http://www.topografix.com/GPX/1/1")
     private val number = Regex("[+-]?[0-9]{1,3}(?:\\.[0-9]{1,16})?")
 
-    fun read(input: InputStream): TurnRoute {
+    fun read(input: InputStream): TurnRoute = requireNotNull(parse(input).single())
+
+    fun sections(input: InputStream): List<TurnRoute> =
+        parse(input).filterNotNull().also { require(it.isNotEmpty()) }
+
+    private fun parse(input: InputStream): List<TurnRoute?> {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
@@ -29,7 +34,8 @@ internal object CourseGpx {
         // Preflight decoded characters before passing exactly this Reader to either Android
         // or JDK SAX. Decoder rejects malformed UTF-8. Do not rely on optional SAX flags.
         require("<!DOCTYPE" !in raw && "<!ENTITY" !in raw && '\u0000' !in raw)
-        val points = mutableListOf<TrackPoint>()
+        val sections = mutableListOf<MutableList<TrackPoint>>()
+        var pointCount = 0
         val path = mutableListOf<String>()
         val parser = SAXParserFactory.newInstance().apply {
             isNamespaceAware = true
@@ -38,7 +44,7 @@ internal object CourseGpx {
         parser.parse(InputSource(StringReader(raw)), object : DefaultHandler() {
             private var namespace = ""
             private var tracks = 0
-            private var sections = 0
+
             private var tags = 0
             override fun resolveEntity(publicId: String?, systemId: String?): InputSource =
                 throw IllegalArgumentException("external entity")
@@ -51,9 +57,14 @@ internal object CourseGpx {
                 path.add(if (uri == namespace) localName else "")
                 when (path) {
                     listOf("gpx","trk"), listOf("gpx","rte") -> require(++tracks == 1)
-                    listOf("gpx","trk","trkseg") -> require(++sections == 1)
+                    listOf("gpx","trk","trkseg") -> {
+                        require(sections.size < 128)
+                        sections.add(mutableListOf())
+                    }
                     listOf("gpx","rte","rtept"), listOf("gpx","trk","trkseg","trkpt") -> {
-                        require(points.size < TurnRoute.MAX_VERTICES)
+                        require(++pointCount <= TurnRoute.MAX_VERTICES)
+                        if (path[1] == "rte" && sections.isEmpty()) sections.add(mutableListOf())
+                        val points = sections.last()
                         fun value(key: String): Double {
                             val s = requireNotNull(attributes.getValue("",key))
                             require(number.matches(s))
@@ -67,6 +78,6 @@ internal object CourseGpx {
                 path.removeAt(path.lastIndex)
             }
         })
-        return requireNotNull(TurnRoute.planned("",points))
+        return sections.map { TurnRoute.planned("",it) }
     }
 }

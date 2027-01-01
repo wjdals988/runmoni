@@ -36,6 +36,29 @@ class PartyDraftTest {
         assertSame(before, PartyDraft.prepare(before, RunGoal(RunGoalKind.DURATION, 30)))
     }
 
+    @Test fun partyStartRechecksMembershipGoalAndClockAndRestoresBothRouteModes() {
+        val start = 1_800_000_000_000L
+        val crew = Crew("c", "크루", "", joined = true)
+        val party = Party("p", "c", "파티", PartyKind.LOCAL, start, joined = true, distanceKm = 5.5)
+        for (turn in listOf(TurnPlan(TurnKind.DISTANCE, 5000), TurnPlan(TurnKind.FOLLOW, 5000, source = "route"))) {
+            val before = AppState(parties = listOf(party), crews = listOf(crew), turnPlan = turn,
+                trainingDraft = OutdoorTraining(OutdoorLesson.EASY, 1, 30), sharingPreferenceEnabled = true,
+                singleRunSharing = true)
+            val ready = PartyDraft.prepare(before, fiveHalf, party.id)
+            assertNull(ready.trainingDraft)
+            assertNull(ready.turnPlan)
+            assertTrue(ready.singleRunSharing)
+            assertTrue(PartyDraft.mayStart(ready, start + PARTY_MEETING_WINDOW - 1))
+            assertFalse(PartyDraft.mayStart(ready, start + PARTY_MEETING_WINDOW))
+            assertFalse(PartyDraft.mayStart(ready.copy(crews = emptyList()), start))
+            assertFalse(PartyDraft.mayStart(ready.copy(turnPlan = turn), start))
+            assertFalse(PartyDraft.mayStart(ready.copy(plannedRunInterval = RunIntervalPlan(60, 60, 6)), start))
+            for (changed in listOf(party.copy(cancelled = true), party.copy(joined = false), party.copy(distanceKm = 3.0)))
+                assertFalse(PartyDraft.mayStart(ready.copy(parties = listOf(changed)), start))
+            assertEquals(before, PartyDraft.restore(ready))
+        }
+    }
+
     @Test fun messageIdentitiesRespectTheDeployedRoomContract() {
         val ids = List(100) { newMessageId() }
         assertEquals(100, ids.toSet().size)

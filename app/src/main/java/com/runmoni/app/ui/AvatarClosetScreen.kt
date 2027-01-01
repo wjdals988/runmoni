@@ -54,16 +54,17 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
     if (studio) RunnerStudio(avatar,km) { studio=false }
     val context = LocalContext.current.applicationContext
     val prefs=rememberJournal().prefs
-    val special=prefs.look().gear.edition
+    val current = ClosetLook(avatar, prefs.look())
+    val special = current.studio.gear.edition
     val library = remember(context) { ClosetLibrary(context) }
-    val initialKey = rememberSaveable { ClosetLook(avatar).key }
+    val initialKey = rememberSaveable { current.key }
     val initial = remember(initialKey) { ClosetLook.decode(initialKey) }
     var compare by rememberSaveable { mutableStateOf(false) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val grids = mapOf("costume" to rememberLazyGridState(), "headwear" to rememberLazyGridState(),
         "eyewear" to rememberLazyGridState())
     fun wear(look: ClosetLook) {
-        if (look.costume!=avatar.runningSet.costume) prefs.edit().remove("edition").apply()
+        prefs.saveLook(look.resolved())
         actions.equipOutfit(look.costume, look.hat, look.glasses)
         library.note("costume:${look.costume}")
         library.note("headwear:${look.hat}")
@@ -72,7 +73,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
         compare = false
     }
     if (saved) ClosetLibrarySheet(library, avatar, ::wear) { saved = false }
-    if (compare && initial != null) CompareLooks(initial.preview(avatar), avatar, isPlaying,
+    if (compare && initial != null) CompareLooks(initial, current, avatar, isPlaying,
         restore = { wear(initial) }, dismiss = { compare = false })
     val insets = legacyEditablePageWindowPolicy() ?: WindowInsets.safeDrawing.union(WindowInsets.ime)
     BackHandler(onBack = onDismiss)
@@ -81,7 +82,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
             horizontalAlignment = Alignment.CenterHorizontally) {
             PageTopBar("옷장", onDismiss, closeTag = "closet_close", trailingInset = pageGutter(), actions = {
                     IconButton(onClick = {
-                        wear(ClosetLook(avatar).shuffled(holdCostume, holdHat, holdGoggles))
+                        wear(current.shuffled(holdCostume, holdHat, holdGoggles))
                     }, enabled = !(holdCostume && holdHat && holdGoggles), modifier = Modifier.testTag("closet_shuffle")) {
                         Icon(Icons.Outlined.Shuffle, "랜덤 코디 입기")
                     }
@@ -122,7 +123,7 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
                             val glasses = avatar.goggles
                             if (glasses != RunningGoggles.NONE) Text(glasses.label,
                                 style = MaterialTheme.typography.bodySmall, color = muted)
-                            if (initial != null && initial != ClosetLook(avatar)) {
+                            if (initial != null && initial != current) {
                                 TextButton(onClick = { compare = true }, contentPadding = PaddingValues(0.dp),
                                     modifier = Modifier.testTag("closet_compare")) {
                                     Text("처음 코디와 비교", color = ink, style = MaterialTheme.typography.labelLarge)
@@ -185,15 +186,17 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
 }
 
 @Composable
-private fun CompareLooks(before: AvatarStyle, after: AvatarStyle, playing: Boolean, restore: () -> Unit, dismiss: () -> Unit) {
+private fun CompareLooks(before: ClosetLook, after: ClosetLook, avatar: AvatarStyle, playing: Boolean, restore: () -> Unit, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, title = { Text("코디 비교") }, text = {
         Row(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("처음" to before, "지금" to after).forEach { (label, style) ->
+            listOf("처음" to before, "지금" to after).forEach { (label, look) ->
+                val style = look.preview(avatar)
+                val studio = look.resolved()
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(label, style = MaterialTheme.typography.titleSmall)
-                    MiniMi(style, Modifier.fillMaxWidth().height(160.dp).clip(RunmoniShapes.Action)
-                        .background(style.runningSet.tint()), running = playing, description = null)
-                    Text(style.runningSet.label, style = MaterialTheme.typography.bodyMedium)
+                    PersonalRunner(style, Modifier.fillMaxWidth().height(160.dp).clip(RunmoniShapes.Action)
+                        .background(style.runningSet.tint()), moving = playing, look = studio)
+                    Text(studio.gear.kit?.label ?: style.runningSet.label, style = MaterialTheme.typography.bodyMedium)
                     if (style.runningHeadwear != RunningHeadwear.NONE) Text(style.runningHeadwear.label)
                     if (style.goggles != RunningGoggles.NONE) Text(style.goggles.label)
                 }

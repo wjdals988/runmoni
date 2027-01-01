@@ -32,28 +32,32 @@ internal data class ProtectedCourse(
 @Composable
 internal fun protectedCourse(record: RunRecord, radius: Int, prior: RunRecord? = null): ProtectedCourse? {
     val app = LocalContext.current.applicationContext as RunmoniApplication
-    // Clear the old preview synchronously on a radius change.
-    return key(record.id, record.points, radius, prior) {
+    val history by app.runs.records.collectAsState()
+    return key(record.id, record.points, radius, prior, history) {
         produceState<ProtectedCourse?>(null) {
-            value = try {
-                withContext(Dispatchers.Default) {
-                    val points = record.points
-                    if (RunShareRoute.videoSegments(points).isEmpty()) return@withContext ProtectedCourse(false,null,emptyList())
-                    val places = if (radius == 0) emptyList() else RoutePrivacy.frequentPlaces(
-                        app.runDatabase.runs().recentEndpoints().map {
-                            it.runId to TrackPoint(it.sequence,it.latitude,it.longitude,it.accuracyMeters,it.recordedAtMillis,it.segment)
-                        })
-                    val previousEnds = prior?.points?.let { listOfNotNull(it.firstOrNull(), it.lastOrNull()) }.orEmpty()
-                    val safe = RoutePrivacy.checkedSegments(points,radius,places + previousEnds)
-                    ProtectedCourse(true,RunShareRoute.outlineOf(safe),safe)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                ProtectedCourse(true,null,emptyList(),failed = true)
-            }
+            value = computeProtection(app, record, radius, prior)
         }.value
     }
+}
+
+// Requery the database on export. The Room history stream can lag the latest commit.
+internal suspend fun computeProtection(app: RunmoniApplication, record: RunRecord, radius: Int,
+                                       prior: RunRecord? = null): ProtectedCourse = try {
+    withContext(Dispatchers.IO) {
+        val points = record.points
+        if (RunShareRoute.videoSegments(points).isEmpty()) return@withContext ProtectedCourse(false, null, emptyList())
+        val places = if (radius == 0) emptyList() else RoutePrivacy.frequentPlaces(
+            app.runDatabase.runs().recentEndpoints().map {
+                it.runId to TrackPoint(it.sequence,it.latitude,it.longitude,it.accuracyMeters,it.recordedAtMillis,it.segment)
+            })
+        val previousEnds = prior?.points?.let { listOfNotNull(it.firstOrNull(), it.lastOrNull()) }.orEmpty()
+        val safe = RoutePrivacy.checkedSegments(points,radius,places + previousEnds)
+        ProtectedCourse(true,RunShareRoute.outlineOf(safe),safe)
+    }
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    ProtectedCourse(true,null,emptyList(),failed = true)
 }
 
 @Composable
@@ -113,7 +117,7 @@ internal fun LookPicker(record: RunRecord, session: ShareSession, enabled: Boole
 }
 
 @Composable
-internal fun ProtectedGpxControl(record: RunRecord, enabled: Boolean, export: (Int) -> Unit) {
+internal fun ProtectedGpxControl(record: RunRecord, enabled: Boolean, export: (Int, List<List<TrackPoint>>) -> Unit) {
     var expanded by remember(record.id) { mutableStateOf(false) }
     val excluded = remember(record.points) { record.points.count { !it.validForMap() } }
     TextButton(enabled = enabled, onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
@@ -126,7 +130,7 @@ internal fun ProtectedGpxControl(record: RunRecord, enabled: Boolean, export: (I
         val count = course?.segments?.sumOf { it.size } ?: 0
         Text("좌표·정확도 기준 미달 ${excluded}개 제외 · 시각 제거 · 공개 지점 ${count}개",
             style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
-        Button(enabled = enabled && count > 0, onClick = { export(radius) },
+        Button(enabled = enabled && count > 0, onClick = { course?.let { export(radius, it.segments) } },
             modifier = Modifier.fillMaxWidth().testTag("protected_gpx")) { Text("보호 사본 내보내기") }
     }
 }

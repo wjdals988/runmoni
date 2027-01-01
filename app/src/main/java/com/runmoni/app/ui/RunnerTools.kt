@@ -148,7 +148,21 @@ internal fun WidgetSchedules() {
         Text("홈 화면에 런모니 위젯을 추가하면 모양과 시작할 러닝을 따로 설정할 수 있어요.",
             style = MaterialTheme.typography.bodySmall, color = RunmoniColors.Muted)
     }
-    ids.forEachIndexed { i,id ->
+    if (ids.isEmpty()) return
+    var expanded by remember { mutableStateOf(false) }
+    ValueRow("러닝 위젯 관리", "${ids.size}개 · 모양과 시작 방식", "widget_settings") { expanded = true }
+    if (expanded) TrainingSheet("러닝 위젯 관리", { expanded = false }, footer = {}) {
+        SmallNote("야외 기록 중 왼쪽은 일시정지와 재개, 오른쪽 ■는 종료예요. 종료 후 ✓를 누르면 저장하고 ×를 누르면 돌아가요.")
+        ids.forEachIndexed { i, id -> key(id) { WidgetConfiguration(id, i, preset?.summary) } }
+    }
+}
+
+@Composable
+private fun WidgetConfiguration(id: Int, i: Int, summary: String?) {
+    val context = LocalContext.current
+    val publisher = com.runmoni.app.widget.RunWidgetPublisher
+    val store = com.runmoni.app.data.TurnStore(context)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         var selected by remember(id) { mutableIntStateOf(when {
             store.widget(id) -> 2
             publisher.configured(context,id) -> 1
@@ -161,18 +175,38 @@ internal fun WidgetSchedules() {
             publisher.configure(context,id,it == 1)
         },"widget_mode_$id")
         Text(when(selected) {
-            2 -> preset?.let { "${store.alias()} · ${it.summary}" } ?: "야외 러닝의 코스에서 설정을 먼저 저장하세요"
+            2 -> summary?.let { "${store.alias()} · $it" } ?: "야외 러닝의 코스에서 설정을 먼저 저장하세요"
             1 -> "오늘 일정이 없으면 앱에서 준비해요"
             else -> "자유 러닝을 시작해요"
         },style=MaterialTheme.typography.bodySmall,color=RunmoniColors.Muted)
-        WidgetLookPicker(id)
+        WidgetLookPicker(id, selected)
     }
 }
 
 @Composable
-private fun WidgetLookPicker(id: Int) {
+private fun WidgetLookPicker(id: Int, mode: Int) {
     val context = LocalContext.current
     var look by remember(id) { mutableStateOf(WidgetLooks.selected(context, id)) }
+    val preview = remember(id, look, mode) {
+        val host = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
+        val width = host.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160).coerceIn(96, 360)
+        val height = host.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 72).coerceIn(48, 160)
+        val view = com.runmoni.app.widget.RunWidgetViews.forSize(context, null, false, width, height,
+            RunWidgetActions(start = "preview", training = listOf(null, "preview", "preview|turn|")[mode]),
+            com.runmoni.app.widget.WidgetLooks.face(context, id))
+        Triple(view, width, height)
+    }
+    key(preview) {
+        androidx.compose.ui.viewinterop.AndroidView(factory = { ctx ->
+            object : android.widget.FrameLayout(ctx) {
+                override fun onInterceptTouchEvent(event: android.view.MotionEvent) = true
+            }.apply {
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                addView(preview.first.apply(ctx, this))
+            }
+        }, modifier = Modifier.width(preview.second.dp).height(preview.third.dp))
+    }
     Text("대기 화면", style = MaterialTheme.typography.titleSmall)
     DestinationTabs(RunWidgetLook.entries.map { it.title }, look.ordinal, { choice ->
         look = RunWidgetLook.entries[choice]

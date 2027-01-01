@@ -11,7 +11,7 @@ enum class TurnKind(val label: String) { DISTANCE("거리"), TIME("시간"), DEA
 data class TurnPlan(
     val kind: TurnKind, val target: Int, val preview: Boolean = true,
     val source: String = "", val index: Int = -1, val tail: Int = 0,
-    val margin: Int = 5,
+    val margin: Int = 5, val lead:Int = 1,
 ) {
     val follows get() = kind == TurnKind.FOLLOW || kind == TurnKind.REVERSE
     val meters get() = (target - tail) / 2.0
@@ -22,7 +22,7 @@ data class TurnPlan(
         TurnKind.FOLLOW, TurnKind.REVERSE -> "${kind.label} · ${km(target.toDouble())}"
         else -> km(target.toDouble()) + if (tail > 0) " · 도착지 별도" else ""
     }
-    fun valid() = margin in 0..30 && source.length <= 128 && source.none { it == '|' } &&
+    fun valid() = lead in 1..3 && margin in 0..30 && source.length <= 128 && source.none { it == '|' } &&
         (if (follows || kind == TurnKind.POINT || tail != 0) source.isNotBlank() && index > 0
         else source.isEmpty() && index == -1) && (tail == 0 || kind == TurnKind.DISTANCE && tail >= 100) &&
         when (kind) {
@@ -32,7 +32,7 @@ data class TurnPlan(
             TurnKind.POINT -> target in 200..100000
             TurnKind.FOLLOW, TurnKind.REVERSE -> target in 100..200000
         }
-    fun encode() = listOf(kind.name,target,preview,source,index,tail,margin).joinToString("|")
+    fun encode() = listOf(kind.name,target,preview,source,index,tail,margin,lead).joinToString("|")
     fun deadline(start: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
         val now = Instant.ofEpochMilli(start).atZone(zone)
         val end = now.toLocalDate().atTime(target / 60, target % 60).atZone(zone)
@@ -42,9 +42,9 @@ data class TurnPlan(
         fun km(meters: Double) = "%.2f km".format(Locale.ROOT,meters / 1000)
         fun decode(raw: String?): TurnPlan? = runCatching {
             val f = raw!!.split('|')
-            require(f.size == 7)
+            require(f.size in 7..8)
             TurnPlan(TurnKind.valueOf(f[0]),f[1].toInt(),f[2].toBooleanStrict(),f[3],f[4].toInt(),
-                f[5].toInt(),f[6].toInt()).takeIf { it.valid() }
+                f[5].toInt(),f[6].toInt(),f.getOrNull(7)?.toInt() ?: 1).takeIf { it.valid() }
         }.getOrNull()
     }
 }
@@ -179,7 +179,7 @@ internal object TurnLogic {
             TurnKind.TIME -> {
                 val half = plan.target * 30.0
                 remaining = half - run.activeDurationMillis / 1000.0
-                preview = 60
+                preview = 60*plan.lead
                 fraction = 1 - remaining/half
                 detail = "운동 ${plan.target}분 · 정지 시간 제외"
             }
@@ -187,7 +187,7 @@ internal object TurnLogic {
                 val rate = pace(run) ?: return waitFor("최근 페이스 확인 중 · ${plan.summary}")
                 val budget = end - now - plan.margin*60000L
                 remaining = (budget - meters*rate) / 2000
-                preview = 60
+                preview = 60*plan.lead
                 fraction = 1 - remaining / max(1.0,(end-run.startedAtMillis)/2000.0)
                 val eta = Instant.ofEpochMilli(now+(meters*rate).toLong()).atZone(ZoneId.systemDefault()).toLocalTime()
                 detail = "지금 복귀 시 약 ${eta.withSecond(0).withNano(0)} · 여유 ${plan.margin}분"
@@ -196,7 +196,7 @@ internal object TurnLogic {
                 remaining = if (plan.kind == TurnKind.POINT) {
                     (approach ?: return waitFor("저장 경로와 진행 방향을 확인해요")) - 6
                 } else plan.meters - meters
-                preview = 100
+                preview = 100*plan.lead
                 fraction = 1 - remaining / (if (plan.kind == TurnKind.POINT) plan.target.toDouble() else plan.meters)
                 detail = if (plan.kind == TurnKind.POINT) "저장 지점 근처 · 진행 방향 확인" else "${km(plan.meters)}에서 반환 · 총 ${plan.summary}"
             }

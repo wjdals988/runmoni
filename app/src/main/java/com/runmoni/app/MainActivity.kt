@@ -29,11 +29,21 @@ import com.runmoni.app.domain.OutdoorTraining
 import com.runmoni.app.domain.RunIntervalPlan
 import com.runmoni.app.tracking.RunNotifications
 import com.runmoni.app.ui.RunmoniRoot
+import com.runmoni.app.ui.StartCountdown
+import com.runmoni.app.domain.RunPhase
 import com.runmoni.app.ui.rememberAppUpdates
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model: AppViewModel by viewModels()
+    private var readyRun by mutableStateOf<UiRequest.RunPermission?>(null)
+    private fun ready(request: UiRequest.RunPermission) {
+        if(request.recover) model.beginWithPermission(true)
+        else if(model.state.value.locationAccess.gpsEnabled != true)
+            model.permissionDenied("GPS를 켠 뒤 러닝을 시작해 주세요.")
+        else if (readyRun==null) readyRun=request
+    }
+
     private var pendingPermission: UiRequest? = null
     private var capturePackage = ""
     private var handledRunNotificationEvent: String? = null
@@ -48,7 +58,7 @@ class MainActivity : ComponentActivity() {
                 hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION) || hasPermission(Manifest.permission.ACCESS_FINE_LOCATION))
             is UiRequest.RunPermission -> {
                 if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION))
-                    model.beginWithPermission(pending.recover, pending.goal, pending.interval, pending.training, pending.turn)
+                    ready(pending)
                 else model.permissionDenied("러닝 코스를 기록하려면 정밀 위치 권한이 필요합니다. 설정에서 허용해 주세요.")
             }
             UiRequest.ResumeRunPermission -> {
@@ -84,7 +94,7 @@ class MainActivity : ComponentActivity() {
                 RunGoal.fromStorage(pending.getString("goalKind"), pending.getInt("goalTarget")),
                 RunIntervalPlan.fromStorage(pending.getInt("intervalRunSeconds"), pending.getInt("intervalRecoverySeconds"),
                     pending.getInt("intervalRepeats"), pending.getBoolean("intervalVibration")),
-                OutdoorTraining.decode(pending.getString("training")), pending.getString("turn"))
+                OutdoorTraining.decode(pending.getString("training")), pending.getString("turn"),pending.getString("partyId"))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) configurePlatformSplash()
         refreshLocationAccess()
@@ -98,6 +108,23 @@ class MainActivity : ComponentActivity() {
             val state by model.state.collectAsState()
             val updates = rememberAppUpdates()
             RunmoniRoot(state, model, updates.state, onCheckUpdates = { updates.check(force = true) })
+            val phase=state.activeRun.phase
+            var previous by remember { mutableStateOf(phase) }
+            LaunchedEffect(phase) {
+                if(previous==RunPhase.IDLE && phase==RunPhase.RUNNING)
+                    window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                previous=phase
+            }
+            readyRun?.let { request ->
+                val enabled=phase==RunPhase.IDLE && !state.runPersistence.blocksNewRun &&
+                    state.locationAccess.gpsEnabled==true && state.locationAccess.precisePermissionGranted==true
+                StartCountdown(enabled,{ readyRun=null }) {
+                    if(readyRun===request && enabled) {
+                        readyRun=null
+                        model.beginWithPermission(false,request.goal,request.interval,request.training,request.turn,request.partyId)
+                    }
+                }
+            }
         }
         lifecycleScope.launch {
             model.requests.collect { request ->
@@ -168,6 +195,7 @@ class MainActivity : ComponentActivity() {
                 putInt("goalTarget", request.goal?.target ?: 0)
                 putString("training", request.training?.encode())
                 putString("turn", request.turn)
+                putString("partyId",request.partyId)
                 request.interval?.let {
                     putInt("intervalRunSeconds", it.runSeconds)
                     putInt("intervalRecoverySeconds", it.recoverySeconds)
@@ -208,7 +236,7 @@ class MainActivity : ComponentActivity() {
             missing += Manifest.permission.POST_NOTIFICATIONS
         }
         if (missing.isNotEmpty()) requestPermissions(request, missing)
-        else if (request is UiRequest.RunPermission) model.beginWithPermission(request.recover, request.goal, request.interval, request.training, request.turn)
+        else if (request is UiRequest.RunPermission) ready(request)
         else model.resumeWithPermission()
     }
     override fun onStart() {

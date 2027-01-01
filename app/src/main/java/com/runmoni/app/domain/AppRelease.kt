@@ -42,6 +42,13 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.37.0-dev", "2027-01-01", "다시 훈련하기와 위젯 조작 · 개발 프리뷰", listOf(
+        "홈에서 지난 훈련을 다시 준비하고 손잡이를 끌어 카드 순서를 바꿀 수 있어요.",
+        "작은 위젯에서도 야외 러닝을 시작하고 일시정지·재개할 수 있어요. 종료 후 확인을 누르면 기록을 저장해요.",
+        "혼합 인터벌의 세트 기록, 반환 예고, 코스 방향과 구간 페이스를 확인하세요.",
+        "러닝머신 사진을 바꿀 때 입력값을 확인하고 파티 출발 전 위치 공개 설정을 확인하세요.",
+        "미니미의 스튜디오 아이템도 코디로 저장하세요.",
+    )),
     AppVersionEntry("0.36.0-dev", "2027-01-01", "러닝 코치와 미니미 · 개발 프리뷰", listOf(
         "야외 러닝 준비에서 러닝 코치를 열어 목표 페이스와 예상 기록, 혼합 인터벌, 자동 랩, 카운트다운을 설정하세요. 운동 중 사용할 지표와 음악 제어도 선택할 수 있어요.",
         "지도에 경유지를 찍거나 GPX를 가져오고 저장한 코스를 정방향이나 역방향으로 따라가세요. 경유지는 직선으로 이어져요. 실제 보행로와 안전을 먼저 확인하세요.",

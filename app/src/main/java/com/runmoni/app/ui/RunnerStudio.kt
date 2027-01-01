@@ -4,6 +4,8 @@ import android.content.SharedPreferences
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -25,6 +27,11 @@ internal fun SharedPreferences.look():StudioLook {
         RaceFinish(getInt("shoeColor",0).coerceIn(0,4),getString("bib","").orEmpty().filter { it in '0'..'9' }.take(3),edition))
 }
 
+internal fun SharedPreferences.saveLook(look: StudioLook) {
+    edit().putInt("scene", look.scene).putInt("pet", look.pet).putInt("edition", look.gear.edition)
+        .putInt("shoeColor", look.gear.shoe).putString("bib", look.gear.bib).apply()
+}
+
 @Composable
 internal fun RunnerStudio(avatar:AvatarStyle,km:Double,close:()->Unit) {
     val p=rememberJournal().prefs
@@ -34,8 +41,7 @@ internal fun RunnerStudio(avatar:AvatarStyle,km:Double,close:()->Unit) {
     var tab by remember { mutableIntStateOf(0) }
     TrainingSheet("미니미 스튜디오",close,footer={
         Button({
-            p.edit().putInt("scene",draft.scene).putInt("pet",draft.pet).putInt("edition",gear.edition)
-                .putInt("shoeColor",gear.shoe).putString("bib",gear.bib).apply()
+            p.saveLook(draft)
             close()
         },Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("studio_apply"),shape=RunmoniShapes.Action){Text("코디 적용")}
     }) {
@@ -56,7 +62,7 @@ internal fun RunnerStudio(avatar:AvatarStyle,km:Double,close:()->Unit) {
             val requirement=if(tab==0) RaceFinish.thresholds.getOrNull(index) ?: 0 else 0
             val unlocked=km>=requirement || (tab==0 && index==gear.edition)
             val selected=index==when(tab){0->gear.edition;1->draft.scene;2->draft.pet;else->gear.shoe}
-            Row(Modifier.fillMaxWidth().clickable(enabled=unlocked){
+            Row(Modifier.fillMaxWidth().selectable(selected, enabled = unlocked, role = Role.RadioButton) {
                 draft=when(tab) {
                     0->draft.copy(gear=gear.copy(edition=index))
                     1->draft.copy(scene=index)

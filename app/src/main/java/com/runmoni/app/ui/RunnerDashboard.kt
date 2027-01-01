@@ -3,6 +3,11 @@
 package com.runmoni.app.ui
 
 import android.content.SharedPreferences
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import com.runmoni.app.data.coach
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +38,7 @@ import java.time.ZoneId
 internal fun RunnerDashboard(
     state: AppState, today: LocalDate, activity: RecentRunActivity,
     onRecord: (RunRecord) -> Unit, openWeekly: () -> Unit, openShoe: (Int) -> Unit,
-    todaySummary: @Composable () -> Unit, shortcuts: @Composable () -> Unit,
+    todaySummary: @Composable () -> Unit, shortcuts: @Composable () -> Unit, actions: AppActions? = null, onRun: () -> Unit = {},
 ) {
     val journal = rememberJournal()
     val prefs = journal.prefs
@@ -50,6 +55,50 @@ internal fun RunnerDashboard(
             Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("홈 편집")
+        }
+    }
+    if (actions != null && state.activeRun.phase == RunPhase.IDLE && state.indoorTimer == null) {
+        val latest by rememberUpdatedState(state)
+        val scope = rememberCoroutineScope()
+        var pending by remember { mutableStateOf(false) }
+        var confirm by remember { mutableStateOf<String?>(null) }
+        val record = remember(state.records, journal) {
+            state.records.sortedByDescending { it.startedAtMillis }.firstOrNull {
+                it.watchSource == null && !it.interrupted && (it.goal != null || it.interval != null ||
+                    it.indoor != null || prefs.coach(it.id).custom || journal.lesson(it.id) != null)
+            }
+        }
+        if (record != null) {
+            val coach = prefs.coach(record.id)
+            val plan = journal.lesson(record.id)
+            val account = state.cloud.uid
+            fun valid() = latest.cloud.uid == account && RunTrainingPreparation.available(latest, record, plan, coach.custom)
+            fun prepare() {
+                if (pending || !valid()) return
+                pending = true
+                scope.launch {
+                    try {
+                        if (actions.prepareTrainingAgain(record, ::valid) && valid()) onRun()
+                    } finally { pending = false }
+                }
+            }
+            if (valid()) {
+                val label = when {
+                    coach.custom -> "${coach.work.label} × ${coach.sets}회 · 회복 ${coach.rest.label}"
+                    record.indoor != null -> "실내 러닝"
+                    record.interval != null -> "시간 인터벌"
+                    else -> "야외 훈련"
+                }
+                DestinationRow("지난 훈련 다시 준비", label, Icons.Outlined.Repeat, {
+                    if (state.turnPlan != null || state.trainingDraft != null || state.plannedRunGoal != null || state.plannedRunInterval != null ||
+                        state.indoorInterval != null || state.indoorGoal != null || prefs.coach().custom)
+                        confirm = record.id else prepare()
+                }, Modifier.testTag("home_repeat"))
+                if (confirm == record.id) DismissibleAlertDialog(onDismissRequest = { confirm = null },
+                    title = { Text("준비한 훈련을 바꿀까요?") }, text = { Text("$label 설정을 불러와요. 바로 기록을 시작하지 않아요.") },
+                    confirmButton = { TextButton({ confirm = null; prepare() }) { Text("불러오기") } },
+                    dismissButton = { TextButton({ confirm = null }) { Text("취소") } })
+            }
         }
     }
     for (block in order) key(block) {
@@ -72,9 +121,13 @@ internal fun RunnerDashboard(
 private fun DashboardEditor(order: List<HomeBlock>, hidden: Set<String>, prefs: SharedPreferences, close: () -> Unit) {
     var names by rememberSaveable { mutableStateOf(order.map { it.name }.toTypedArray()) }
     var off by rememberSaveable { mutableStateOf(hidden.toTypedArray()) }
+    var previous by remember { mutableStateOf<Array<String>?>(null) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    val step = with(LocalDensity.current) { 65.dp.toPx() }
     fun move(index: Int, delta: Int) {
         val to = index + delta
         if (to !in names.indices) return
+        if (dragging == null) previous = names
         names = names.toMutableList().apply { add(to, removeAt(index)) }.toTypedArray()
     }
     TrainingSheet("홈 편집", close, footer = {
@@ -85,19 +138,35 @@ private fun DashboardEditor(order: List<HomeBlock>, hidden: Set<String>, prefs: 
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("dashboard_save")) { Text("적용") }
     }) {
         SmallNote("위아래로 순서를 바꾸고 필요한 카드만 켜세요. 러닝 시작과 주요 바로가기는 항상 보여요.")
+        if (previous != null && dragging == null) TextButton({ names = previous!!; previous = null }) { Text("순서 변경 취소") }
         names.forEachIndexed { index, name ->
             val block = HomeBlock.entries.firstOrNull { it.name == name } ?: return@forEachIndexed
             key(name) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.DragHandle, "순서 변경", tint = if (dragging == name) RunmoniColors.Ink else RunmoniColors.Muted,
+                        modifier = Modifier.size(48.dp).testTag("dashboard_drag_$name")
+                            .semantics {
+                                contentDescription = "${block.title} ${index+1}번째"
+                                customActions = buildList {
+                                    if (index > 0) add(CustomAccessibilityAction("위로 이동") { move(index,-1); true })
+                                    if (index < names.lastIndex) add(CustomAccessibilityAction("아래로 이동") { move(index,1); true })
+                                }
+                            }.pointerInput(name, step) {
+                                var offset = 0f
+                                detectDragGestures(onDragStart = { previous = names; dragging = name; offset = 0f },
+                                    onDragEnd = { dragging = null }, onDragCancel = { dragging = null }) { change, amount ->
+                                    change.consume()
+                                    offset += amount.y
+                                    while (kotlin.math.abs(offset) >= step * 0.65f) {
+                                        val direction = if (offset > 0) 1 else -1
+                                        val from = names.indexOf(name)
+                                        if (from + direction !in names.indices) { offset = 0f; break }
+                                        move(from, direction)
+                                        offset -= direction * step
+                                    }
+                                }
+                            }.padding(12.dp))
                     Text(block.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    IconButton(onClick = { move(index,-1) }, enabled = index > 0,
-                        modifier = Modifier.testTag("dashboard_up_$name")) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, "${block.title} 위로")
-                    }
-                    IconButton(onClick = { move(index,1) }, enabled = index < names.lastIndex,
-                        modifier = Modifier.testTag("dashboard_down_$name")) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, "${block.title} 아래로")
-                    }
                     Switch(name !in off, { visible ->
                         off = if (visible) off.filterNot { it == name }.toTypedArray() else off + name
                     }, modifier = Modifier.testTag("dashboard_toggle_$name").semantics { contentDescription = "${block.title} 표시" })
@@ -237,8 +306,9 @@ private fun MonthPanel(diary: RunnerDiary, prefs: SharedPreferences, onRecord: (
             "${if (diary.streakEnd == diary.today) "오늘" else "어제"}까지 ${diary.streak}일 연속 운동", style = MaterialTheme.typography.titleMedium)
         val progress = listOfNotNull(
             if (goal > 0) "거리 " + if (diary.week.meters >= goal * 1000) "달성" else "${distance(diary.week.meters)} / $goal km" else null,
-            if (minutes > 0) "시간 " + if (diary.week.duration >= minutes * 60_000L) "달성" else "${diary.week.duration / 60000} / ${minutes}분" else null
+            if (minutes > 0) "운동 시간 " + if (diary.week.duration >= minutes * 60_000L) "달성" else "${diary.week.duration / 60000} / ${minutes}분" else null
         )
+        if (diary.week.watchElapsed > 0) SmallNote("워치 경과 ${duration(diary.week.watchElapsed)} · 운동 시간 목표에서 제외")
         if (progress.isNotEmpty()) SmallNote("이번 주  ·  " + progress.joinToString("  ·  "))
     }
     selected?.let { value ->

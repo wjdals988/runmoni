@@ -129,7 +129,7 @@ class RunmoniUiTest {
         compose.onNodeWithTag("toggle_runner_sharing").performClick()
         compose.onNodeWithText("약 100m 단위 위치", substring = true).assertIsDisplayed()
         compose.onNodeWithText("정확한 GPS 경로와 포인트는 공유하지 않아요", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("일시정지·종료하면 공유를 해제", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("일시정지·종료하면 전송을 멈춰요", substring = true).assertIsDisplayed()
         compose.onNodeWithTag("confirm_runner_sharing").assertIsNotEnabled()
         compose.runOnIdle {
             assertEquals(listOf(true), actions.locationRequests)
@@ -137,7 +137,7 @@ class RunmoniUiTest {
             assertTrue(actions.sharingConfirmations.isEmpty())
             assertEquals(false, state.value.publicLocation)
         }
-        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithTag("sharing_adult_consent").performScrollTo().performClick()
         compose.onNodeWithTag("confirm_runner_sharing").assertIsEnabled().performClick()
         compose.onNodeWithTag("toggle_runner_sharing").assertIsDisplayed()
         compose.runOnIdle {
@@ -161,7 +161,7 @@ class RunmoniUiTest {
         }
         compose.onNodeWithTag("toggle_runner_sharing").performClick()
         compose.onNodeWithTag("confirm_runner_sharing").assertIsNotEnabled()
-        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithTag("sharing_adult_consent").performScrollTo().performClick()
         compose.onNodeWithTag("confirm_runner_sharing").performClick()
         compose.onNodeWithTag("toggle_runner_sharing").performClick()
         compose.onNodeWithTag("confirm_runner_sharing").assertDoesNotExist()

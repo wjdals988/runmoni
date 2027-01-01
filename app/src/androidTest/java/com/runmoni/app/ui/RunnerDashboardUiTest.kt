@@ -1,5 +1,7 @@
 package com.runmoni.app.ui
 
+import androidx.compose.ui.test.*
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Surface
 import androidx.compose.ui.semantics.SemanticsActions
@@ -78,7 +80,9 @@ class RunnerDashboardUiTest : RunmoniDesignTestBase() {
                 }
             }
             compose.onNodeWithTag("dashboard_edit").performScrollTo().performClick()
-            compose.onNodeWithTag("dashboard_up_TODAY").performScrollTo().performClick()
+            compose.onNodeWithTag("dashboard_drag_TODAY").performScrollTo().performTouchInput {
+                swipe(center, center.copy(y = center.y - height * 1.4f))
+            }
             captureDevice("dashboard-edit")
             compose.onNodeWithTag("dashboard_toggle_RECENT").performScrollTo().performClick()
             compose.onNodeWithTag("dashboard_save").performClick()

@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.runmoni.app.ui
 
+import com.runmoni.app.data.coach
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -123,7 +125,7 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
         if (actions != null && recentActivity.availability == RecentRunAvailability.READY) {
             RunnerDashboard(state, today, recentActivity, onRecord, openWeekly = { page = "weekly" },
                 openShoe = { id -> alertShoe = id; page = "shoes" },
-                todaySummary = { if (todayActivity != null) HomeTodaySummary(todayActivity) }, shortcuts = shortcuts)
+                todaySummary = { if (todayActivity != null) HomeTodaySummary(todayActivity) }, shortcuts = shortcuts, actions = actions, onRun = onRun)
         } else {
             if (todayActivity != null) HomeTodaySummary(todayActivity)
             RecentRunActivitySection(recentActivity, onRecord, Modifier.testTag("home_recent_activity"), shortcuts)
@@ -219,9 +221,9 @@ internal fun ProfileScreen(state: AppState, actions: AppActions, onRun: () -> Un
     val trainingJournal = rememberJournal()
     val filteredHistory = remember(state.records, environment, trainingFilter, trainingJournal) {
         val matches = environment.apply(state.records)
-        if (trainingFilter == RunHistoryFilter.INTERVAL) matches.filter {
-            it.interval != null || trainingJournal.lesson(it.id)?.lesson == OutdoorLesson.REPEATS
-        } else trainingFilter.apply(matches)
+        trainingFilter.apply(matches) { id ->
+            trainingJournal.lesson(id)?.lesson == OutdoorLesson.REPEATS || trainingJournal.prefs.coach(id).custom
+        }
     }
     val records = remember(filteredHistory, zone, period, reference) {
         filteredHistory.filter { inPeriod(Instant.ofEpochMilli(it.startedAtMillis).atZone(zone).toLocalDate()) }

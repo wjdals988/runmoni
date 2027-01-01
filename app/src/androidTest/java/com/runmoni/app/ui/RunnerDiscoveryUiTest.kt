@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicReference
 class RunnerDiscoveryUiTest : RunmoniDesignTestBase() {
     private class Actions(private val state: MutableState<AppState>) : AppActions by RunmoniUiTest.FakeActions(state) {
         val sharingRequests = mutableListOf<Boolean>()
+        val scopes = mutableListOf<Boolean>()
         val confirmations = mutableListOf<Triple<String, Boolean, Long>>()
         val dismissedNonces = mutableListOf<Long>()
         val visibility = mutableListOf<Boolean>()
@@ -34,6 +35,10 @@ class RunnerDiscoveryUiTest : RunmoniDesignTestBase() {
         override fun refreshRunners() { refreshes++ }
         override fun openLocationSettings() { locationSettings++ }
         override fun openAppPermissionSettings() { permissionSettings++ }
+        override fun confirmLocationScope(runId: String, adultConfirmed: Boolean, requestNonce: Long, once: Boolean) {
+            scopes += once
+            confirmPublicLocation(runId, adultConfirmed, requestNonce)
+        }
         override fun confirmPublicLocation(runId: String, adultConfirmed: Boolean, requestNonce: Long) {
             confirmations += Triple(runId, adultConfirmed, requestNonce)
         }
@@ -303,13 +308,14 @@ class RunnerDiscoveryUiTest : RunmoniDesignTestBase() {
             state.value = state.value.copy(sharingConsentRunId = "run-a", sharingConsentNonce = 8)
         }
         compose.onNodeWithTag("confirm_runner_sharing").assertIsNotEnabled()
-        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithTag("sharing_adult_consent").performScrollTo().performClick()
         compose.onNodeWithTag("confirm_runner_sharing").assertIsEnabled()
         compose.runOnIdle { state.value = state.value.copy(sharingConsentNonce = 9) }
         compose.onNodeWithTag("confirm_runner_sharing").assertIsNotEnabled()
-        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithTag("sharing_adult_consent").performScrollTo().performClick()
         compose.onNodeWithTag("confirm_runner_sharing").assertIsEnabled().performClick()
         compose.runOnIdle {
+            assertEquals(listOf(true), actions.scopes)
             assertEquals(listOf(Triple("run-a", true, 9L)), actions.confirmations)
             assertEquals(listOf(7L), actions.dismissedNonces)
             assertTrue(actions.sharingRequests.isEmpty())
@@ -325,10 +331,13 @@ class RunnerDiscoveryUiTest : RunmoniDesignTestBase() {
             RunnerDiscoveryScreen(state.value, actions, onProfile = {})
             RunnerSharingConsent(state.value, actions)
         } } }
+        compose.onNodeWithTag("sharing_once").assertIsSelected()
+        compose.onNodeWithTag("sharing_always").performClick().assertIsSelected()
         compose.onNodeWithTag("confirm_runner_sharing").assertTextContains("설정 저장").assertIsNotEnabled()
-        compose.onNode(isToggleable()).performClick()
+        compose.onNodeWithTag("sharing_adult_consent").performScrollTo().performClick()
         compose.onNodeWithTag("confirm_runner_sharing").assertIsEnabled().performClick()
         compose.runOnIdle {
+            assertEquals(listOf(false), actions.scopes)
             assertEquals(listOf(Triple(com.runmoni.app.data.RunnerSharingPreferenceStore.NEXT_RUN, true, 42L)), actions.confirmations)
             assertTrue(actions.sharingRequests.isEmpty())
             state.value = state.value.copy(sharingConsentRunId = null, sharingPreferenceEnabled = true)

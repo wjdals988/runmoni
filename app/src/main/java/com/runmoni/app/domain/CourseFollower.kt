@@ -12,6 +12,10 @@ internal class CourseFollower(private val route: TurnRoute) {
     private var lastSegment = -1
     private var streak = 0
     private var since = 0L
+    private var reverseSince = 0L
+    private var reverseSamples = 0
+    private var reverseStart = 0.0
+    private var lastProjection = 0.0
     private var along = 0.0
     private var atDistance = 0.0
 
@@ -21,19 +25,20 @@ internal class CourseFollower(private val route: TurnRoute) {
             const val FOLLOWING = 1
             const val OUTSIDE = 2
             const val FINISHED = 3
+            const val BACKWARD = 4
         }
     }
 
     fun observe(run: ActiveRun, now: Long, old: State): State {
         if (old.mode == State.FINISHED) return old
         val fix = run.points.lastOrNull()
-        if (!usable(run,now) || fix == null) { streak = 0; return old }
+        if (!usable(run,now) || fix == null) { streak = 0; reverseSamples = 0; return old }
         if (fix.recordedAtMillis <= lastTime) return old
         if (lastTime == Long.MIN_VALUE) {
             along = old.meters.toDouble()
             atDistance = run.distanceMeters
         }
-        if (lastSegment != fix.segment || fix.recordedAtMillis - lastTime > 15000L) streak = 0
+        if (lastSegment != fix.segment || fix.recordedAtMillis - lastTime > 15000L) { streak = 0; reverseSamples = 0 }
         lastTime = fix.recordedAtMillis
         lastSegment = fix.segment
         if (old.mode == State.WAITING) {
@@ -51,6 +56,9 @@ internal class CourseFollower(private val route: TurnRoute) {
         var separation = Double.POSITIVE_INFINITY
         var best = Double.POSITIVE_INFINITY
         var candidate = along
+        var nearest = along
+        var low = Double.POSITIVE_INFINITY
+        var high = Double.NEGATIVE_INFINITY
         val reach = max(0.0,run.distanceMeters - atDistance)
         for (i in 1..route.points.lastIndex) {
             val p = route.points[i]
@@ -61,8 +69,9 @@ internal class CourseFollower(private val route: TurnRoute) {
             val a = x + t*vx
             val b = y + t*vy
             val dist = sqrt(a*a+b*b)
-            separation = min(separation,dist)
             val m = route.progress[i-1] + t * (route.progress[i] - route.progress[i-1])
+            if (dist < separation) { separation = dist; nearest = m }
+            if (dist < 25) { low=min(low,m); high=max(high,m) }
             if (m in (along-20)..(along+reach*1.35+35)) {
                 val score = dist + .12 * abs(m-along)
                 if (dist < 26 && score < best) {
@@ -81,6 +90,24 @@ internal class CourseFollower(private val route: TurnRoute) {
             streak = 0
             return old.copy(mode = if (outside) State.FOLLOWING else State.OUTSIDE)
         }
+        // Ambiguous crossings and doubled-back courses can legitimately have two projections.
+        val clear = !outside && separation<=15 && high-low<=60 && fix.accuracyMeters<=12f
+        if(old.mode==State.BACKWARD && clear && nearest>=along-15)
+            return old.copy(mode=State.FOLLOWING)
+        if(clear && nearest<along-15 && old.mode==State.FOLLOWING) {
+            if(reverseSamples==0 || nearest>lastProjection+8) {
+                reverseSince=lastTime
+                reverseStart=nearest
+                reverseSamples=0
+            }
+            lastProjection=nearest
+            reverseSamples++
+            if(reverseSamples>=4 && lastTime-reverseSince>=15000L && reverseStart-nearest>=40 &&
+                along-nearest>=65 && reach>=60) {
+                reverseSamples=0
+                return old.copy(mode=State.BACKWARD)
+            }
+        } else reverseSamples=0
         if (outside || !best.isFinite()) return old
         if (candidate > along) {
             along = candidate

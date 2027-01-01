@@ -2,6 +2,8 @@
 
 package com.runmoni.app.ui
 
+import com.runmoni.app.data.coach
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -46,8 +48,10 @@ internal fun PaceExplorer(run: RunRecord, analysis: RunResultAnalysis, data: Pac
     val trace = data.trace
     val elapsed = analysis.elapsedMillis?.takeIf { run.indoor == null }
     val half = analysis.halfPace
+    val journal = rememberJournal()
     val feedback = when {
-        run.interval != null -> null
+        run.interval != null || journal.prefs.coach(run.id).custom ||
+            journal.lesson(run.id)?.lesson == OutdoorLesson.REPEATS -> null
         half != null && half.frontPaceSeconds - half.backPaceSeconds >= 10 ->
             "후반에 속도를 올렸어요. 전반보다 1 km당 ${half.frontPaceSeconds - half.backPaceSeconds}초 빨랐어요."
         half != null && half.backPaceSeconds - half.frontPaceSeconds >= 10 ->
@@ -73,8 +77,9 @@ internal fun PaceExplorer(run: RunRecord, analysis: RunResultAnalysis, data: Pac
             Text("운동 $percent%   ·   $label ${duration(stopped)}", style = MaterialTheme.typography.titleSmall)
         }
         if (trace != null) {
-            val span = trace.samples.last().point.recordedAtMillis - trace.samples.first().point.recordedAtMillis
-            SmallNote("GPS 이동 ${duration(trace.movingMillis)} · 저속·정지 ${duration(span - trace.movingMillis)}\n첫 위치부터 마지막까지 약 10초씩 나눠 초속 1 m 이상을 이동으로 추정해요.")
+            val span = trace.observedMillis
+            if (trace.segmented) SmallNote("중단 전후를 분리해 분석했어요. 끊긴 구간은 최속 기록에 합치지 않아요.")
+            SmallNote("GPS 이동 ${duration(trace.movingMillis)} · 저속·정지 ${duration(span - trace.movingMillis)}\n연속 구간을 약 10초씩 나눠 초속 1 m 이상을 이동으로 추정해요.")
             var show by rememberSaveable(run.id) { mutableStateOf(false) }
             ValueRow("페이스 지도", "그래프 탐색", "open_pace_map") { show = true }
             if (show) TrainingSheet("페이스 지도", { show = false }, footer = {}) {
@@ -95,7 +100,7 @@ internal fun PaceExplorer(run: RunRecord, analysis: RunResultAnalysis, data: Pac
                 SmallNote("GPS 경로에서 출발점을 옮겨 찾은 추정치예요. 정규 1 km 구간 기록과 다를 수 있어요.")
             }
         } else if (run.points.isNotEmpty()) {
-            SmallNote("페이스 지도와 최속 구간은 일시정지나 수신 단절 없이 측정한 GPS 경로가 100 m 이상일 때 표시해요.")
+            SmallNote("페이스 지도와 최속 구간은 믿을 수 있는 연속 GPS 경로가 100 m 이상일 때 표시해요.")
         }
     }
 }
@@ -152,8 +157,14 @@ private fun PaceHeatMap(run: RunRecord, trace: PaceTrace) {
             return Offset((sample.meters / total * size.width).toFloat(), size.height * (.1f + .8f * unit))
         }
         for (i in 1..3) drawLine(line, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4))
-        for (i in 1..samples.lastIndex) drawLine(colors.getValue(samples[i].point), xy(samples[i-1]), xy(samples[i]),
-            3.dp.toPx(), cap = StrokeCap.Round)
+        for (i in 1..samples.lastIndex) {
+            if (samples[i].point.segment != samples[i-1].point.segment) {
+                val x = xy(samples[i]).x
+                drawLine(RunCoral, Offset(x,0f), Offset(x,size.height), 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f,6f)))
+            } else drawLine(colors.getValue(samples[i].point), xy(samples[i-1]), xy(samples[i]),
+                3.dp.toPx(), cap = StrokeCap.Round)
+        }
         val cursor = xy(selected)
         drawLine(ink, Offset(cursor.x, 0f), Offset(cursor.x, size.height), 1.dp.toPx())
         drawCircle(ink, 6.dp.toPx(), cursor)
@@ -163,6 +174,7 @@ private fun PaceHeatMap(run: RunRecord, trace: PaceTrace) {
         SmallNote("0 km")
         SmallNote("${distance(total)} km")
     }
+    if (trace.segmented) SmallNote("점선은 기록이 끊긴 경계예요. 전후 페이스를 따로 계산했어요.")
     SmallNote("그래프를 좌우로 밀면 지도에서 위치를 볼 수 있어요. 각 지점 주변 100 m 페이스가 중앙값에서 ${tolerance}초 이내면 노란색이에요.")
 }
 

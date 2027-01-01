@@ -35,6 +35,7 @@ internal class TurnStore(context: Context) {
             old.mode == next.mode -> null
             next.mode == FollowState.FINISHED -> TurnCue("코스 끝에 도착했어요. 기록은 직접 종료해 주세요.",true)
             !plan.preview -> null
+            next.mode == FollowState.BACKWARD -> TurnCue("코스 진행 방향을 확인하세요.",true)
             next.mode == FollowState.OUTSIDE -> TurnCue("코스에서 벗어났어요. 안전한 곳에서 경로를 확인하세요.",true)
             old.mode == FollowState.OUTSIDE -> TurnCue("코스로 돌아왔어요.",false)
             else -> null
@@ -50,6 +51,7 @@ internal class TurnStore(context: Context) {
             match.mode == FollowState.FINISHED -> TurnStatus(8,"코스 도착","기록은 직접 종료하세요",1f)
             !CourseFollower.usable(run,now) -> TurnStatus(-1,"안내 대기","정확한 GPS 위치가 필요해요",fraction)
             match.mode == FollowState.WAITING -> TurnStatus(5,"출발점 확인 중","코스 시작점 35 m 안에서 안내를 시작해요",0f)
+            match.mode == FollowState.BACKWARD -> TurnStatus(9,"진행 방향 확인","선택한 방향과 반대로 이동 중이에요",fraction)
             match.mode == FollowState.OUTSIDE -> TurnStatus(7,"코스 이탈","안전한 곳에서 확인하세요 · 자동 재탐색 없음",fraction)
             else -> TurnStatus(6,"남은 코스 $left","${plan.kind.label} · 경로 기준 추정",fraction)
         }

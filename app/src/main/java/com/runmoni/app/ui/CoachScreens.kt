@@ -1,11 +1,15 @@
 package com.runmoni.app.ui
 
 import android.media.AudioManager
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import android.view.KeyEvent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -16,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.*
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -30,6 +35,7 @@ internal fun CoachRow(conflict:Boolean) {
     val current=prefs.coach()
     var open by remember { mutableStateOf(false) }
     ValueRow("러닝 코치", when {
+        current.custom && current.beginner && !conflict -> "걷기·달리기 28분"
         current.custom && !conflict -> "혼합 인터벌 × ${current.sets}"
         current.pace>0 -> "${pace(current.pace)} / km"
         else -> "페이스 · 랩 · 화면"
@@ -54,15 +60,28 @@ internal fun CoachRow(conflict:Boolean) {
                 if (c.pace>0) {
                     Text("${pace(c.pace)} / km",style=MaterialTheme.typography.displayMedium)
                     CoachSlider(c.pace,150,900,5,"목표 페이스"){c=c.copy(pace=it)}
+                    ToggleRow("페이스 이탈 알림","좋은 GPS에서만 · 회복과 일시정지 중 제외",c.tolerance>0,
+                        {c=c.copy(tolerance=if(it) 10 else 0)})
+                    if(c.tolerance>0) {
+                        Text("허용 범위  ±${c.tolerance}초/km")
+                        CoachSlider(c.tolerance,5,60,5,"페이스 허용 범위"){c=c.copy(tolerance=it)}
+                        Text("${c.alertSeconds}초 연속 이탈하면 한 번 안내")
+                        CoachSlider(c.alertSeconds,10,120,5,"이탈 유지 시간"){c=c.copy(alertSeconds=it)}
+                        SmallNote("음성 또는 랩 진동이 켜져 있어야 알려드려요.")
+                    }
                     ToggleRow("네거티브 스플릿","목표까지 점점 빠르게 · 목표가 없으면 5 km 기준",c.progressive,{c=c.copy(progressive=it)})
                     if(c.progressive) Text("출발 ${pace(c.pace+10)}   →   도착 ${pace(c.pace-10)}")
                 }
                 SmallNote("200 m부터 평균 페이스로 5 km, 10 km, 하프 예상 기록을 계산해요. 화면 탭에서 켤 수 있어요.")
             }
             1 -> {
-                ToggleRow("혼합 인터벌","일반 야외 러닝에 적용 · 자동 일시정지 제외",c.custom,{c=c.copy(custom=it)})
+                ToggleRow("혼합 인터벌","일반 야외 러닝에 적용 · 자동 일시정지 제외",c.custom,{c=c.copy(custom=it,beginner=false)})
                 if(conflict) SmallNote("오늘 선택한 훈련이나 코스가 우선이에요. 혼합 인터벌은 이번에 쉬어요.")
-                if(c.custom) {
+                ToggleRow("걷기·달리기 28분","준비 5분 → 달리기 2분·걷기 1분 × 6 → 정리 5분",c.beginner,{
+                    c=if(it) c.copy(custom=true,beginner=true,work=StepTarget(false,120),rest=StepTarget(false,60),sets=6)
+                        else c.copy(beginner=false,custom=false)
+                })
+                if(c.custom && !c.beginner) {
                     CoachStep("달리기",c.work){c=c.copy(work=it)}
                     CoachStep("회복",c.rest){c=c.copy(rest=it)}
                     Text("반복   ${c.sets}세트",style=MaterialTheme.typography.titleMedium)
@@ -139,7 +158,7 @@ internal fun CoachLive(run:ActiveRun,locked:Boolean,avatar:AvatarStyle) {
                     val delta=current?.minus(target)
                     val label=when {
                         delta==null -> "측정 대기"
-                        abs(delta)<=3 -> "목표 유지"
+                        abs(delta)<=(c.tolerance.takeIf { it>0 } ?: 3) -> "목표 유지"
                         delta>0 -> "${delta}초 느림"
                         else -> "${-delta}초 빠름"
                     }
@@ -148,19 +167,44 @@ internal fun CoachLive(run:ActiveRun,locked:Boolean,avatar:AvatarStyle) {
                 if(c.custom) {
                     val stage=p.stage(run.id)
                     val remaining=ceil(stage.remaining(c,run)).toInt().coerceAtLeast(0)
-                    Text(stage.label(c)+when {
-                        stage.index>=2*c.sets -> ""
-                        stage.step(c).meters && !live -> " · GPS 대기"
-                        else -> " · $remaining"+(if(stage.step(c).meters)" m" else "초")+" 남음"
-                    },color=white)
+                    val step = stage.step(c)
+                    val paused = run.phase == RunPhase.PAUSED
+                    val tone = if (paused) white else if (stage.index % 2 == 0 && stage.index < c.sets*2) RunCoral else RunmoniTrack.Recovery
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text((if (paused) "일시정지 · " else "") + stage.label(c), color = tone,
+                            style = MaterialTheme.typography.titleMedium)
+                        if (!stage.complete(c)) {
+                            if (!paused && step.meters && !live) Text("GPS 대기", color = white)
+                            else Row(verticalAlignment = Alignment.Bottom) {
+                                Text(remaining.toString(), color = white, fontSize = 68.sp, lineHeight = 72.sp,
+                                    fontFamily = RunNumberFont, modifier = Modifier.alignByBaseline())
+                                Text(if (step.meters) " m 남음" else " 초 남음", color = white,
+                                    modifier = Modifier.alignByBaseline())
+                            }
+                            RunnerLane(avatar, 1f - remaining.toFloat()/step.amount, run.phase==RunPhase.RUNNING, ink = tone)
+                            if(stage.index + 1 < c.sets * 2) Text("다음  " + stage.copy(index=stage.index+1).label(c),
+                                color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    if(c.beginner && !locked && !stage.complete(c) && run.phase==RunPhase.RUNNING)
+                        TextButton({p.edit().putInt("skip.${run.id}",stage.index).apply()},
+                            enabled=!p.contains("skip.${run.id}")) { Text("이 단계 건너뛰기",color=RunCoral) }
                 }
                 if(c.lap!=1000) Text("자동 랩  ${c.lap} m",color=white)
                 if(c.pace==0 && !c.custom && c.lap==1000) Text("나의 러닝",color=white)
             }
-            PersonalRunner(avatar,Modifier.size(60.dp),moving=run.phase==RunPhase.RUNNING,seconds=current)
+
         }
     }
-    c.metrics.chunked(2).forEach { pair ->
+    val pages=c.metrics.chunked(2)
+    val total=pages.size+if(c.media && !locked) 1 else 0
+    if(total==0) return
+    val pager=rememberPagerState(pageCount={total})
+    if(total>1) Text("보조 지표  ${pager.currentPage+1} / $total   ·   옆으로 넘기기",
+        style=MaterialTheme.typography.labelSmall,color=RunmoniTrack.Detail)
+    HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth().testTag("coach_pages")) { page ->
+        val pair=pages.getOrNull(page)
+        if(pair!=null) {
         Row(Modifier.fillMaxWidth()) {
             pair.forEach { metric ->
                 Column(Modifier.weight(1f)) {
@@ -178,7 +222,7 @@ internal fun CoachLive(run:ActiveRun,locked:Boolean,avatar:AvatarStyle) {
             }
         }
     }
-    if(c.media && !locked) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+    else if(c.media && !locked) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
         listOf(Triple(KeyEvent.KEYCODE_MEDIA_PREVIOUS,"이전 곡",Icons.Outlined.SkipPrevious),
             Triple(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,"재생 또는 일시정지",Icons.Outlined.PlayCircle),
             Triple(KeyEvent.KEYCODE_MEDIA_NEXT,"다음 곡",Icons.Outlined.SkipNext)).forEach { (code,label,icon) ->
@@ -192,6 +236,43 @@ internal fun CoachLive(run:ActiveRun,locked:Boolean,avatar:AvatarStyle) {
             }) { Icon(icon,label,tint=white) }
         }
     }
+    }
+}
+
+@Composable
+private fun StageChart(coach: CoachConfig, stages: Map<Int, CoachStageRecord>, restName: String) {
+    val sets = stages.keys.map { it / 2 }.distinct().sorted().filter { it in 0 until coach.sets }
+    if (sets.isEmpty()) return
+    var selected by remember(stages) { mutableIntStateOf(sets.first()) }
+    val longest = stages.values.filter { it.index % 2 == 0 }.maxOfOrNull { it.millis } ?: 1L
+    Text("달리기 시간 · 회복 제외", style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("coach_stage_results"),
+        verticalAlignment = Alignment.Bottom) {
+        sets.forEach { set ->
+            val work = stages[set * 2]
+            val active = selected == set
+            Column(Modifier.widthIn(min = 48.dp).selectable(selected = active, onClick = { selected = set })
+                .padding(vertical = 6.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(work?.let { duration(it.millis) } ?: "—", style = MaterialTheme.typography.labelSmall)
+                Box(Modifier.padding(vertical = 4.dp).width(26.dp)
+                    .height(if (work == null) 2.dp else (80f * work.millis / longest).coerceAtLeast(3f).dp)
+                    .background(if (active) RunCoral else RunmoniColors.Muted, RoundedCornerShape(5.dp)))
+                Text("${set + 1}", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+    Surface(color = RunmoniColors.Paper, shape = RunmoniShapes.Surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${selected + 1}세트", style = MaterialTheme.typography.titleMedium)
+            stages[selected * 2]?.let {
+                Text("달리기   ${duration(it.millis)}   ·   ${it.meters.roundToInt()} m   ·   ${averagePace(it.meters,it.millis)} /km")
+            }
+            stages[selected * 2 + 1]?.let { SmallNote("$restName   ${duration(it.millis)}   ·   ${it.meters.roundToInt()} m") }
+        }
+    }
+    SmallNote("완료한 단계만 표시해요. 막대를 누르면 해당 세트를 볼 수 있어요." +
+        if (coach.work.meters) " 목표 거리 초과분이 5% 이내인 달리기만 비교해요." else "")
 }
 
 @Composable
@@ -200,9 +281,21 @@ internal fun CoachSummary(record:RunRecord) {
     val c=prefs.coach(record.id)
     val times=prefs.autoTimes(record.id)
     if (c.custom) {
-        val done=(prefs.stage(record.id).index/2).coerceAtMost(c.sets)
+        val done=if(c.beginner) prefs.coachStages(record.id).groupBy { it.index/2 }.count { it.value.size==2 }
+            else (prefs.stage(record.id).index/2).coerceAtMost(c.sets)
         Text("혼합 인터벌  ·  $done / ${c.sets}세트",style=MaterialTheme.typography.titleMedium)
-        SmallNote("달리기 ${c.work.label}  /  회복 ${c.rest.label} · 회복까지 끝낸 세트 기준")
+        val restName = if (c.beginner) "걷기" else "회복"
+        SmallNote("달리기 ${c.work.label}  /  $restName ${c.rest.label} · ${restName}까지 끝낸 세트 기준")
+        val stages = remember(record.id, c) { prefs.coachStages(record.id).associateBy { it.index } }
+        if (stages.isNotEmpty()) {
+            val efforts = stages.values.filter { it.index % 2 == 0 && c.work.meters &&
+                it.meters >= c.work.amount && it.meters <= c.work.amount * 1.05 }
+            val fastest = if (efforts.size >= 2) efforts.minBy { it.millis / it.meters } else null
+            if (fastest != null) {
+                SmallNote("달리기 ${c.work.label} 중 ${fastest.index / 2 + 1}세트가 가장 빨랐어요  ·  ${averagePace(fastest.meters,fastest.millis)} /km")
+            }
+            StageChart(c, stages, restName)
+        } else SmallNote("완료한 단계별 측정값이 없어 세트 비교를 생략했어요.")
     }
     if (times.isEmpty() || c.lap==1000) return
     var show by remember(record.id){mutableStateOf(false)}
@@ -214,34 +307,28 @@ internal fun CoachSummary(record:RunRecord) {
 }
 
 @Composable
-internal fun CountdownStarter(enabled:Boolean,start:()->Unit,content:@Composable (()->Unit)->Unit) {
-    val prefs=rememberJournal().prefs
+internal fun StartCountdown(enabled:Boolean,cancel:()->Unit,start:()->Unit) {
     val lifecycle=LocalLifecycleOwner.current.lifecycle
-    var count by remember { mutableIntStateOf(0) }
+    val prefs=rememberJournal().prefs
+    var count by remember { mutableIntStateOf(prefs.coach().countdown) }
     val latest by rememberUpdatedState(start)
-    content {
-        count=prefs.coach().countdown
-        if(count==0) latest()
-    }
-    if(count==0) return
     DisposableEffect(lifecycle) {
-        val obs=LifecycleEventObserver { _,e -> if(e==Lifecycle.Event.ON_PAUSE) count=0 }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
+        val observer=LifecycleEventObserver { _,e -> if(e==Lifecycle.Event.ON_PAUSE) cancel() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(enabled) {
-        if(enabled) while(count>0) {
-            delay(1000)
-            if(count==1 && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) latest()
-            count=(count-1).coerceAtLeast(0)
-        } else count=0
+        if(!enabled) { cancel(); return@LaunchedEffect }
+        lifecycle.withResumed { }
+        while(count>0) { delay(1000); count-- }
+        if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) latest() else cancel()
     }
-    Dialog({count=0}) {
+    if(count>0) Dialog(cancel) {
         Surface(shape=RunmoniShapes.Action) {
             Column(Modifier.padding(32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text("출발까지",style=MaterialTheme.typography.titleMedium)
                 Text(count.toString(),style=MaterialTheme.typography.displayLarge)
-                TextButton({count=0}) { Text("취소") }
+                TextButton(cancel) { Text("취소") }
             }
         }
     }
