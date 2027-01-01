@@ -83,4 +83,36 @@ class PlannedWidgetTest {
         turn.save(null,"")
         assertNull(actions(context).start)
     }
+
+    @Test fun mixedTicketExcludesHistoryIdentityAndHonoursDeletion() = withFixture { context ->
+        val plan = CoachConfig(custom = true, work = StepTarget(true, 600), sets = 8)
+        val journal = TrainingJournal(context)
+        journal.prefs.edit().putString("coach.private", plan.encode()).apply()
+        RunWidgetPublisher.configure(context, 713, false, source = "private", mixed = plan)
+        val ticket = requireNotNull(RunWidgetPublisher.scheduled(context, 713))
+        assertFalse(ticket.contains("private"))
+        assertEquals("600 m × 8회", RunWidgetPublisher.favoriteTitle(ticket))
+        val coach = com.runmoni.app.data.CoachStore(journal.prefs)
+        coach.start(ActiveRun("next", RunPhase.RUNNING), true, false, RunWidgetPublisher.mixedPin(context, 713))
+        assertEquals(plan.work, coach.config.work)
+        assertEquals(8, coach.config.sets)
+        assertTrue(coach.config.custom)
+        journal.prefs.edit().remove("coach.private").apply()
+        assertNull(RunWidgetPublisher.scheduled(context, 713))
+    }
+
+    @Test fun onlyPinnedTrainingCanStartAndDeletingItsSourceBlocksIt() = withFixture { context ->
+        val journal = TrainingJournal(context)
+        val plan = OutdoorTraining(OutdoorLesson.REPEATS,3,30,true,true)
+        journal.begin(ActiveRun("private-source",RunPhase.RUNNING),plan)
+        journal.prefs.edit().putString("pin.713",plan.encode()).putString("origin.713","private-source").apply()
+        val ticket = RunWidgetPublisher.scheduled(context,713)
+        assertEquals("713|pin|${plan.encode()}", ticket)
+        assertEquals("400 m × 6회", RunWidgetPublisher.favoriteTitle(ticket))
+        assertNull(RunWidgetPublisher.favoriteTitle("713|turn|other"))
+        journal.forget("private-source")
+        assertNull(RunWidgetPublisher.scheduled(context,713))
+        assertNull(actions(context).start)
+        assertTrue(actions(context).needsApp)
+    }
 }

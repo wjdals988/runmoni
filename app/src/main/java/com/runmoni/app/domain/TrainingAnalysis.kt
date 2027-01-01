@@ -3,16 +3,30 @@ package com.runmoni.app.domain
 import java.time.LocalDate
 
 /** A slot belongs to a plan week even if the runner moves it across a calendar boundary. */
-internal data class TrainingSlot(val key: Int, val date: LocalDate, val plan: OutdoorTraining)
+internal data class TrainingSlot(val key: Int, val date: LocalDate, val plan: OutdoorTraining) {
+    val recurring get() = key >= 100
+}
+
+internal data class WeeklyRepeat(val start: LocalDate, val mask: Int, val plan: OutdoorTraining) {
+    fun slots(exceptions: Map<Int,Int>): List<TrainingSlot> = (0..41).mapNotNull { day ->
+        val original = start.plusDays(day.toLong())
+        if (mask and (1 shl (original.dayOfWeek.value - 1)) == 0) return@mapNotNull null
+        val offset = exceptions[100 + day] ?: day
+        if (offset !in 0..41) return@mapNotNull null
+        TrainingSlot(100 + day, start.plusDays(offset.toLong()), plan)
+    }
+}
 
 internal class TrainingCalendar(
     val start: LocalDate,
     first: OutdoorLesson,
     target: Int,
     moved: Map<Int, Int> = emptyMap(),
+    val weekly: WeeklyRepeat? = null,
+    val hasBase: Boolean = true,
 ) {
     private val lessons = listOf(first) + OutdoorLesson.entries.filterNot { it == first }
-    val slots = (0 until 18).map { key ->
+    private val base = (if (hasBase) 0 until 18 else IntRange.EMPTY).map { key ->
         val week = key / 3
         val offset = moved[key]?.takeIf { it in 0..41 } ?: (week * 7 + listOf(0, 2, 5)[key % 3])
         val lesson = lessons[key % 3]
@@ -20,9 +34,15 @@ internal class TrainingCalendar(
             target.coerceIn(15, 90), bookends = lesson == OutdoorLesson.REPEATS, skipLast = lesson == OutdoorLesson.REPEATS))
     }.sortedBy { it.date }
 
+    val slots = (base + weekly?.slots(moved).orEmpty()).distinctBy { it.date }.sortedBy { it.date }
+    fun origin(slot: TrainingSlot) = if (slot.recurring) requireNotNull(weekly).start else start
+    fun includes(date: LocalDate): Boolean =
+        hasBase && date >= start && date < start.plusWeeks(6) ||
+            weekly?.let { date >= it.start && date < it.start.plusWeeks(6) } == true
+
     fun destinations(slot: TrainingSlot, today: LocalDate): List<LocalDate> {
         if (slot !in slots) return emptyList()
-        return (0L..41L).map { start.plusDays(it) }.filter { d -> d >= today && slots.none { it.date == d } }
+        return (0L..41L).map { origin(slot).plusDays(it) }.filter { d -> d >= today && slots.none { it.date == d } }
     }
 }
 

@@ -56,6 +56,7 @@ data class ActiveRun(
     val interval: RunIntervalPlan? = null,
     // Live provider provenance only. Never infer satellite reception from accuracy alone.
     val alternativeFix: Boolean = false,
+    val rollingPaceSeconds: Int? = null,
 )
 data class LocationAccess(val precisePermissionGranted: Boolean? = null, val gpsEnabled: Boolean? = null)
 /** Explicit artwork base, independent of hair, clothing and the saved equipment slots. */

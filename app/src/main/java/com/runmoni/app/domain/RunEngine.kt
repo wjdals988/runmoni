@@ -10,6 +10,21 @@ class RunEngine {
     private var weakFix = false
     private var lastPoint: TrackPoint? = null
     private var lastClockMillis: Long? = null
+    // Confirmed displacement anchors only. The boundary is interpolated between fixes
+    // and never reaches back across a pause, recovery or provider fallback.
+    private val kilometer = ArrayDeque<Pair<Double,Long>>()
+    internal fun resetRollingPace() = kilometer.clear()
+
+    internal fun rollingPaceSeconds():Int? {
+        if (kilometer.size < 2) return null
+        val start = distanceMeters - 1000.0
+        val (a,t) = kilometer.first()
+        if (start < a) return null
+        val (b,u) = kilometer[1]
+        val elapsed = kilometer.last().second - t - (u-t)*(start-a)/(b-a)
+        return (elapsed/1000).roundToInt().takeIf { it in 125..3600 }
+    }
+
     private val recent = ArrayDeque<Pair<Double, Long>>()
     // A stationary fix can wander several metres. Keep raw consecutive edges
     // for validation and lap anchors, but only count net progress out of a small
@@ -22,6 +37,7 @@ class RunEngine {
 
     fun restore(distance: Double, active: Long, lastSegment: Int, restoredSplits: List<KmSplit>,
         restoredAnchors: List<RunLapAnchor> = emptyList()) {
+        kilometer.clear()
         distanceMeters = distance
         activeDurationMillis = active
         segment = lastSegment + 1
@@ -42,6 +58,7 @@ class RunEngine {
     }
 
     fun breakSegment() {
+        kilometer.clear()
         // Acquisition attempts before the first usable fix cannot sever a recorded path.
         // A manual pause is recorded separately even when it precedes the first fix.
         if (lastPoint != null) segment++
@@ -136,6 +153,10 @@ class RunEngine {
                 previousSplitTime = atTime
             }
             if (delta > 0) { distanceAnchor = point; pendingEdges.clear() }
+        }
+        if (kilometer.isEmpty() || kilometer.last().first < distanceMeters) {
+            kilometer.addLast(distanceMeters to point.recordedAtMillis)
+            while (kilometer.size>2 && kilometer[1].first <= distanceMeters-1000.0) kilometer.removeFirst()
         }
         if (distanceAnchor == null) distanceAnchor = before ?: point
         lastPoint = point

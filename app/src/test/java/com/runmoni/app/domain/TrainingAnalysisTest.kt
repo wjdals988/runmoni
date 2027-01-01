@@ -138,4 +138,20 @@ class TrainingAnalysisTest {
         assertEquals(31, RunTrainingPreparation.applyTo(state, timed, pace).trainingDraft?.minutes)
         assertFalse(RunTrainingPreparation.matches(record, record.copy(watchSource = "watch"), plan))
     }
+
+    @Test fun weeklyRepeatHonorsWeekdaysAndKeepsExistingPlanPriority() {
+        val monday = LocalDate.of(2026, 12, 28)
+        val rule = WeeklyRepeat(monday, 10, OutdoorTraining(OutdoorLesson.PACE, 3, 30))
+        val slots = rule.slots(emptyMap())
+        assertEquals(12, slots.size)
+        assertEquals(setOf(2,4), slots.map { it.date.dayOfWeek.value }.toSet())
+        val changed = rule.slots(mapOf(101 to -1, 103 to 4))
+        assertEquals(11, changed.size)
+        assertEquals(monday.plusDays(4), changed.first().date)
+        assertEquals(slots.drop(2), changed.drop(1))
+        val calendar = TrainingCalendar(monday, OutdoorLesson.EASY, 30, weekly = rule.copy(mask = 127))
+        assertEquals(42, calendar.slots.size)
+        assertEquals(18, calendar.slots.count { !it.recurring })
+        assertTrue(calendar.slots.first().plan.lesson == OutdoorLesson.EASY)
+    }
 }

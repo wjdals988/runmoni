@@ -62,7 +62,7 @@ internal fun HomeTrainingCard(state: AppState, onRun: () -> Unit, onPlan: (() ->
     val suggested = slot?.plan?.takeIf { canSuggest && completed == null && !preview }
     val plan = if (preview) slot?.plan else state.trainingDraft ?: suggested
     val rest = slot == null && showDates && (preview || canSuggest) && calendar != null &&
-        day >= calendar.start && day < calendar.start.plusWeeks(6)
+        calendar.includes(day)
     val goal = when {
         preview -> plan?.goal
         indoor -> state.indoorGoal

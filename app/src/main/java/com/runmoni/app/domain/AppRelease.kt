@@ -42,6 +42,14 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.38.0-dev", "2027-01-02", "목표 페이스표와 훈련 비교 · 개발 프리뷰", listOf(
+        "러닝 코치에서 구간별 통과 시간을 계획하고 집중 화면에서 남은 거리의 목표 페이스를 확인하세요.",
+        "최근 1 km 페이스와 물·간식 알림을 설정하고 같은 인터벌 훈련의 세트 기록을 비교하세요.",
+        "자주 하는 훈련을 위젯에 고정하고 반복 요일과 이번 주 예외를 관리하세요.",
+        "빠른 구간을 지도에서 찾아 공유하고 러닝화 변경 전후의 누적 거리를 확인하세요.",
+        "홈에서 모임 장소를 복사하고 러닝머신 사진의 반영 항목과 저장 페이스를 미리 확인하세요.",
+        "귀가 시각, 반환 예고, GPS 복구 시 자동 랩, 영상 교체와 시즌 코디 표시를 개선했어요.",
+    )),
     AppVersionEntry("0.37.0-dev", "2027-01-01", "다시 훈련하기와 위젯 조작 · 개발 프리뷰", listOf(
         "홈에서 지난 훈련을 다시 준비하고 손잡이를 끌어 카드 순서를 바꿀 수 있어요.",
         "작은 위젯에서도 야외 러닝을 시작하고 일시정지·재개할 수 있어요. 종료 후 확인을 누르면 기록을 저장해요.",

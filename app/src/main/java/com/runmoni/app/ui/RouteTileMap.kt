@@ -284,16 +284,17 @@ internal fun RouteTileMap(
                     drawCircle(routeHalo,5.dp.toPx(),at(it.x,it.y))
                     drawCircle(routeColor,3.dp.toPx(),at(it.x,it.y))
                 }
-                route.firstOrNull()?.let { first ->
+                val endpoints = highlightedRoute?.points ?: route
+                endpoints.firstOrNull()?.let { first ->
                     drawCircle(routeHalo, 8.dp.toPx(), at(first.x, first.y))
                     drawCircle(routeColor, 5.dp.toPx(), at(first.x, first.y))
-                    caption("시작", at(first.x, first.y), below = true)
+                    caption(if (highlightedRoute == null) "시작" else "구간 시작", at(first.x, first.y), below = true)
                 }
-                route.lastOrNull()?.let { last ->
+                endpoints.lastOrNull()?.let { last ->
                     drawCircle(routeHalo, 9.dp.toPx(), at(last.x, last.y))
                     drawCircle(routeInk, 6.dp.toPx(), at(last.x, last.y))
                     drawCircle(routeHalo, 2.dp.toPx(), at(last.x, last.y))
-                    caption("도착", at(last.x, last.y), below = false)
+                    caption(if (highlightedRoute == null) "도착" else "구간 끝", at(last.x, last.y), below = false)
                 }
                 if (coursePin != null) route.find { it.point == coursePin }?.let {
                     drawCircle(Color.White, 10.dp.toPx(), at(it.x,it.y))

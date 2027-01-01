@@ -175,7 +175,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         mode == RunVideoMode.CARD -> VideoInput(record, shownAvatar, mode, durationMs = CardTimeMs)
         mode == RunVideoMode.COURSE && routeAccepted && course != null && (requested == null || comparison != null) ->
             VideoInput(record, shownAvatar, mode, route = course, durationMs = CourseTimeMs, replay = comparison)
-        mode == RunVideoMode.FOOTAGE && sourceAccepted && !loading -> {
+        mode == RunVideoMode.FOOTAGE && sourceAccepted -> {
             val clip = source
             val timing = trim
             if (clip != null && timing != null) VideoInput(record, shownAvatar, mode, source = clip,
@@ -200,7 +200,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         message = null
     }
     fun edit(change: () -> Unit) {
-        if (!permitted() || operation != null) return
+        if (loading || !permitted() || operation != null) return
         invalidate()
         change()
     }
@@ -236,34 +236,36 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null && alive && available && operation == null && mode == RunVideoMode.FOOTAGE) {
-            invalidate()
-            sourceAccepted = false
-            source = null
-            inspected = null
-            audio = false
-            highRate = false
-            trim = null
+            error = null
+            message = null
             loading = true
             sourceJob?.cancel()
             sourceJob = scope.launch {
                 try {
                     val clip = withContext(Dispatchers.IO) { inspectRunVideoInput(context, uri) }
                     ensureActive()
-                    if (alive) {
+                    val timing = VideoTrim(clip.durationMs)
+                    if (alive && mode == RunVideoMode.FOOTAGE && available && operation == null) {
+                        // Commit the replacement only after inspection. While waiting the previous
+                        // input must stay stable so LaunchedEffect(input) keeps its rendered cache.
+                        invalidate()
+                        sourceAccepted = false
+                        audio = false
+                        highRate = false
                         inspected = clip
                         source = uri
                         clipAspect = clip.outputAspect
-                        trim = VideoTrim(clip.durationMs)
+                        trim = timing
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { if (alive) error = "영상을 읽지 못했어요. 다른 영상을 선택해 주세요." }
-                finally { if (alive) loading = false }
+                finally { if (alive && isActive) loading = false }
             }
         }
     }
     fun render() {
         val candidate = input ?: return
-        if (composedRevision != revision || latestInput != candidate || !permitted() || operation != null || output != null) return
+        if (loading || composedRevision != revision || latestInput != candidate || !permitted() || operation != null || output != null) return
         val ticket = ++revision
         progress = 0f
         error = null
@@ -298,7 +300,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     }
     fun export(gallery: Boolean) {
         val candidate = latestOutput ?: return
-        if (composedRevision != revision || output !== candidate || latestInput != candidate.input || !permitted() || operation != null) return
+        if (loading || composedRevision != revision || output !== candidate || latestInput != candidate.input || !permitted() || operation != null) return
         val ticket = ++revision
         fun current() = ticket == revision && output === candidate && latestInput == candidate.input && permitted()
         error = null
@@ -421,9 +423,9 @@ internal fun RunVideoEditorUi(mode: RunVideoMode, routeEvaluated: Boolean, route
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val gutter = pageGutter(maxWidth)
             val scrollFooter = maxHeight <= 380.dp || LocalDensity.current.fontScale >= 1.3f && maxHeight <= 560.dp
-            val enabled = recordAvailable && operation == null
+            val enabled = recordAvailable && operation == null && !sourceLoading
             val footer: @Composable () -> Unit = {
-                VideoActions(canRender, output != null, operation, progress, error, message,
+                VideoActions(canRender && !sourceLoading, output != null && !sourceLoading, operation, progress, error, message,
                     onRender, onCancel, onSave, onShare, gutter)
             }
             Column(Modifier.fillMaxSize()) {

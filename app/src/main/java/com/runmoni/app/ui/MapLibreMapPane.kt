@@ -305,14 +305,15 @@ internal fun MapLibreMapPane(
             catch (_: Exception) { null }
         } }
     }
-    LaunchedEffect(overlays, geometry, validRunners, runnerImages, loadedStyle, actualCenter) {
+    LaunchedEffect(overlays, geometry, highlightedRoute, validRunners, runnerImages, loadedStyle, actualCenter) {
         val layers = overlays ?: return@LaunchedEffect
         val style = loadedStyle ?: return@LaunchedEffect
         try {
             layers.route.setGeoJson(routeFeatures(geometry))
+            val ends = highlightedRoute?.points ?: geometry.points
             layers.endpoints.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(
-                geometry.points.firstOrNull()?.let { endpoint(it, "시작", "start") },
-                geometry.points.lastOrNull()?.let { endpoint(it, "도착", "finish") },
+                ends.firstOrNull()?.let { endpoint(it, if (highlightedRoute == null) "시작" else "구간 시작", "start") },
+                ends.lastOrNull()?.let { endpoint(it, if (highlightedRoute == null) "도착" else "구간 끝", "finish") },
                 actualCenter?.takeIf { geometry.points.isEmpty() }?.let { center ->
                     Feature.fromGeometry(Point.fromLngLat(center.longitude, center.latitude.coerceIn(-Mercator.MAX_LATITUDE, Mercator.MAX_LATITUDE))).apply {
                         addStringProperty("label", "내 위치"); addStringProperty("kind", "self")

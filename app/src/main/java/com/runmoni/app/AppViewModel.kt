@@ -310,6 +310,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
     }
     fun beginWithPermission(recover: Boolean, goal: RunGoal? = null, interval: RunIntervalPlan? = null,
         training: OutdoorTraining? = null, turn: String? = null, partyId:String? = null) {
+        if (!recover && TurnPlan.decode(turn)?.ready() == false)
+            return permissionDenied("코스에서 귀가 날짜와 미리 알림 거리를 다시 확인해 주세요.")
         if (!recover && (partyId!=state.value.preParty?.partyId || !PartyDraft.mayStart(state.value)))
             return permissionDenied("참가 상태 또는 출발 가능 시간을 확인해 주세요.")
         commandRun(if (recover) RunTrackingService.RECOVER else RunTrackingService.START,

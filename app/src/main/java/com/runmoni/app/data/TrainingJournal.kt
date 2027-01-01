@@ -39,7 +39,7 @@ internal class TrainingJournal(context: Context) {
         edit.apply()
     }
     fun forget(id: String) {
-        prefs.edit().remove("coach.$id").remove("stage.$id").remove("stages.$id").remove("skip.$id").remove("auto.$id").remove("lesson.$id").remove("rep.$id").remove("shoe.$id")
+        prefs.edit().remove("water.$id").remove("food.$id").remove("coach.$id").remove("stage.$id").remove("stages.$id").remove("skip.$id").remove("auto.$id").remove("lesson.$id").remove("rep.$id").remove("shoe.$id")
             .remove("history.$id").remove("lessonDay.$id").remove("laps.$id").remove("savedCourse.$id").remove("condition.$id").apply()
     }
     private fun dayOf(start: Long) = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
@@ -48,11 +48,40 @@ internal class TrainingJournal(context: Context) {
         repeat(18) { editor.remove("offset.$it") }
         editor.apply()
     }
+    fun weeklyRepeat(): WeeklyRepeat? {
+        val plan = OutdoorTraining.decode(prefs.getString("weeklyRepeat.plan",null)) ?: return null
+        return WeeklyRepeat(LocalDate.ofEpochDay(prefs.getLong("weeklyRepeat.start",0)),
+            prefs.getInt("weeklyRepeat.days",0), plan)
+    }
+
+    fun setRepeat(next: WeeklyRepeat?) {
+        if (next != null && next.mask !in 1..127) return
+        val previous = weeklyRepeat()
+        if (previous == next) return
+        val editor = prefs.edit()
+            .putString("weeklyRepeat.plan", next?.plan?.encode())
+            .putInt("weeklyRepeat.days", next?.mask ?: 0)
+            .putLong("weeklyRepeat.start", next?.start?.toEpochDay() ?: 0L)
+        repeat(42) { editor.remove("offset.${100 + it}") }
+        editor.apply()
+    }
+
+    fun skip(slot: TrainingSlot, records: List<RunRecord>): Boolean {
+        if (!slot.recurring || calendar()?.slots?.contains(slot) != true || completed(slot, records) != null) return false
+        prefs.edit().putInt("offset.${slot.key}", -1).apply()
+        return true
+    }
+
     fun calendar(): TrainingCalendar? {
-        if (!prefs.contains("start")) return null
-        val start = LocalDate.ofEpochDay(prefs.getLong("start", 0))
+        val weekly = weeklyRepeat()
+        val base = prefs.contains("start")
+        if (!base && weekly == null) return null
+        val start = LocalDate.ofEpochDay(prefs.getLong("start", weekly?.start?.toEpochDay() ?: 0))
         val first = OutdoorLesson.entries.firstOrNull { it.name == prefs.getString("first", null) } ?: OutdoorLesson.EASY
-        return TrainingCalendar(start, first, prefs.getInt("target", 26), (0..17).associateWith { prefs.getInt("offset.$it", -1) })
+        val offsets = (0..17).associateWith { prefs.getInt("offset.$it", -1) }.toMutableMap()
+        if (weekly != null) for (key in 100..141) if (prefs.contains("offset.$key"))
+            offsets[key] = prefs.getInt("offset.$key", -1)
+        return TrainingCalendar(start, first, prefs.getInt("target", 26), offsets, weekly, base)
     }
     fun completed(slot: TrainingSlot, records: List<RunRecord>): RunRecord? = records.firstOrNull { r ->
         if (r.interrupted || r.finishedAtMillis < r.startedAtMillis ||
@@ -70,7 +99,7 @@ internal class TrainingJournal(context: Context) {
     fun move(slot: TrainingSlot, date: LocalDate, records: List<RunRecord>): Boolean {
         val calendar = calendar() ?: return false
         if (date !in calendar.destinations(slot, LocalDate.now()) || completed(slot, records) != null) return false
-        prefs.edit().putInt("offset.${slot.key}", ChronoUnit.DAYS.between(calendar.start, date).toInt()).apply()
+        prefs.edit().putInt("offset.${slot.key}", ChronoUnit.DAYS.between(calendar.origin(slot), date).toInt()).apply()
         return true
     }
 
@@ -80,7 +109,7 @@ internal class TrainingJournal(context: Context) {
         val moved = original.copy(date = movedTo)
         if (moved !in calendar.slots || calendar.slots.any { it.date == original.date } ||
             completed(moved, records) != null || completed(original, records) != null) return false
-        val offset = ChronoUnit.DAYS.between(calendar.start, original.date)
+        val offset = ChronoUnit.DAYS.between(calendar.origin(original), original.date)
         if (offset !in 0L..41L) return false
         prefs.edit().putInt("offset.${original.key}", offset.toInt()).apply()
         return true
@@ -115,4 +144,11 @@ internal class TrainingJournal(context: Context) {
         if (prefs.getInt("defaultShoe", 0) == expectedId) edit.putInt("defaultShoe", newId)
         edit.apply()
     }
+}
+
+internal fun TrainingJournal.fuel(key:String,id:String=""):com.runmoni.app.domain.FuelTimer {
+    val legacy = if ((key=="food")==prefs.getBoolean("fuelSnack",false)) prefs.getInt("fuelMinutes",0) else 0
+    val minutes = prefs.getInt("fuel.$key",legacy)
+    val change = if(id.isBlank()) 0L else prefs.getLong("$key.$id",0L)
+    return com.runmoni.app.domain.FuelTimer(minutes,kotlin.math.abs(change),change<0L)
 }

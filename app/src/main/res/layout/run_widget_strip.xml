@@ -37,7 +37,9 @@
         <ImageButton android:id="@+id/run_widget_open" style="@style/RunWidgetIconAction"
             android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/run_widget_forward"
             android:contentDescription="@string/run_widget_open" />
-        <ImageButton android:id="@+id/widget_second" android:visibility="gone" style="@style/RunWidgetIconAction"
+        <TextView android:id="@+id/widget_gap" android:visibility="gone"
+            android:layout_width="8dp" android:layout_height="1dp" android:importantForAccessibility="no" />
+        <ImageButton android:id="@+id/widget_second" android:background="@drawable/run_widget_secondary_action" android:visibility="gone" style="@style/RunWidgetIconAction"
             android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/run_widget_confirm" />
         </LinearLayout>
     </LinearLayout>

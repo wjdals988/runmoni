@@ -8,10 +8,11 @@ enum class TurnKind(val label: String) { DISTANCE("거리"), TIME("시간"), DEA
 
 // Units are metres, active minutes, or minutes since local midnight. A route reference
 // points into a local record or a device-only course file. Coordinates never go into intents or preferences.
-data class TurnPlan(
+data class TurnPlan @JvmOverloads constructor(
     val kind: TurnKind, val target: Int, val preview: Boolean = true,
     val source: String = "", val index: Int = -1, val tail: Int = 0,
     val margin: Int = 5, val lead:Int = 1,
+    val arrivalMillis: Long = 0L,
 ) {
     val follows get() = kind == TurnKind.FOLLOW || kind == TurnKind.REVERSE
     val meters get() = (target - tail) / 2.0
@@ -32,8 +33,19 @@ data class TurnPlan(
             TurnKind.POINT -> target in 200..100000
             TurnKind.FOLLOW, TurnKind.REVERSE -> target in 100..200000
         }
-    fun encode() = listOf(kind.name,target,preview,source,index,tail,margin,lead).joinToString("|")
+    fun encode() = listOf(kind.name,target,preview,source,index,tail,margin,lead).joinToString("|") +
+        if (arrivalMillis != 0L) "|$arrivalMillis" else ""
+
+    // A saved clock without a confirmed date (including older favourites) must be reviewed.
+    fun ready(now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        if (kind != TurnKind.DEADLINE) return kind != TurnKind.POINT || !preview || target >= lead*100 + 40
+        if (arrivalMillis <= now || arrivalMillis - now !in (margin+1)*60000L+1..(49*3600000L)) return false
+        val arrival = Instant.ofEpochMilli(arrivalMillis).atZone(zone)
+        return arrival.toLocalTime().toSecondOfDay()/60 == target
+    }
+    // Planning preview only. Recording uses the explicitly accepted arrivalMillis.
     fun deadline(start: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        if (arrivalMillis != 0L) return arrivalMillis
         val now = Instant.ofEpochMilli(start).atZone(zone)
         val end = now.toLocalDate().atTime(target / 60, target % 60).atZone(zone)
         return (if (end > now) end else end.plusDays(1)).toInstant().toEpochMilli()
@@ -42,9 +54,9 @@ data class TurnPlan(
         fun km(meters: Double) = "%.2f km".format(Locale.ROOT,meters / 1000)
         fun decode(raw: String?): TurnPlan? = runCatching {
             val f = raw!!.split('|')
-            require(f.size in 7..8)
+            require(f.size in 7..9)
             TurnPlan(TurnKind.valueOf(f[0]),f[1].toInt(),f[2].toBooleanStrict(),f[3],f[4].toInt(),
-                f[5].toInt(),f[6].toInt(),f.getOrNull(7)?.toInt() ?: 1).takeIf { it.valid() }
+                f[5].toInt(),f[6].toInt(),f.getOrNull(7)?.toInt() ?: 1,f.getOrNull(8)?.toLong() ?: 0L).takeIf { it.valid() }
         }.getOrNull()
     }
 }
@@ -73,14 +85,16 @@ internal class TurnRoute private constructor(val record: RunRecord, val progress
     fun approach(run: ActiveRun, plan: TurnPlan): Double? {
         val recent = run.points.takeLast(24)
         val last = recent.lastOrNull() ?: return null
-        if (abs(run.distanceMeters - plan.target) > max(175.0,plan.target * .08)) return null
+        val leadMeters = if (plan.preview) plan.lead * 100.0 else 0.0
+        val tolerance = max(175.0,plan.target * .08)
+        if (run.distanceMeters !in (plan.target-leadMeters-tolerance)..(plan.target+tolerance)) return null
+        val left = progress.binarySearch(plan.target - leadMeters - 210.0).let { if (it < 0) -it - 1 else it }
         var closest = Double.POSITIVE_INFINITY
         var count = 0
         for (p in recent.asReversed()) {
             if (p.segment != last.segment || p.accuracyMeters !in 0f..15f || last.recordedAtMillis - p.recordedAtMillis > 35_000L) break
             var match = -1
             var best = 13.0
-            val left = progress.binarySearch(plan.target - 210.0).let { if (it < 0) -it - 1 else it }
             for (i in left..min(points.lastIndex,plan.index + 15)) {
                 val d = gap(points[i],p)
                 if (d < best) { best = d; match = i }

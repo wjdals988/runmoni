@@ -30,7 +30,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.*
 
 @Composable
-internal fun CoachRow(conflict:Boolean) {
+internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarStyle = AvatarStyle(),
+    setGoal: (RunGoal?) -> Unit = {}) {
     val prefs=rememberJournal().prefs
     val current=prefs.coach()
     var open by remember { mutableStateOf(false) }
@@ -43,10 +44,13 @@ internal fun CoachRow(conflict:Boolean) {
     if (!open) return
     var c by remember { mutableStateOf(current) }
     var page by remember { mutableIntStateOf(0) }
+    var addGoal by remember(goal, conflict) { mutableStateOf(false) }
     val view=LocalView.current
     val close={open=false}
     TrainingSheet("러닝 코치", close, footer={
         Button({
+            if (addGoal && !conflict && goal == null && c.pace > 0 && !c.custom)
+                setGoal(RunGoal.kilometers(5.0))
             prefs.edit().putString("coach.",c.encode()).apply()
             view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             close()
@@ -58,8 +62,17 @@ internal fun CoachRow(conflict:Boolean) {
             0 -> {
                 ToggleRow("목표 페이스","현재 페이스와 차이를 초 단위로 표시해요",c.pace>0,{c=c.copy(pace=if(it) 360 else 0)})
                 if (c.pace>0) {
-                    Text("${pace(c.pace)} / km",style=MaterialTheme.typography.displayMedium)
-                    CoachSlider(c.pace,150,900,5,"목표 페이스"){c=c.copy(pace=it)}
+                    val meters = goal.finishMeters() ?: 5000
+                    val rows = remember(c.pace, c.progressive, meters) { c.passages(meters) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            SmallNote("${goal?.takeIf { it.distanceBased }?.label ?: "5 km 예시"}  ·  목표 기록")
+                            Text(duration(rows.last().seconds * 1000L), style = MaterialTheme.typography.displayMedium)
+                            Text("평균 ${pace(c.pace)} / km", style = MaterialTheme.typography.titleMedium)
+                        }
+                        PersonalRunner(avatar, Modifier.size(84.dp, 106.dp))
+                    }
+                    CoachSlider(c.pace,150,900,1,"목표 페이스"){c=c.copy(pace=it)}
                     ToggleRow("페이스 이탈 알림","좋은 GPS에서만 · 회복과 일시정지 중 제외",c.tolerance>0,
                         {c=c.copy(tolerance=if(it) 10 else 0)})
                     if(c.tolerance>0) {
@@ -70,7 +83,11 @@ internal fun CoachRow(conflict:Boolean) {
                         SmallNote("음성 또는 랩 진동이 켜져 있어야 알려드려요.")
                     }
                     ToggleRow("네거티브 스플릿","목표까지 점점 빠르게 · 목표가 없으면 5 km 기준",c.progressive,{c=c.copy(progressive=it)})
-                    if(c.progressive) Text("출발 ${pace(c.pace+10)}   →   도착 ${pace(c.pace-10)}")
+                    if (goal == null && !conflict && !c.custom)
+                        ToggleRow("5 km 목표도 설정", "집중 화면에 남은 구간 목표를 표시해요", addGoal, { addGoal = it })
+                    else if (goal?.distanceBased != true)
+                        SmallNote("거리 목표를 선택하면 해당 거리의 통과표를 볼 수 있어요.")
+                    PassageTable(rows)
                 }
                 SmallNote("200 m부터 평균 페이스로 5 km, 10 km, 하프 예상 기록을 계산해요. 화면 탭에서 켤 수 있어요.")
             }
@@ -215,6 +232,7 @@ internal fun CoachLive(run:ActiveRun,locked:Boolean,avatar:AvatarStyle) {
                         CoachMetric.CLOCK -> clock(System.currentTimeMillis())
                         CoachMetric.LAP -> "${ceil(c.lap-run.distanceMeters%c.lap).toInt()} m"
                         CoachMetric.GPS -> run.accuracyMeters?.takeIf { !run.alternativeFix }?.let { "±${it.toInt()} m" } ?: "—"
+                        CoachMetric.ROLLING -> run.rollingPaceSeconds?.takeIf { live }?.let { "${pace(it)} /km" } ?: "측정 대기"
                         CoachMetric.CADENCE_TIME -> duration(run.elapsedDurationMillis)
                         else -> run.finishEstimate(when(metric){CoachMetric.FIVE->5.0;CoachMetric.TEN->10.0;else->21.0975})?.let(::duration) ?: "—"
                     },style=MaterialTheme.typography.titleLarge,color=white)
@@ -240,12 +258,33 @@ internal fun CoachLive(run:ActiveRun,locked:Boolean,avatar:AvatarStyle) {
 }
 
 @Composable
-private fun StageChart(coach: CoachConfig, stages: Map<Int, CoachStageRecord>, restName: String) {
+private fun StageChart(coach: CoachConfig, stages: Map<Int, CoachStageRecord>, restName: String, comparisons: List<MixedComparison>) {
     val sets = stages.keys.map { it / 2 }.distinct().sorted().filter { it in 0 until coach.sets }
     if (sets.isEmpty()) return
     var selected by remember(stages) { mutableIntStateOf(sets.first()) }
-    val longest = stages.values.filter { it.index % 2 == 0 }.maxOfOrNull { it.millis } ?: 1L
+    var priorIndex by remember(comparisons) { mutableIntStateOf(0) }
+    val prior = comparisons.getOrNull(priorIndex)
+    if (prior != null) {
+        val gain = prior.averageGain(coach.work.meters)
+        val line = if (coach.work.meters) "%.1f초".format(abs(gain)) else "%.2f m/s".format(abs(gain))
+        val threshold = if (coach.work.meters) .05 else .005
+        Text(if (abs(gain) < threshold) "평균 차이 없음" else "평균 $line " +
+            if (gain > 0) "더 빠름" else "더 느림", style = MaterialTheme.typography.headlineSmall)
+        if (comparisons.size > 1) DestinationTabs(listOf("직전 훈련", "두 번 전", "세 번 전").take(comparisons.size),
+            priorIndex, { priorIndex = it }, "mixed_compare")
+        SmallNote("${dateTime(prior.started)}  ·  공통 완료 ${prior.common.size}세트  ·  왼쪽이 이전 기록")
+    }
+    val bars = stages.values.filter { it.index % 2 == 0 } +
+        prior?.common.orEmpty().mapNotNull { prior?.previous?.get(it) }
+    val fastestSpeed = bars.maxOfOrNull { it.meters / it.millis } ?: 0.0
+    val slowestSpeed = bars.minOfOrNull { it.meters / it.millis } ?: 0.0
+    fun heightOf(stage: CoachStageRecord?): Float {
+        if (stage == null || stage.meters == 0.0) return 2f
+        val range = maxOf(fastestSpeed - slowestSpeed, fastestSpeed * .05)
+        return (48 + 60 * (stage.meters / stage.millis - slowestSpeed) / range).toFloat()
+    }
     Text("달리기 시간 · 회복 제외", style = MaterialTheme.typography.titleMedium)
+    SmallNote("높을수록 빠름  ·  실측 거리와 시간 기준")
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("coach_stage_results"),
         verticalAlignment = Alignment.Bottom) {
         sets.forEach { set ->
@@ -255,9 +294,16 @@ private fun StageChart(coach: CoachConfig, stages: Map<Int, CoachStageRecord>, r
                 .padding(vertical = 6.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(work?.let { duration(it.millis) } ?: "—", style = MaterialTheme.typography.labelSmall)
-                Box(Modifier.padding(vertical = 4.dp).width(26.dp)
-                    .height(if (work == null) 2.dp else (80f * work.millis / longest).coerceAtLeast(3f).dp)
-                    .background(if (active) RunCoral else RunmoniColors.Muted, RoundedCornerShape(5.dp)))
+                Row(Modifier.padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.Bottom) {
+                    val cap = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                    if (prior != null && set in prior.common) {
+                        Box(Modifier.width(15.dp).height(heightOf(prior.previous[set]).dp)
+                            .background(RunmoniColors.Muted.copy(alpha = .35f), cap))
+                    }
+                    Box(Modifier.width(if (prior == null) 26.dp else 15.dp).height(heightOf(work).dp)
+                        .background(if (active) RunCoral else RunmoniColors.Ink, cap))
+                }
                 Text("${set + 1}", style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -268,6 +314,10 @@ private fun StageChart(coach: CoachConfig, stages: Map<Int, CoachStageRecord>, r
             stages[selected * 2]?.let {
                 Text("달리기   ${duration(it.millis)}   ·   ${it.meters.roundToInt()} m   ·   ${averagePace(it.meters,it.millis)} /km")
             }
+            if (prior != null && selected in prior.common) {
+                val before = prior.previous.getValue(selected)
+                SmallNote("이전   ${duration(before.millis)}   ·   ${before.meters.roundToInt()} m   ·   ${averagePace(before.meters,before.millis)} /km")
+            }
             stages[selected * 2 + 1]?.let { SmallNote("$restName   ${duration(it.millis)}   ·   ${it.meters.roundToInt()} m") }
         }
     }
@@ -276,7 +326,7 @@ private fun StageChart(coach: CoachConfig, stages: Map<Int, CoachStageRecord>, r
 }
 
 @Composable
-internal fun CoachSummary(record:RunRecord) {
+internal fun CoachSummary(record:RunRecord, history: List<RunRecord>) {
     val prefs=rememberJournal().prefs
     val c=prefs.coach(record.id)
     val times=prefs.autoTimes(record.id)
@@ -294,7 +344,19 @@ internal fun CoachSummary(record:RunRecord) {
             if (fastest != null) {
                 SmallNote("달리기 ${c.work.label} 중 ${fastest.index / 2 + 1}세트가 가장 빨랐어요  ·  ${averagePace(fastest.meters,fastest.millis)} /km")
             }
-            StageChart(c, stages, restName)
+            val comparisons by produceState<List<MixedComparison>>(emptyList(), record.id, history, c) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val current = c.completeEfforts(prefs.coachStages(record.id))
+                    if (current.isEmpty() || record.interrupted) return@withContext emptyList()
+                    history.asSequence().filter { it.id.isNotBlank() && it.id != record.id && !it.interrupted &&
+                        it.startedAtMillis < record.startedAtMillis && it.finishedAtMillis > it.startedAtMillis }
+                        .sortedByDescending { it.startedAtMillis }.distinctBy { it.id }
+                        .filter { c.matchesMixed(prefs.coach(it.id)) }
+                        .map { MixedComparison(it.startedAtMillis, c.completeEfforts(prefs.coachStages(it.id)), current) }
+                        .filter { it.common.isNotEmpty() }.take(3).toList()
+                }
+            }
+            StageChart(c, stages, restName, comparisons)
         } else SmallNote("완료한 단계별 측정값이 없어 세트 비교를 생략했어요.")
     }
     if (times.isEmpty() || c.lap==1000) return
@@ -346,5 +408,32 @@ internal fun SlideToUnlock(unlock:()->Unit,ask:()->Unit) {
                 Orientation.Horizontal,onDragStopped={ if(x>=travel*.88f) unlock(); x=0f }),contentAlignment=Alignment.Center) {
             Icon(Icons.Outlined.Lock,null,tint=Color.Black)
         }
+    }
+}
+
+@Composable
+private fun PassageTable(rows: List<Passage>) {
+    var all by remember(rows.size) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag("finish_passages")) {
+        @Composable fun line(a: String, b: String, c: String, last: Boolean = false) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+                Text(a, Modifier.weight(1f))
+                Text(b, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text(c, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    color = if (last) RunmoniColors.CoralInk else LocalContentColor.current)
+            }
+        }
+        line("거리", "구간 페이스", "누적 시간")
+        val condensed = rows.size > 6 && !all
+        rows.forEachIndexed { i, row ->
+            if (condensed && i in 4 until rows.lastIndex) {
+                if (i == 4) SmallNote("···")
+            } else {
+                HorizontalDivider(color = RunmoniColors.Line)
+                line(RunGoal.kilometers(row.meters / 1000.0)!!.label, pace(row.pace),
+                    duration(row.seconds * 1000L), i == rows.lastIndex)
+            }
+        }
+        if (rows.size > 6) TextButton({ all = !all }) { Text(if (all) "접기" else "전 구간 보기") }
     }
 }

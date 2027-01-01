@@ -87,4 +87,36 @@ class CoachUiTest:RunmoniDesignTestBase() {
             compose.runOnIdle { assertEquals(1,unlocked) }
         } finally { prefs.edit().remove("coach.$id").apply() }
     }
+
+    @Test fun focusShowsRemainingPaceOnlyWithGoodGps() {
+        val run = ActiveRun("pace-38", RunPhase.RUNNING, distanceMeters = 3000.0,
+            activeDurationMillis = 1092000, currentPaceSecondsPerKm = 364, accuracyMeters = 6f,
+            goal = RunGoal.kilometers(5.0))
+        val gps = mutableStateOf(RunGpsTone.Ready)
+        val key = "coach.${run.id}"
+        try {
+            prefs.edit().putString(key, CoachConfig(pace = 360).encode()).apply()
+            compose.setContent { RunmoniTheme(true) {
+                OutdoorRunPanel(run, "러닝 중", "GPS", 364, gps.value) {}
+            } }
+            compose.onNodeWithTag("required_finish_pace").assertIsDisplayed()
+            compose.onNodeWithText("5′54″", substring = true, useUnmergedTree = true).assertExists()
+            captureDevice("finish-pace")
+            compose.runOnIdle { gps.value = RunGpsTone.Attention }
+            compose.onNodeWithTag("required_finish_pace").assertDoesNotExist()
+            compose.onNodeWithTag("run_distance").assertExists()
+        } finally { prefs.edit().remove(key).apply() }
+    }
+
+    @Test fun splitTableHasExactFinish() {
+        val prev = prefs.coach()
+        try {
+            prefs.edit().putString("coach.", CoachConfig(pace = 360).encode()).apply()
+            compose.setContent { RunmoniTheme(false) { CoachRow(false, RunGoal.kilometers(5.0)) } }
+            compose.onNodeWithTag("coach_setup").performClick()
+            compose.onNodeWithTag("finish_passages").performScrollTo().assertIsDisplayed()
+            compose.onAllNodesWithText("30:00").assertCountEquals(2)
+            captureDevice("finish-table")
+        } finally { prefs.edit().putString("coach.", prev.encode()).apply() }
+    }
 }

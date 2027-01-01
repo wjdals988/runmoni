@@ -53,7 +53,7 @@ internal fun TurnSetupRow(state: AppState, actions: AppActions) {
 }
 
 @Composable
-private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
+internal fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
     val store = rememberTurns()
     val favorite = store.favorite()
     var original by remember { mutableStateOf(state.turnPlan) }
@@ -75,6 +75,12 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
             ?: goal?.takeUnless { it.distanceBased }?.target?.toString() ?: "40") }
         var clock by remember { mutableIntStateOf(value?.takeIf { it.kind == TurnKind.DEADLINE }?.target
             ?: LocalTime.now().plusHours(1).toSecondOfDay()/60) }
+        val today = remember { LocalDate.now() }
+        var day by remember { mutableIntStateOf(if (value?.kind == TurnKind.DEADLINE &&
+            Instant.ofEpochMilli(value.arrivalMillis).atZone(ZoneId.systemDefault()).toLocalDate()==today.plusDays(1)) 1 else 0) }
+        val now by produceState(System.currentTimeMillis(),kind) {
+            while (kind==TurnKind.DEADLINE) { this.value=System.currentTimeMillis();delay(1000) }
+        }
         var margin by remember { mutableIntStateOf(value?.margin ?: 5) }
         var preview by remember { mutableStateOf(value?.preview ?: true) }
         var voice by remember { mutableStateOf(state.voiceGuidance) }
@@ -116,9 +122,11 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
             TurnKind.FOLLOW, TurnKind.REVERSE -> 0
         }
         val plan = TurnPlan(kind,target,preview,if(useRoute) source else "", if (useRoute) index else -1,
-            if (useRoute && !point) length else 0,margin,lead)
+            if (useRoute && !point) length else 0,margin,lead,
+            if (kind == TurnKind.DEADLINE) today.plusDays(day.toLong()).atTime(clock/60,clock%60)
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() else 0L)
         val valid = plan.valid() && (!useRoute || route?.accepts(plan)==true) &&
-            (kind!=TurnKind.DEADLINE || plan.deadline(System.currentTimeMillis())-System.currentTimeMillis()>(margin+1)*60000L)
+            plan.ready(now)
         val context = LocalContext.current
         val timed = kind==TurnKind.TIME || kind==TurnKind.DEADLINE
         val matchingGoal = if (kind == TurnKind.DISTANCE && state.trainingDraft == null)
@@ -134,7 +142,7 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
                 close()
             }, Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("turn_apply"), enabled=valid,
                 colors=ButtonDefaults.buttonColors(containerColor=RunCoral,contentColor=Color.Black)) {
-                Text("반환 알림 적용",fontWeight=FontWeight.Bold)
+                Text(if(kind==TurnKind.DEADLINE) "귀가 시간 적용" else "반환 알림 적용",fontWeight=FontWeight.Bold)
             }
         }) {
             ValueRow("코스 따라 달리기","저장 · 그리기 · GPX","course_follow") { following=true }
@@ -183,6 +191,31 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
                 TurnKind.DISTANCE -> NumberEntry("목표 총거리",distance,"km",target in 500..200000,"turn_value") { distance=it }
                 TurnKind.TIME -> NumberEntry("운동 시간",minutes,"분",valid,"turn_value") { minutes=it }
                 TurnKind.DEADLINE -> {
+                    if (value?.kind == TurnKind.DEADLINE && !value.ready(now)) {
+                        val current = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+                        val fmt = DateTimeFormatter.ofPattern("HH:mm")
+                        Surface(color=Color(0xFF202125),shape=RunmoniShapes.Action) {
+                            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                                Text("귀가 시간을 다시 확인해 주세요",color=RunCoral,style=MaterialTheme.typography.titleMedium)
+                                Text(current.format(fmt),color=Color.White,fontFamily=RunNumberFont,
+                                    fontSize=48.sp,lineHeight=56.sp)
+                                Text("기존 ${value.summary}  ·  날짜를 직접 선택해 주세요",color=RunmoniTrack.Detail)
+                            }
+                        }
+                        listOf(40L,60L).forEach { extra ->
+                            val suggested=current.plusMinutes(extra).withSecond(0).withNano(0)
+                            val offset=if(suggested.toLocalDate()==today) 0 else 1
+                            ValueRow((if(offset==0) "오늘 " else "내일 ")+suggested.format(fmt),
+                                "약 ${extra}분 뒤","turn_later_$extra") {
+                                day=offset
+                                clock=suggested.toLocalTime().toSecondOfDay()/60
+                            }
+                        }
+                    }
+                    DestinationTabs(listOf("오늘","내일").mapIndexed { i,label ->
+                        val date = today.plusDays(i.toLong())
+                        "$label  ${date.monthValue}.${date.dayOfMonth}"
+                    },day,{day=it},"turn_day")
                     ValueRow("귀가 시각",plan.summary,"turn_clock") {
                         android.app.TimePickerDialog(context,{ _,h,m -> clock=h*60+m },clock/60,clock%60,true).show()
                     }
@@ -192,13 +225,14 @@ private fun TurnSheet(state: AppState, actions: AppActions, close: () -> Unit) {
                 else -> Unit
             }
             val note = when {
+                point && length>0 && !plan.ready(now) -> "방향 확인을 위해 ${lead*100 + 40} m 이상의 지점을 고르거나 미리 알림 거리를 줄여 주세요"
                 !valid && useRoute -> if (!point && length>0) "총거리는 마지막 이동 구간보다 400m 이상 길어야 해요" else "코스와 지점을 확인해 주세요"
                 !valid && kind==TurnKind.DEADLINE -> "귀가 전 여유 시간을 줄이거나 귀가 시각을 늦춰 주세요"
                 !valid -> if (timed) "4~720분까지 설정할 수 있어요" else "0.5~200 km까지 설정할 수 있어요"
                 point -> "기존 출발점에서 같은 방향으로 달리세요. 위치와 진행 방향이 맞을 때 알려요."
                 kind == TurnKind.DISTANCE -> "${TurnPlan.km(plan.meters)}에서 반환" + if (different) " · 왕복 후 ${TurnPlan.km(length.toDouble())} 이동" else " · 같은 길로 복귀"
                 kind == TurnKind.TIME -> "운동 ${duration(target*30000L)}에 반환 · 일시정지 제외"
-                else -> (if (clock <= LocalTime.now().toSecondOfDay()/60) "내일 " else "오늘 ") + "${plan.summary} · 일시정지 중에도 시계는 흘러요. 최근 페이스에 따른 예상으로 도착을 보장하지 않아요."
+                else -> (if (day==1) "내일 " else "오늘 ") + "${plan.summary} · 일시정지 중에도 시계는 흘러요. 최근 페이스에 따른 예상으로 도착을 보장하지 않아요."
             }
             Text(note,Modifier.padding(vertical=8.dp),style=MaterialTheme.typography.titleSmall)
             if (matchingGoal != null && matchingGoal != goal) {

@@ -27,8 +27,8 @@ class RunmoniApplication : Application() {
         }, preferredUid = { sharingPreference.uidForRun(runs.active.value.id) }) }
     // Keep the listener alive. Only intentional plan edits trigger a widget refresh.
     private val scheduleListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "turn.rev") com.runmoni.app.widget.RunWidgetPublisher.updateWidgets(this)
-        if (key == "start" || key == "first" || key == "target" || key?.startsWith("offset.") == true)
+        if (key == "turn.rev" || key?.startsWith("lesson.") == true) com.runmoni.app.widget.RunWidgetPublisher.updateWidgets(this)
+        if (key?.startsWith("weeklyRepeat.") == true || key == "start" || key == "first" || key == "target" || key?.startsWith("offset.") == true)
             com.runmoni.app.widget.RunWidgetPublisher.trainingChanged(this, runs.records.value)
     }
     override fun onCreate() {

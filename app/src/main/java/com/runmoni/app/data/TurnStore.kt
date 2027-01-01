@@ -66,7 +66,7 @@ internal class TurnStore(context: Context) {
     }
     fun widget(id: Int) = prefs.getBoolean("turn.widget.$id",false)
     fun widget(id: Int,value: Boolean) = prefs.edit().putBoolean("turn.widget.$id",value).apply()
-    fun ticket(id: Int) = if (widget(id) && favorite()!=null) "$id|turn|${prefs.getString("turn.rev","")}" else null
+    fun ticket(id: Int) = if (widget(id) && favorite()?.ready()==true) "$id|turn|${prefs.getString("turn.rev","")}" else null
 
     fun plan(id: String) = TurnPlan.decode(prefs.getString("turn.plan.$id",null))
     fun forget(id: String) {
@@ -84,7 +84,7 @@ internal class TurnStore(context: Context) {
     fun begin(run: ActiveRun, plan: TurnPlan) {
         if (!plan.valid() || run.id.isBlank() || this.plan(run.id)!=null) return
         val edit = prefs.edit().putString("turn.plan.${run.id}",plan.encode())
-        if (plan.kind == TurnKind.DEADLINE) edit.putLong("turn.end.${run.id}",plan.deadline(run.startedAtMillis))
+        if (plan.kind == TurnKind.DEADLINE) edit.putLong("turn.end.${run.id}",plan.arrivalMillis)
         edit.apply()
     }
     fun mark(runId: String): TurnMark? {

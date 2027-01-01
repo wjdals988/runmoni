@@ -3,7 +3,7 @@ package com.runmoni.app.domain
 import kotlin.math.roundToInt
 
 internal enum class CoachMetric(val title:String) {
-    AVG("평균 페이스"), SPEED("속도"), CLOCK("현재 시각"), LAP("다음 랩"), GPS("위치 정확도"), CADENCE_TIME("경과 시간"), FIVE("5 km 예상"), TEN("10 km 예상"), HALF("하프 예상")
+    AVG("평균 페이스"), SPEED("속도"), CLOCK("현재 시각"), LAP("다음 랩"), GPS("위치 정확도"), CADENCE_TIME("경과 시간"), FIVE("5 km 예상"), TEN("10 km 예상"), HALF("하프 예상"), ROLLING("최근 연속 1 km")
 }
 
 internal data class StepTarget(val meters:Boolean, val amount:Int) {
