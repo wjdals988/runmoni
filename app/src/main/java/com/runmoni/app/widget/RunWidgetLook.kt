@@ -6,7 +6,9 @@ import android.graphics.Bitmap
 import com.runmoni.app.data.LocalWallet
 import com.runmoni.app.domain.RunRecord
 import com.runmoni.app.domain.TrainingWeek
-import com.runmoni.app.ui.avatarBitmap
+import com.runmoni.app.ui.strideBitmap
+import com.runmoni.app.ui.look
+import com.runmoni.app.data.TrainingJournal
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -74,13 +76,14 @@ internal object WidgetLooks {
     private fun portrait(app: Context): Bitmap? {
         if (listener == null) {
             val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                if (key == "localProfile" || key == null) {
+                if (key == "localProfile" || key == null || key in setOf("look.extras","shoeColor","edition")) {
                     revision++
                     bitmap = null
                     RunWidgetPublisher.updateWidgets(app)
                 }
             }
             listener = changes
+            TrainingJournal(app).prefs.registerOnSharedPreferenceChangeListener(changes)
             app.getSharedPreferences("runmoni", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(changes)
         }
         if (bitmap != null || loading) return bitmap
@@ -88,7 +91,8 @@ internal object WidgetLooks {
         loading = true
         ForkJoinPool.commonPool().execute {
             val frame = runCatching {
-                val art = avatarBitmap(app, LocalWallet(app).read().avatar, running = true)
+                val gear = TrainingJournal(app).prefs.look().gear.copy(bib = "")
+                val art = strideBitmap(app, LocalWallet(app).read().avatar, 0, gear)
                 Bitmap.createScaledBitmap(art, (art.width * 144 / art.height).coerceAtLeast(1), 144, false)
             }.getOrNull()
             android.os.Handler(app.mainLooper).post {

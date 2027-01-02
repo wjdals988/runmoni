@@ -55,7 +55,7 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
 
     var sameCourse by remember(current, candidates) { mutableStateOf(emptyList<CoursePaceEntry>()) }
     LaunchedEffect(current, candidates) {
-        sameCourse = withContext(Dispatchers.Default) { SameCourseComparison.find(current, candidates) }
+        sameCourse = withContext(Dispatchers.Default) { SameCourseComparison.find(current, candidates, includeBest = true) }
     }
 
     var selecting by rememberSaveable(current.id) { mutableStateOf(false) }
@@ -95,7 +95,21 @@ internal fun RunRecordComparison(current: RunRecord, records: List<RunRecord>, m
             if (previous != null) TextButton(onClick = { comparisonId = null },
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("비교 닫기") }
         }
-        if (sameCourse.isNotEmpty()) SameCoursePaceTrend(sameCourse)
+        if (sameCourse.isNotEmpty()) {
+            val before = sameCourse.dropLast(1).minBy { it.paceSeconds }
+            val difference = sameCourse.last().paceSeconds - before.paceSeconds
+            val date = comparisonDay.format(Instant.ofEpochMilli(before.startedAtMillis).atZone(ZoneId.systemDefault()))
+            ValueRow("같은 코스 이전 최고", "${formatResultPace(before.paceSeconds)} /km", "course_best") {
+                comparisonId = before.recordId
+            }
+            Text(when {
+                difference < 0 -> "이전 최고보다 1 km당 ${-difference}초 빨랐어요"
+                difference > 0 -> "이전 최고까지 1 km당 ${difference}초"
+                else -> "이전 최고 페이스와 같아요"
+            }, style = MaterialTheme.typography.titleMedium, color = RunmoniColors.CoralInk)
+            SmallNote("$date  ·  최근 기록 최대 120개 중 같은 방향의 유효 경로 최대 24개를 비교해요.")
+            SameCoursePaceTrend(sameCourse.takeLast(5))
+        }
     }
 
     if (selecting) AlertDialog(onDismissRequest = { selecting = false }, title = { Text("지난 기록 고르기") },

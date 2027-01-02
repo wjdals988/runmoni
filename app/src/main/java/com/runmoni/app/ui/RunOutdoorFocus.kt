@@ -82,6 +82,7 @@ internal fun OutdoorRunPanel(
     gpsTone: RunGpsTone,
     avatar: com.runmoni.app.domain.AvatarStyle = com.runmoni.app.domain.AvatarStyle(),
     locked: Boolean = false,
+    records: List<com.runmoni.app.domain.RunRecord> = emptyList(),
     onClose: () -> Unit,
 ) {
     val compact = LocalDensity.current.fontScale >= 1.3f
@@ -108,6 +109,9 @@ internal fun OutdoorRunPanel(
         val mixed = config.custom
         val required = if (!round && stage == null && gpsTone == RunGpsTone.Ready && currentPace != null)
             config.requiredPace(run) else null
+        val ordinary = !mixed && !round && stage == null && !timingInterval
+        val primary = if (ordinary) journal.prefs.getInt("focusPrimary",0).coerceIn(0,3) else -1
+        val scale = journal.prefs.getInt("focusScale",1).coerceIn(0,2)
         if (stage != null) {
             LiveStage(stage, avatar, run.phase == RunPhase.RUNNING)
         } else if (interval != null && progress != null && timingInterval) {
@@ -115,28 +119,37 @@ internal fun OutdoorRunPanel(
         } else if (!round && !mixed) {
             if (progress?.stage == RunIntervalStage.COMPLETE) Text("인터벌 완료 · 기록 계속", color = RunmoniTrack.Detail,
                 style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("outdoor_interval_stage"))
-            if (required != null) {
-                Text("남은 ${run.goal?.progress(run.distanceMeters, run.activeDurationMillis)?.remainingLabel} 평균 목표",
-                    color = RunmoniTrack.Highlight, style = MaterialTheme.typography.titleMedium)
-                DistanceNumber(pace(required), RunmoniTrack.OnBoard, Modifier.testTag("required_finish_pace"),
-                    maxSize = if (compact) 46f else 64f, unit = "/km")
-            } else {
-                Text("거리", color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelSmall)
-                DistanceNumber(distance(run.distanceMeters), RunmoniTrack.Highlight, Modifier.testTag("run_distance"),
-                    maxSize = if (compact) 46f else 64f, unit = "km")
+            val hero = when {
+                primary == 2 -> Triple("운동 시간", duration(run.activeDurationMillis), null)
+                primary == 3 -> Triple("현재 페이스", pace(currentPace), "/km")
+                primary == 0 && required != null -> Triple("남은 ${run.goal?.progress(run.distanceMeters, run.activeDurationMillis)?.remainingLabel} 평균 목표", pace(required), "/km")
+                else -> Triple("거리", distance(run.distanceMeters), "km")
             }
+            val tag = when {
+                primary == 2 -> "run_duration"
+                primary == 3 -> "run_pace"
+                primary == 0 && required != null -> "required_finish_pace"
+                else -> "run_distance"
+            }
+            Text(hero.first, color = RunmoniTrack.Detail, style = MaterialTheme.typography.labelMedium)
+            DistanceNumber(hero.second, RunmoniTrack.Highlight, Modifier.testTag(tag),
+                maxSize = (if (compact) 46f else 64f) + (scale - 1) * 16f, unit = hero.third)
+            if (primary != 0 && required != null)
+                Text("남은 구간 목표  ${pace(required)} /km", color = RunmoniTrack.Detail,
+                    modifier = Modifier.testTag("required_finish_pace"))
             OutdoorRunGoal(run, gpsTone)
         }
 
         HorizontalDivider(color = RunmoniTrack.Detail.copy(alpha = .4f))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
-            if (mixed || round || timingInterval || stage != null || required != null) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style, modifier = Modifier.testTag("run_distance"))
-            Text("시간 ${duration(run.activeDurationMillis)}", color = RunmoniTrack.Detail, style = style,
+            if (!ordinary || primary >= 2 || (primary == 0 && required != null)) Text("거리 ${distance(run.distanceMeters)} km", color = RunmoniTrack.Detail, style = style, modifier = Modifier.testTag("run_distance"))
+            if (primary != 2) Text("시간 ${duration(run.activeDurationMillis)}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_duration"))
-            Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,
+            if (primary != 3) Text("페이스 ${if (currentPace == null) "—" else "${pace(currentPace)} /km"}", color = RunmoniTrack.Detail, style = style,
                 modifier = Modifier.testTag("run_pace"))
         }
+        if (ordinary && records.isNotEmpty() && gpsTone == RunGpsTone.Ready) RaceLane(run, records, avatar)
         TurnLive(run,avatar,locked)
         CoachLive(run,locked,avatar)
     }

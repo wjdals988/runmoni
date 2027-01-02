@@ -18,6 +18,7 @@ enum class RunSharePlacement(val label: String) { BOTTOM("하단"), TOP("상단"
 enum class RunShareStyle(val label: String) {
     CLEAN("클린"), RECORD("기록 강조"), STAMP("스탬프"),
     MAGAZINE("스포츠 매거진"), TYPOGRAPHY("타이포그래피"), MINIMAL("미니멀"),
+    PERSONAL_BEST("개인 최고"), FINISHER("대회 완주"),
 }
 enum class RunShareTextTone(val label: String) { LIGHT("밝은 글씨"), DARK("어두운 글씨") }
 

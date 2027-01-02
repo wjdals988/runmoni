@@ -418,7 +418,7 @@ fun RunmoniApp(state: AppState, actions: AppActions, updates: AppUpdateUiState =
             }
         }
         }
-        if (rootPage == "closet") ClosetDialog(state.profile, actions, state.records.sumOf { it.distanceMeters }/1000) { closet = false }
+        if (rootPage == "closet") ClosetDialog(state.profile, actions, state.records.sumOf { it.distanceMeters }/1000, state.records) { closet = false }
         if (rootPage == "settings") SettingsScreen(state, actions, onDismiss = { settings = false }, onSignIn = { profileFromSettings = true; settings = false; signIn = true }, onAppInformation = { appInformationFromSettings = true; settings = false; appInformation = true }, updates = updates, onOpenProfile = { profileFromSettings = true; settings = false; signIn = true }, scrollState = settingsScroll)
         if (rootPage == "information") AppInformationDialog(updates, onCheckUpdates, onDismiss = { appInformation = false; if (appInformationFromSettings) settings = true; appInformationFromSettings = false }, promptUpdateInitially = updates.updateAvailable, onExternalLink = onExternalAppLink)
         if (rootPage == "profile") SignInDialog(state, actions) { signIn = false; if (profileFromSettings) settings = true; profileFromSettings = false }
@@ -656,7 +656,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                     run.phase == RunPhase.RECOVERY -> "GPS 확인 대기"
                     else -> gpsLabel.substringBefore(" · ")
                 }
-                OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, state.profile.avatar, locked = lockActive, onClose = { if (lockActive) asking=true else onOutdoorFocus(false) })
+                OutdoorRunPanel(run, statusTitle, outdoorGps, currentPace, gpsTone, state.profile.avatar, locked = lockActive, records = state.records, onClose = { if (lockActive) asking=true else onOutdoorFocus(false) })
                 FuelLive(run,lockActive)
                 if (state.publicLocation || state.sharingPreferenceEnabled) {
                     TextButton({ actions.setPublicLocation(false) },enabled=!lockActive && !state.sharing.busy) {
@@ -712,7 +712,7 @@ private fun RunningScreen(state: AppState, actions: AppActions, useCompactPanel:
                         TurnSetupRow(state,actions)
                         ValueRow("시간 인터벌",state.plannedRunInterval?.let { "${it.runSeconds}초 / ${it.recoverySeconds}초 × ${it.repeats}회" }
                             ?: "설정 안 함","choose_run_interval") { intervalPickerOpen = true }
-                        CoachRow(coachConflict, state.plannedRunGoal, state.profile.avatar, actions::setRunGoal)
+                        CoachRow(coachConflict, state.plannedRunGoal, state.profile.avatar, actions::setRunGoal, state.records)
                         if(mixedActive) SmallNote("자동 정지 제외 · 회복 중에도 시간은 흐릅니다")
                         if (state.trainingDraft == null) RunTrainingPresets(state, actions)
                     }

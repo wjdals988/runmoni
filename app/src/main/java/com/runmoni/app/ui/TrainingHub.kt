@@ -292,6 +292,7 @@ internal fun TrainingHub(initial: String, state: AppState, actions: AppActions, 
                 SmallNote(if (current > 6) "6주가 끝났어요. 훈련을 선택하면 새 플랜이 시작돼요."
                     else if (!prefs.contains("start")) "선택한 훈련부터 주 3회 일정이 시작돼요. 주간 리포트에서 날짜를 바꿀 수 있어요."
                     else "6주 훈련 · 주간 리포트에서 날짜를 바꿀 수 있어요.")
+                RaceDayRow(today)
                 val trained = week.records.mapNotNull { journal.lesson(it.id)?.lesson }.toSet()
                 if (!state.runPersistence.historyUnavailable && state.runPersistence.initialized) {
                     Spacer(Modifier.height(12.dp))

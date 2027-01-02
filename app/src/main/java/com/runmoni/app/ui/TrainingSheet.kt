@@ -28,6 +28,13 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun TrainingSheet(title: String, dismiss: () -> Unit, footer: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit) {
+    FittingSheet(title, dismiss, {}, footer, content=content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FittingSheet(title: String, dismiss: () -> Unit, preview: @Composable ColumnScope.() -> Unit,
+    footer: @Composable ColumnScope.() -> Unit, page:Int=0, content: @Composable ColumnScope.() -> Unit) {
     var generation by remember { mutableIntStateOf(0) }
     val sheet = key(generation) { rememberModalBottomSheetState(skipPartiallyExpanded = true) }
     ModalBottomSheet(onDismissRequest = {
@@ -42,7 +49,13 @@ internal fun TrainingSheet(title: String, dismiss: () -> Unit, footer: @Composab
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
                 IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "닫기") }
             }
-            key(title) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() } }
+            val pinned = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 540 &&
+                androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f
+            if (pinned) preview()
+            key(title, page) { Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                if (!pinned) preview()
+                content()
+            } }
             Spacer(Modifier.height(8.dp))
             footer()
         }
@@ -54,8 +67,25 @@ internal fun ValueRow(label: String, value: String, tag: String, action: () -> U
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = action)
         .heightIn(min = 48.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        Text(value, style = MaterialTheme.typography.titleSmall, color = RunmoniColors.Muted)
+        val style = MaterialTheme.typography.titleSmall
+        val measure = androidx.compose.ui.text.rememberTextMeasurer()
+        BoxWithConstraints(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            val required = remember(label, value, style, measure) {
+                measure.measure(label, style, softWrap = false).size.width +
+                    measure.measure(value, style, softWrap = false).size.width
+            }
+            if (required + with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.roundToPx() } <= constraints.maxWidth) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, Modifier.alignByBaseline(), style = style)
+                    Text(value, Modifier.alignByBaseline(), style = style, color = RunmoniColors.Muted)
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(label, style = style)
+                    Text(value, style = MaterialTheme.typography.bodyMedium, color = RunmoniColors.Muted)
+                }
+            }
+        }
         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = RunmoniColors.Muted)
     }
     HorizontalDivider(color = RunmoniColors.Line)

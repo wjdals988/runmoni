@@ -116,8 +116,9 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
     var photoLoading by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf<String?>(null) }
     val shownAvatar = if (session.original.value) record.finishLook ?: avatar else avatar
-    var avatarImage by remember(shownAvatar) { mutableStateOf<Bitmap?>(null) }
-    var avatarError by remember(shownAvatar) { mutableStateOf(false) }
+    val gear = rememberJournal().prefs.look().gear.forExport(session.original.value && record.finishLook != null)
+    var avatarImage by remember(shownAvatar, gear) { mutableStateOf<Bitmap?>(null) }
+    var avatarError by remember(shownAvatar, gear) { mutableStateOf(false) }
     var rendered by remember { mutableStateOf<RenderedShare?>(null) }
     var renderError by remember { mutableStateOf<String?>(null) }
     var operationError by remember { mutableStateOf<String?>(null) }
@@ -171,10 +172,10 @@ internal fun RunShareScreen(record: RunRecord, avatar: AvatarStyle, runnerName: 
         lifecycle.addObserver(observer)
         onDispose { alive = false; operation++; exportJob?.cancel(); lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(shownAvatar) {
+    LaunchedEffect(shownAvatar, gear) {
         try {
             // The airborne stride keeps both shoes and the front of the outfit visible.
-            avatarImage = withContext(Dispatchers.Default) { avatarBitmap(context, shownAvatar, 0, running = true) }
+            avatarImage = withContext(Dispatchers.Default) { strideBitmap(context, shownAvatar, 0, gear) }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { avatarError = true }
     }
@@ -465,6 +466,8 @@ internal fun RunShareEditorUi(draft: RunShareDraft, tool: Int, bitmap: Bitmap?, 
                         ShareRail("스타일", "style", RunShareStyle.entries.map { it.label }, draft.style.ordinal, editable) {
                             onDraft(draft.copy(style = RunShareStyle.entries[it]))
                         }
+                        if (draft.style == RunShareStyle.PERSONAL_BEST || draft.style == RunShareStyle.FINISHER)
+                            SmallNote("직접 선택한 기념 문구예요. 개인 최고 기록이나 대회 완주 여부를 확인하고 공유해 주세요.")
                         ShareSettingsRow("포함 정보", "run_share_inclusion") {
                             ShareField("날짜", "date", draft.showDate, editable) { onDraft(draft.copy(showDate = it)) }
                             ShareField("닉네임", "name", draft.showName, editable) { onDraft(draft.copy(showName = it)) }
@@ -741,7 +744,7 @@ private fun ShareRail(title: String, tag: String, labels: List<String>, selected
                                             Offset(size.width * end, size.height * y), weight.dp.toPx())
                                     }
                                     val style = RunShareStyle.entries[index]
-                                    val stamp = style == RunShareStyle.STAMP
+                                    val stamp = style == RunShareStyle.STAMP || style == RunShareStyle.FINISHER
                                     line(if (stamp) .3f else .08f, if (stamp) .7f else if (style == RunShareStyle.MAGAZINE) .95f else .48f,
                                         .12f, if (style == RunShareStyle.MAGAZINE) 3f else 1f)
                                     line(.08f, if (style == RunShareStyle.CLEAN) .72f else .92f, .49f, when (style) {
@@ -749,7 +752,9 @@ private fun ShareRail(title: String, tag: String, labels: List<String>, selected
                                         RunShareStyle.TYPOGRAPHY -> 8f
                                         else -> 5f
                                     })
-                                    if (style == RunShareStyle.RECORD || style == RunShareStyle.MAGAZINE) {
+                                    if (style == RunShareStyle.PERSONAL_BEST) line(.08f, .86f, .85f, 4f)
+                                    else if (style == RunShareStyle.FINISHER) repeat(5) { n -> line(n*.2f, n*.2f+.1f, .85f, 2f) }
+                                    else if (style == RunShareStyle.RECORD || style == RunShareStyle.MAGAZINE) {
                                         line(.08f, .44f, .85f, 2f)
                                         line(.56f, .92f, .85f, 2f)
                                     } else line(if (stamp) .24f else .08f, if (stamp) .76f else .89f, .85f, 1f)

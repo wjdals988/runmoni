@@ -1,3 +1,7 @@
+# 런모니 0.39.0-dev · 미니미 피팅과 개인 기록 도전
+
+16개 기본 포즈, 체형 선택, 의상 8세트와 기록 달성 의상 8세트, 개인 기록 도전과 대회 목표, 러닝 결과 분석을 추가했다. [30개 개선 항목과 사용 방법](docs/ROADMAP_039.md)
+
 # 런모니 0.38.0-dev · 목표 페이스표와 훈련 비교
 
 한국 시간 2027-01-02 04:45에 기존 배포 키로 서명한 개발 프리뷰(code 73)를 공개했다. APK 출처는 `c8668a6d2982f3ebe31b775f6a0a9015a96e2ab8`이며 크기는 235,445,580바이트다. SHA-256은 `f16bc5e9878c176c48b69f7a49246db4ad76037ec964c05cb1540c3ab91d41a5`다. [릴리스](https://github.com/wjdals988/runmoni/releases/tag/v0.38.0-dev) · [서명 빌드](https://github.com/wjdals988/runmoni/actions/runs/53186401690)

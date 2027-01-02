@@ -24,7 +24,7 @@ internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int,
         this(avatar.runningSet.costume, avatar.runningHeadwear.id, avatar.goggles.id, studio)
 
     val key get() = "$costume:$hat:$glasses" + if (studio == StudioLook()) "" else with(studio) {
-        ":$scene:$pet:${gear.shoe}:${gear.bib}:${gear.edition}"
+        ":$scene:$pet:${gear.shoe}:${gear.bib}:${gear.edition}" + gear.extrasKey().let { if (it.isEmpty()) "" else ":$it" }
     }
 
     fun resolved(date: LocalDate = LocalDate.now()): StudioLook {
@@ -42,13 +42,13 @@ internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int,
         if (holdCostume) costume else RunningSet.entries.filter { it.costume != costume }.random().costume,
         if (holdHat) hat else RunningHeadwear.entries.filter { it.id != hat }.random().id,
         if (holdGoggles) glasses else RunningGoggles.entries.filter { it.id != glasses }.random().id,
-        if (holdCostume) studio else studio.copy(gear = studio.gear.copy(edition = 0)),
+        if (holdCostume) studio else studio.copy(gear = studio.gear.copy(edition = 0, collection = 0)),
     )
 
     companion object {
         fun decode(key: String): ClosetLook? {
             val fields = key.split(':')
-            if (fields.size != 3 && fields.size != 8) return null
+            if (fields.size !in listOf(3, 8, 14)) return null
             val ids = fields.take(3).map { it.toIntOrNull() ?: return null }
             if (RunningSet.entries.none { it.costume == ids[0] } ||
                 RunningHeadwear.entries.none { it.id == ids[1] } ||
@@ -59,7 +59,7 @@ internal data class ClosetLook(val costume: Int, val hat: Int, val glasses: Int,
                 val shoe = fields[5].toIntOrNull()?.takeIf { it in 0..4 } ?: return null
                 val bib = fields[6].takeIf { it.length <= 3 && it.all { c -> c in '0'..'9' } } ?: return null
                 val edition = fields[7].toIntOrNull()?.takeIf { it in RaceFinish.names.indices } ?: return null
-                StudioLook(scene, pet, RaceFinish(shoe, bib, edition))
+                StudioLook(scene, pet, RaceFinish(shoe, bib, edition).withExtras(fields.drop(8).joinToString(":")) ?: return null)
             }
             return ClosetLook(ids[0], ids[1], ids[2], studio)
         }
@@ -115,6 +115,11 @@ internal fun ClosetLibrarySheet(
     onWear: (ClosetLook) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var pair by remember { mutableStateOf(false) }
+    if (pair && library.looks.size >= 2) {
+        CompareSaved(library, avatar, onWear) { pair = false }
+        return
+    }
     var editing by remember { mutableStateOf<ClosetLook?>(null) }
     editing?.let { look ->
         var label by remember(look) { mutableStateOf(library.names[look.key].orEmpty()) }
@@ -132,6 +137,7 @@ internal fun ClosetLibrarySheet(
             item {
                 Text("이 기기에 저장한 코디", style = MaterialTheme.typography.titleLarge)
                 SmallNote("배경·동반자·러닝화·배번호까지 저장해요. 공유할 때 배번호는 숨겨요.")
+                if (library.looks.size >= 2) ValueRow("두 코디 비교", "동시에 입어보기", "compare_saved") { pair = true }
                 TextButton(enabled = !saved, onClick = { library.toggleLook(current) },
                     modifier = Modifier.testTag("closet_save_look")) {
                     Text(if (saved) "저장된 코디예요" else "지금 입은 코디 저장")
@@ -146,7 +152,7 @@ internal fun ClosetLibrarySheet(
                         val studio = look.resolved()
                         PersonalRunner(style, Modifier.size(72.dp, 104.dp), look = studio)
                         Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
-                            Text(library.names[look.key].orEmpty().ifBlank { style.runningSet.label }, style = MaterialTheme.typography.titleSmall)
+                            Text(library.names[look.key].orEmpty().ifBlank { studio.gear.design?.title ?: style.runningSet.label }, style = MaterialTheme.typography.titleSmall)
                             Text(listOfNotNull(
                                 style.runningHeadwear.takeUnless { it == RunningHeadwear.NONE }?.label,
                                 style.goggles.takeUnless { it == RunningGoggles.NONE }?.label,

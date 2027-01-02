@@ -40,7 +40,8 @@ internal class TrainingJournal(context: Context) {
     }
     fun forget(id: String) {
         prefs.edit().remove("water.$id").remove("food.$id").remove("coach.$id").remove("stage.$id").remove("stages.$id").remove("skip.$id").remove("auto.$id").remove("lesson.$id").remove("rep.$id").remove("shoe.$id")
-            .remove("history.$id").remove("lessonDay.$id").remove("laps.$id").remove("savedCourse.$id").remove("condition.$id").apply()
+            .remove("history.$id").remove("lessonDay.$id").remove("laps.$id").remove("savedCourse.$id").remove("condition.$id")
+            .remove("departureC.$id").remove("supply.water.$id").remove("supply.food.$id").apply()
     }
     private fun dayOf(start: Long) = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
     fun beginPlan(date: LocalDate, first: OutdoorLesson) {
