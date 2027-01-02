@@ -143,7 +143,12 @@ internal fun FuelLive(run:ActiveRun,locked:Boolean) {
                 val at=timer.occurrence(now)
                 val scheduled=timer.schedule(at)
                 val saved=timer.changed>0 && timer.schedule(timer.changed)>=now-120_000L
-                fun update(time:Long) { journal.prefs.edit().putLong("$key.${run.id}",time).apply() }
+                fun update(time:Long) {
+                    val history = "supply.$key.${run.id}"
+                    val due = if (time == 0L) timer.changed else at
+                    val log = SupplyMark.changed(journal.prefs.getString(history, null), due, now.takeIf { time > 0 })
+                    journal.prefs.edit().putLong("$key.${run.id}",time).putString(history, log).apply()
+                }
                 HorizontalDivider(color=Color.White.copy(alpha=.2f))
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("$label  ${duration(scheduled)}",Modifier.weight(1f))

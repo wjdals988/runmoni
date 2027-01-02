@@ -50,7 +50,8 @@ internal fun FootageDraftPreview(uri: Uri, aspect: Float, startMs: Long, overlay
                                 record: RunRecord, avatar: AvatarStyle, transparency: Int = 0,
                                 clipLengthMs: Long = 1L,
                                 placement: FootagePlacement = FootagePlacement.preset(overlayRight),
-                                highRate: Boolean = false, onPlace: ((FootagePlacement) -> Unit)? = null) {
+                                highRate: Boolean = false, gear: com.runmoni.app.avatar.RaceFinish = com.runmoni.app.avatar.RaceFinish(),
+                                onPlace: ((FootagePlacement) -> Unit)? = null) {
     var moment by remember(uri) { mutableIntStateOf(0) }
     val timeUs = reviewTimeUs(clipLengthMs, if (highRate) 30 else 24, moment)
     val offset = timeUs / 1000L
@@ -73,9 +74,9 @@ internal fun FootageDraftPreview(uri: Uri, aspect: Float, startMs: Long, overlay
         }
         failed = frame == null
     }
-    var runner by remember(avatar, offset) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(avatar, offset) {
-        runner = withContext(Dispatchers.Default) { strideBitmap(context, avatar, Stride.index(offset)) }
+    var runner by remember(avatar, offset, gear) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(avatar, offset, gear) {
+        runner = withContext(Dispatchers.Default) { strideBitmap(context, avatar, Stride.index(offset), gear) }
     }
     val overlay = remember(content, runner, transparency) {
         runner?.let { RunVideoPainter(content, null, listOf(it), transparency = transparency) }

@@ -41,7 +41,7 @@ import com.runmoni.app.domain.*
 
 /** Full-screen route content. The root hides its navigation while this is open. */
 @Composable
-internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.0, onDismiss: () -> Unit) {
+internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.0, records: List<RunRecord> = emptyList(), onDismiss: () -> Unit) {
     var holdCostume by rememberSaveable { mutableStateOf(false) }
     var holdHat by rememberSaveable { mutableStateOf(false) }
     var holdGoggles by rememberSaveable { mutableStateOf(false) }
@@ -51,7 +51,8 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
     var slot by rememberSaveable { mutableStateOf("costume") }
     val avatar = profile.avatar
     var studio by remember { mutableStateOf(false) }
-    if (studio) RunnerStudio(avatar,km) { studio=false }
+    var speed by rememberSaveable { mutableIntStateOf(1) }
+    if (studio) RunnerStudio(avatar,km,records) { studio=false }
     val context = LocalContext.current.applicationContext
     val prefs=rememberJournal().prefs
     val current = ClosetLook(avatar, prefs.look())
@@ -109,13 +110,20 @@ internal fun ClosetDialog(profile: Profile, actions: AppActions, km: Double = 0.
                     Row(Modifier.fillMaxWidth().clip(RunmoniShapes.Action).background(worn.tint())
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        PersonalRunner(avatar, Modifier.weight(1f).height(if (compact) 112.dp else 164.dp)
-                            .testTag("closet_avatar_preview"), moving = isPlaying && !compare && !saved)
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            PersonalRunner(avatar, Modifier.fillMaxWidth().height(if (compact) 100.dp else 146.dp)
+                                .testTag("closet_avatar_preview"), moving = isPlaying && !compare && !saved && !studio,
+                                seconds = fittingPace(speed))
+                            if (isPlaying) TextButton({ speed = (speed+1)%3 }, Modifier.testTag("fit_speed"),
+                                contentPadding = PaddingValues(0.dp)) {
+                                Text("${fittingNames[speed]}  ↻", color = Color(0xff211e24))
+                            }
+                        }
                         Column(Modifier.weight(1.2f).padding(start = 8.dp)) {
                             val ink = Color(0xff211e24)
                             val muted = Color(0xff514b50)
                             Text("스튜디오  ↗", style=MaterialTheme.typography.titleSmall,color=ink,modifier=Modifier.clickable { studio=true }.testTag("studio_open").heightIn(min=42.dp).padding(vertical=10.dp))
-                            Text(if(special>0) com.runmoni.app.avatar.RaceFinish.names[special] else worn.label, style = MaterialTheme.typography.titleMedium,
+                            Text(current.studio.gear.design?.title ?: if(special>0) com.runmoni.app.avatar.RaceFinish.names[special] else worn.label, style = MaterialTheme.typography.titleMedium,
                                 color = ink, fontWeight = FontWeight.Bold)
                             val hat = avatar.runningHeadwear
                             if (hat != RunningHeadwear.NONE) Text(hat.label,
@@ -196,7 +204,7 @@ private fun CompareLooks(before: ClosetLook, after: ClosetLook, avatar: AvatarSt
                     Text(label, style = MaterialTheme.typography.titleSmall)
                     PersonalRunner(style, Modifier.fillMaxWidth().height(160.dp).clip(RunmoniShapes.Action)
                         .background(style.runningSet.tint()), moving = playing, look = studio)
-                    Text(studio.gear.kit?.label ?: style.runningSet.label, style = MaterialTheme.typography.bodyMedium)
+                    Text(studio.gear.design?.title ?: studio.gear.kit?.label ?: style.runningSet.label, style = MaterialTheme.typography.bodyMedium)
                     if (style.runningHeadwear != RunningHeadwear.NONE) Text(style.runningHeadwear.label)
                     if (style.goggles != RunningGoggles.NONE) Text(style.goggles.label)
                 }
@@ -273,7 +281,7 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
             }
         }
         items(ordered, key = { "$slot:${it.id}" }) { item ->
-            val selected = item.id == current && (accessories || prefs.look().gear.edition==0)
+            val selected = item.id == current && (accessories || prefs.look().gear.let { it.edition==0 && it.collection==0 })
             val id = "$slot:${item.id}"
             val pinned = id in favorites
             val shape = RunmoniShapes.Action
@@ -281,7 +289,10 @@ private fun OutfitGrid(avatar: AvatarStyle, actions: AppActions, slot: String, g
                 .then(if (selected) Modifier.border(2.dp, RunmoniColors.Primary, shape) else Modifier)
                 .selectable(selected, role = Role.RadioButton, onClick = {
                     library.note(id)
-                    if (!accessories) prefs.edit().remove("edition").apply()
+                    if (!accessories) {
+                        val look = prefs.look()
+                        prefs.saveLook(look.copy(gear = look.gear.copy(edition = 0, collection = 0)))
+                    }
                     if (!selected || slot == "costume" && avatar.costume != item.id) actions.equipItem(slot, item.id)
                 }).testTag("closet_${slot}_${item.id}")) {
                 Column(Modifier.fillMaxWidth()) {

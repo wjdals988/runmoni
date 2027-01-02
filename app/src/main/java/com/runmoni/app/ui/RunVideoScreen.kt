@@ -1,5 +1,7 @@
 package com.runmoni.app.ui
 
+import com.runmoni.app.avatar.RaceFinish
+
 import android.content.Intent
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -85,7 +87,7 @@ internal data class VideoTrim(val totalMs: Long, val startMs: Long = 0L,
 
 internal enum class VideoOperation { RENDER, SAVE }
 
-private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode,
+private data class VideoInput(val record: RunRecord, val avatar: AvatarStyle, val mode: RunVideoMode, val gear: RaceFinish,
     val route: List<List<TrackPoint>>? = null, val source: Uri? = null, val startMs: Long = 0L,
     val durationMs: Long, val replay: GhostReplay? = null, val audio: Boolean = false, val highRate: Boolean = false, val overlayRight: Boolean = true, val transparency: Int = 0,
     val placement: FootagePlacement? = null, val month: RunVideoMonth? = null)
@@ -122,6 +124,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         else -> session.radius.intValue
     }
     val shownAvatar = if (session.original.value) record.finishLook ?: avatar else avatar
+    val gear = rememberJournal().prefs.look().gear.forExport(session.original.value && record.finishLook != null)
     var compare by draft.compare
     val requested = replay?.takeIf { compare && mode == RunVideoMode.COURSE && radius > 0 }
     val runs = (context.applicationContext as com.runmoni.app.RunmoniApplication).runs
@@ -171,14 +174,14 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
     val input = when {
         !valid -> null
         monthly && month != null && (!routeAccepted || outline != null) ->
-            VideoInput(record, shownAvatar, mode, durationMs = CourseTimeMs, month = month)
-        mode == RunVideoMode.CARD -> VideoInput(record, shownAvatar, mode, durationMs = CardTimeMs)
+            VideoInput(record, shownAvatar, mode, gear, durationMs = CourseTimeMs, month = month)
+        mode == RunVideoMode.CARD -> VideoInput(record, shownAvatar, mode, gear, durationMs = CardTimeMs)
         mode == RunVideoMode.COURSE && routeAccepted && course != null && (requested == null || comparison != null) ->
-            VideoInput(record, shownAvatar, mode, route = course, durationMs = CourseTimeMs, replay = comparison)
+            VideoInput(record, shownAvatar, mode, gear, route = course, durationMs = CourseTimeMs, replay = comparison)
         mode == RunVideoMode.FOOTAGE && sourceAccepted -> {
             val clip = source
             val timing = trim
-            if (clip != null && timing != null) VideoInput(record, shownAvatar, mode, source = clip,
+            if (clip != null && timing != null) VideoInput(record, shownAvatar, mode, gear, source = clip,
                 startMs = timing.startMs, durationMs = timing.lengthMs, overlayRight = overlayRight,
                 audio = audio, highRate = highRate, transparency = recordTransparency, placement = placement) else null
         }
@@ -278,7 +281,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
                 val finished = files.render(candidate.record, candidate.avatar, candidate.mode, candidate.route,
                     candidate.source, candidate.startMs, candidate.durationMs, candidate.overlayRight,
                     candidate.transparency, replay = candidate.replay, audio = candidate.audio, highRate = candidate.highRate,
-                    placement = candidate.placement, month = candidate.month) { value ->
+                    placement = candidate.placement, month = candidate.month, gear = candidate.gear) { value ->
                     if (ticket == revision && value.isFinite()) progress = maxOf(progress, value.coerceIn(0f, 1f))
                 }.also { rendered = it }
                 ensureActive()
@@ -363,7 +366,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
             }
         },
         timeOnly = RunShareContent.from(record)?.timeOnly == true,
-        cardPreview = { FinishCardPreview(record, shownAvatar, month) },
+        cardPreview = { FinishCardPreview(record, shownAvatar, gear, month) },
         month = month,
         soundEnabled = audio && mode == RunVideoMode.FOOTAGE,
         clipOptions = { enabled ->
@@ -384,7 +387,7 @@ internal fun RunVideoScreen(record: RunRecord, avatar: AvatarStyle, recordAvaila
         draftPreview = {
             source?.let { uri -> trim?.let { timing ->
                 FootageDraftPreview(uri, clipAspect, timing.startMs, overlayRight, record, shownAvatar,
-                    recordTransparency, timing.lengthMs, placement, highRate) { next ->
+                    recordTransparency, timing.lengthMs, placement, highRate, gear) { next ->
                     if (placement != next) edit { placement = next }
                 }
             } }
@@ -701,14 +704,14 @@ private fun RunVideoPlayback(file: File) {
 
 /** The thumbnail is a frame of the same painter used by the encoder. */
 @Composable
-private fun FinishCardPreview(record: RunRecord, avatar: AvatarStyle, month: RunVideoMonth? = null) {
+private fun FinishCardPreview(record: RunRecord, avatar: AvatarStyle, gear: RaceFinish, month: RunVideoMonth? = null) {
     val app = LocalContext.current.applicationContext
-    val preview = key(record, avatar, month) {
+    val preview = key(record, avatar, gear, month) {
         produceState<Bitmap?>(null) {
             value = try {
                 withContext(Dispatchers.Default) {
                     val content = requireNotNull(RunShareContent.from(record))
-                    val runner = avatarBitmap(app, avatar, running = true)
+                    val runner = strideBitmap(app, avatar, 0, gear)
                     val painter = com.runmoni.app.sharing.RunVideoPainter(content, null, listOf(runner), month = month)
                     Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888).apply {
                         if (month == null) painter.draw(android.graphics.Canvas(this), RunVideoMode.CARD, 3_000, CardTimeMs)

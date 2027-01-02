@@ -260,6 +260,7 @@ private fun RunRecordPageContent(
 
                     Column(Modifier.fillMaxWidth().padding(horizontal = gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         CoachSummary(record, availableHistory)
+                        RunDebrief(record, insights?.trace, geometry)
                         insights?.let { PaceExplorer(record, analysis, it) }
                     }
                     if (!rememberJournal().prefs.coach(record.id).custom) {
@@ -348,7 +349,12 @@ private fun RunRecordPageContent(
                     if (record.indoor == null) RunRecordPaceAnalysis(analysis, selectedKilometer, { selectedKilometer = it },
                         Modifier.padding(horizontal = gutter).bringIntoViewRequester(analysisAnchor),
                         onOpenSelectedRoute = if (selectedRoute != null) ({ openMap(selectedKilometer) }) else null,
-                        selectedLapModifier = Modifier.bringIntoViewRequester(lapAnchor))
+                        selectedLapModifier = Modifier.bringIntoViewRequester(lapAnchor),
+                        routePreview = {
+                            if (selectedRoute != null) SelectedLapTrace(geometry, selectedRoute, selectedKilometer) {
+                                openMap(selectedKilometer)
+                            }
+                        })
 
                     RunRecordComparison(record, comparisonRecords.filter { (it.indoor == null) == (record.indoor == null) }, Modifier.padding(horizontal = gutter))
 
@@ -418,7 +424,7 @@ private fun RunRecordPageContent(
 
                     Column(Modifier.padding(horizontal = gutter)) {
                         if (hasRecordId && !operationBusy && !persistence.historyUnavailable) TrainingShoeRow(record, availableHistory)
-                        if (hasRecordId && !operationBusy && !persistence.historyUnavailable) RunConditionEntry(record)
+                        if (hasRecordId && !operationBusy && !persistence.historyUnavailable) RunConditionEntry(record, availableHistory)
                     }
                     RunReflectionSection(record, actions, Modifier.padding(horizontal = gutter),
                         enabled = !operationBusy && !persistence.historyUnavailable)

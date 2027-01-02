@@ -42,6 +42,13 @@ fun latestPublishedRelease(stable: AppRelease?, preview: AppRelease?, includeDev
 data class AppVersionEntry(val version: String, val date: String, val status: String, val changes: List<String>)
 
 val bundledAppHistory = listOf(
+    AppVersionEntry("0.39.0-dev", "2027-01-02", "미니미 피팅과 개인 기록 도전 · 개발 프리뷰", listOf(
+        "미니미의 어깨와 팔, 옷자락과 착지 동작을 다듬었어요. 옷장에서 체형과 헤어, 장비, 의상 색을 고르고 움직임을 비교하세요.",
+        "신규 러닝 의상 8세트와 기존 러닝 기록도 인정하는 달성 아이템을 만나 보세요.",
+        "훈련 플랜에 대회 날짜와 목표를 저장하고 5 km·10 km 최고 기록에 도전하세요. 미니미의 비교 위치는 구간 기록으로 추정해요.",
+        "러닝 코치에서 집중 화면의 큰 숫자와 표시 순서를 정하고 혼합 인터벌 구성을 미리 확인하세요. 넓은 위젯에는 목표 진행률과 남은 양이 표시돼요.",
+        "러닝 결과에서 보급과 페이스, 코스 기록, GPS 상태와 컨디션을 돌아보고 완주와 개인 기록을 공유하세요.",
+    )),
     AppVersionEntry("0.38.0-dev", "2027-01-02", "목표 페이스표와 훈련 비교 · 개발 프리뷰", listOf(
         "러닝 코치에서 구간별 통과 시간을 계획하고 집중 화면에서 남은 거리의 목표 페이스를 확인하세요.",
         "최근 1 km 페이스와 물·간식 알림을 설정하고 같은 인터벌 훈련의 세트 기록을 비교하세요.",

@@ -18,6 +18,7 @@ import com.runmoni.app.domain.RunShareContent
 import com.runmoni.app.domain.TrackPoint
 import com.runmoni.app.domain.RunVideoMode
 import com.runmoni.app.domain.RunVideoMonth
+import com.runmoni.app.avatar.RaceFinish
 import com.runmoni.app.ui.strideBitmap
 import java.io.File
 import java.io.IOException
@@ -35,7 +36,7 @@ internal class RunVideoFiles(context: Context) {
     suspend fun render(record: RunRecord, avatar: AvatarStyle, mode: RunVideoMode, route: List<List<TrackPoint>>?,
         source: Uri?, startMs: Long, durationMs: Long, overlayRight: Boolean, transparency: Int = 0,
         replay: GhostReplay? = null, audio: Boolean = false, highRate: Boolean = false,
-        placement: FootagePlacement? = null, month: RunVideoMonth? = null, onProgress: (Float) -> Unit): File {
+        placement: FootagePlacement? = null, month: RunVideoMonth? = null, gear: RaceFinish = RaceFinish(), onProgress: (Float) -> Unit): File {
         val content = requireNotNull(RunShareContent.from(record))
         require(when (mode) {
             RunVideoMode.MONTH -> month != null && startMs == 0L && durationMs == 10_000L &&
@@ -55,18 +56,19 @@ internal class RunVideoFiles(context: Context) {
                 directory.listFiles()?.filter { (it.name.matches(generatedName) || it.name.matches(encoderTempName)) &&
                     it.lastModified() in 1L until cutoff }
                     ?.forEach { it.delete() }
+                val safeGear = gear.copy(bib = "")
                 val frames = List(Stride.COUNT) { index ->
                     currentCoroutineContext().ensureActive()
-                    strideBitmap(app, avatar, index)
+                    strideBitmap(app, avatar, index, safeGear)
                 }
                 val mark = app.getDrawable(R.mipmap.ic_launcher_round)?.toBitmap(96, 96)
                 val map = if (mode == RunVideoMode.COURSE) RunVideoMapLoader(app).load(requireNotNull(route)) else null
                 try {
                     val window = replay?.let { requireNotNull(it.window(requireNotNull(route))) }
                     val oldLook = replay?.previous?.finishLook
-                    val previousFrames = if (oldLook == null || oldLook == avatar) frames else List(Stride.COUNT) { index ->
+                    val previousFrames = if (oldLook == null || (oldLook == avatar && safeGear == RaceFinish(slim = gear.slim))) frames else List(Stride.COUNT) { index ->
                         currentCoroutineContext().ensureActive()
-                        strideBitmap(app, oldLook, index)
+                        strideBitmap(app, oldLook, index, RaceFinish(slim = gear.slim))
                     }
                     val painter = RunVideoPainter(content, map, frames, mark, transparency, window, previousFrames, placement, month)
                     RunVideoEncoder(app).encode(staging, mode, painter, source, startMs, durationMs, overlayRight, audio, highRate, onProgress)

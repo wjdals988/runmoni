@@ -1,6 +1,7 @@
 package com.runmoni.app.widget
 
 import android.Manifest
+import com.runmoni.app.domain.widgetGoal
 import com.runmoni.app.domain.CoachConfig
 import com.runmoni.app.data.coach
 import com.runmoni.app.domain.OutdoorTraining
@@ -190,7 +191,7 @@ object RunWidgetPublisher {
         } else null
         val phaseKey = turn?.let { "turn.${it.stage}" } ?: training?.title
         if (!renderGate.accept(snapshot, live, finishRetryable, phaseKey, elapsed)) return
-        stage = turn?.compact ?: training?.compact
+        stage = turn?.compact ?: training?.compact ?: if (running) run.widgetGoal() else null
         renderGeneration++
         try {
             val cache = RunWidgetCache.from(context)

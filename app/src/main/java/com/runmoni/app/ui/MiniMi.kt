@@ -92,9 +92,10 @@ internal fun MiniMi(
         LaunchedEffect(playing, lifecycle) {
             frame = 0
             if (playing) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                val started = withFrameNanos { it }
                 while (isActive) withFrameNanos { now ->
-                    frame = Stride.index(((now - started) / 1_000_000L) * when(finish.gait){0->62L;1->85L;3->119L;else->100L} / 100)
+                    // Compare both outfits at the same phase even if assets finish loading separately.
+                    frame = if (finish.idle > 0) com.runmoni.app.avatar.IdleMotion.index(now / 1_000_000L)
+                        else Stride.index((now / 1_000_000L) * when(finish.gait){0->62L;1->85L;3->119L;else->100L} / 100)
                 }
             }
         }
@@ -151,8 +152,9 @@ private data class MiniMiFrames(
 internal fun avatarBitmap(context: Context, avatar: AvatarStyle, frame: Int = 0, running: Boolean = false): Bitmap =
     AvatarArtRuntime.renderer(context).renderForDisplay(frame, running, avatar)
 
-internal fun strideBitmap(context: Context, avatar: AvatarStyle, index: Int) =
-    AvatarArtRuntime.renderer(context).renderStride(index, avatar)
+internal fun strideBitmap(context: Context, avatar: AvatarStyle, index: Int,
+    gear: com.runmoni.app.avatar.RaceFinish = com.runmoni.app.avatar.RaceFinish()) =
+    AvatarArtRuntime.renderer(context).renderStride(index, avatar, gear)
 
 /** One application asset repository/cache shared by Compose and map markers. */
 private object AvatarArtRuntime {
@@ -161,3 +163,8 @@ private object AvatarArtRuntime {
         shared ?: ApprovedAvatarRenderer(context.applicationContext).also { shared = it }
     }
 }
+
+// Historical records only store the base set. Do not paint a current club kit
+// over a saved outfit, and never include a runner's private bib on export.
+internal fun com.runmoni.app.avatar.RaceFinish.forExport(original: Boolean) =
+    if (original) com.runmoni.app.avatar.RaceFinish(slim = slim) else copy(bib = "")

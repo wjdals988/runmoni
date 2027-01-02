@@ -31,7 +31,7 @@ import kotlin.math.*
 
 @Composable
 internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarStyle = AvatarStyle(),
-    setGoal: (RunGoal?) -> Unit = {}) {
+    setGoal: (RunGoal?) -> Unit = {}, records: List<RunRecord> = emptyList()) {
     val prefs=rememberJournal().prefs
     val current=prefs.coach()
     var open by remember { mutableStateOf(false) }
@@ -44,6 +44,9 @@ internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarSty
     if (!open) return
     var c by remember { mutableStateOf(current) }
     var page by remember { mutableIntStateOf(0) }
+    var primary by remember { mutableIntStateOf(prefs.getInt("focusPrimary",0).coerceIn(0,3)) }
+    var scale by remember { mutableIntStateOf(prefs.getInt("focusScale",1).coerceIn(0,2)) }
+    var ghost by remember { mutableStateOf(prefs.getBoolean("raceGhost",false)) }
     var addGoal by remember(goal, conflict) { mutableStateOf(false) }
     val view=LocalView.current
     val close={open=false}
@@ -51,7 +54,8 @@ internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarSty
         Button({
             if (addGoal && !conflict && goal == null && c.pace > 0 && !c.custom)
                 setGoal(RunGoal.kilometers(5.0))
-            prefs.edit().putString("coach.",c.encode()).apply()
+            prefs.edit().putString("coach.",c.encode()).putBoolean("raceGhost",ghost)
+                .putInt("focusPrimary",primary).putInt("focusScale",scale).apply()
             view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             close()
         },Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("coach_apply"),shape=RunmoniShapes.Action) { Text("다음 러닝부터 적용") }
@@ -89,6 +93,7 @@ internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarSty
                         SmallNote("거리 목표를 선택하면 해당 거리의 통과표를 볼 수 있어요.")
                     PassageTable(rows)
                 }
+                PersonalChallenge(records, goal, ghost) { ghost = it }
                 SmallNote("200 m부터 평균 페이스로 5 km, 10 km, 하프 예상 기록을 계산해요. 화면 탭에서 켤 수 있어요.")
             }
             1 -> {
@@ -98,6 +103,7 @@ internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarSty
                     c=if(it) c.copy(custom=true,beginner=true,work=StepTarget(false,120),rest=StepTarget(false,60),sets=6)
                         else c.copy(beginner=false,custom=false)
                 })
+                if (c.custom) SessionPreview(c)
                 if(c.custom && !c.beginner) {
                     CoachStep("달리기",c.work){c=c.copy(work=it)}
                     CoachStep("회복",c.rest){c=c.copy(rest=it)}
@@ -107,6 +113,19 @@ internal fun CoachRow(conflict:Boolean, goal: RunGoal? = null, avatar: AvatarSty
                 }
             }
             2 -> {
+                Text("야외 집중 화면", style = MaterialTheme.typography.titleMedium)
+                DestinationTabs(listOf("자동","거리","시간","페이스"),primary,{primary=it},"focus_order")
+                val sample = listOf("5′54″", "3.00", "18:12", "6′04″")[primary]
+                Column(Modifier.fillMaxWidth().padding(vertical=10.dp)
+                    .background(Color(0xff17181b),RoundedCornerShape(20.dp)).padding(16.dp)) {
+                    Text(if (primary == 0) "남은 구간 목표 예시" else "강조 지표 미리보기", color = RunCoral)
+                    DistanceNumber(sample, Color.White, maxSize = 48f+16*scale,
+                        unit = listOf("/km","km",null,"/km")[primary])
+                }
+                DestinationTabs(listOf("작게","기본","크게"),scale,{scale=it},"focus_size")
+                SmallNote("자동은 남은 구간 목표를 먼저 보여줘요. 인터벌과 코스 안내는 항상 우선해요.")
+                Spacer(Modifier.height(16.dp))
+                Text("보조 지표", style = MaterialTheme.typography.titleMedium)
                 SmallNote("선택한 순서로 두 칸씩 배치해요. 다시 누르면 제외돼요.")
                 val all=c.metrics + CoachMetric.entries.filterNot(c.metrics::contains)
                 all.forEach { metric ->

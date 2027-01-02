@@ -130,19 +130,22 @@ internal fun DestinationRow(title: String, subtitle: String, icon: ImageVector, 
 
 @Composable
 internal fun DestinationTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, tag: String) {
-    ScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp, containerColor = Color.Transparent,
-        contentColor = RunmoniColors.Primary, divider = { HorizontalDivider(color = RunmoniColors.Line) },
-        indicator = { positions -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(positions[selected]), color = RunmoniColors.Primary) }) {
-        labels.forEachIndexed { index, label ->
-            Box(Modifier.heightIn(min = 48.dp)
-                .selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) })
-                .testTag("${tag}_$index")
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center) {
-                Text(label, style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Medium),
-                    maxLines = 1, softWrap = false,
-                    color = if (selected == index) RunmoniColors.Primary else RunmoniColors.Muted)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val minimum = if (maxWidth < 600.dp && labels.size in 2..4) maxWidth / labels.size else 80.dp
+        ScrollableTabRow(selectedTabIndex = selected, edgePadding = 0.dp, containerColor = Color.Transparent,
+            contentColor = RunmoniColors.Primary, divider = { HorizontalDivider(color = RunmoniColors.Line) },
+            indicator = { positions -> TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(positions[selected]), color = RunmoniColors.Primary) }) {
+            labels.forEachIndexed { index, label ->
+                Box(Modifier.widthIn(min = minimum).heightIn(min = 48.dp)
+                    .selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) })
+                    .testTag("${tag}_$index")
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Medium),
+                        maxLines = 1, softWrap = false,
+                        color = if (selected == index) RunmoniColors.Primary else RunmoniColors.Muted)
+                }
             }
         }
     }

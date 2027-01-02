@@ -100,6 +100,18 @@ object RunShareCardRenderer {
                 canvas.drawRect(0f, 77f, layout.width, 81f, rule)
                 canvas.drawRect(layout.width - 124f, 69f, layout.width, 81f, rule)
             }
+            if (config.style == RunShareStyle.FINISHER) {
+                val flag = Paint().apply { color = ink(config.textTone) }
+                repeat(2) { row ->
+                    repeat(40) { col ->
+                        if ((row + col) % 2 == 0) {
+                            val x = col * 20f
+                            val y = 8f + row * 20f
+                            canvas.drawRect(x, y, x+20f, y+20f, flag)
+                        }
+                    }
+                }
+            }
             for (line in layout.lines) drawLine(canvas, line, config.textTone)
             layout.caption?.let { caption ->
                 canvas.save(); canvas.translate(0f, layout.captionY)
@@ -114,7 +126,7 @@ object RunShareCardRenderer {
                 canvas.restore()
             }
             if (layout.routeY != null && route != null) {
-                val left = if (config.style == RunShareStyle.STAMP) (layout.width - 224f) / 2 else 0f
+                val left = if (config.style == RunShareStyle.STAMP || config.style == RunShareStyle.FINISHER) (layout.width - 224f) / 2 else 0f
                 drawRoute(canvas, route, left, layout.routeY, config.routeTransparency)
             }
             canvas.restore()
@@ -126,7 +138,7 @@ object RunShareCardRenderer {
         val key = LayoutKey(content, config.style, config.textTone, config.caption, config.showDate, name, config.showRoute)
         return synchronized(layoutCache) {
             layoutCache[key] ?: run {
-                val centered = config.style == RunShareStyle.STAMP
+                val centered = config.style == RunShareStyle.STAMP || config.style == RunShareStyle.FINISHER
                 val (width, figureSize) = when (config.style) {
                     RunShareStyle.CLEAN -> 800f to 124f
                     RunShareStyle.RECORD -> 880f to 180f
@@ -134,6 +146,8 @@ object RunShareCardRenderer {
                     RunShareStyle.MAGAZINE -> 830f to 145f
                     RunShareStyle.TYPOGRAPHY -> 910f to 222f
                     RunShareStyle.MINIMAL -> 720f to 78f
+                    RunShareStyle.PERSONAL_BEST -> 890f to 96f
+                    RunShareStyle.FINISHER -> 800f to 132f
                 }
                 val display = config.style == RunShareStyle.TYPOGRAPHY
                 val lines = mutableListOf<Line>()
@@ -151,6 +165,12 @@ object RunShareCardRenderer {
                     }
                     RunShareStyle.TYPOGRAPHY -> line("R   U   N   M   O   N   I", 30f, true)
                     RunShareStyle.MINIMAL -> line("runmoni", 24f)
+                    RunShareStyle.PERSONAL_BEST -> line("RUNMONI   /   PERSONAL BEST", 38f, true, headline = true)
+                    RunShareStyle.FINISHER -> {
+                        y = 52f
+                        line("F I N I S H E R", 57f, true, headline = true)
+                        line("RUNMONI   /   RACE DAY", 26f, true)
+                    }
                     else -> line("runmoni", if (centered) 26f else 28f, true)
                 }
                 if (config.showDate) line(content.date, 26f)
@@ -182,6 +202,11 @@ object RunShareCardRenderer {
                         lines += Line(content.pace, column + 40f, y, column, 58f, true)
                         y += 14f
                     } else when (config.style) {
+                        RunShareStyle.PERSONAL_BEST -> {
+                            line(content.duration, 162f, true, headline = true)
+                            line("${content.timeLabel}   /   ${content.pace} /km", 36f, true)
+                        }
+                        RunShareStyle.FINISHER -> line("${content.duration}   •   ${content.pace} /km", 46f, true)
                         RunShareStyle.MAGAZINE -> {
                             y += 44f
                             lines += Line("TIME   /   ${content.duration}", 0f, y, 386f, 36f, bold = true)

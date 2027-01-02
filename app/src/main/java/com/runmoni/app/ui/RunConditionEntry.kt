@@ -21,7 +21,7 @@ private fun sleepTime(units: Int): String =
 private val moods = listOf("아주 나쁨", "나쁨", "보통", "좋음", "아주 좋음")
 
 @Composable
-internal fun RunConditionEntry(record: RunRecord) {
+internal fun RunConditionEntry(record: RunRecord, history: List<RunRecord> = emptyList()) {
     if (record.finishedAtMillis <= 0) return
     val journal = rememberJournal()
     val key = "condition.${record.id}"
@@ -38,6 +38,7 @@ internal fun RunConditionEntry(record: RunRecord) {
             saved.mood?.let { "기분 ${moods[it - 1]}" }
         ).joinToString("  ·  "))
     }
+    ConditionTrend(record, history, saved, journal)
     if (!editing) return
     var raw by rememberSaveable(key) { mutableStateOf(saved.encode()) }
     val draft = RunCondition.decode(raw)

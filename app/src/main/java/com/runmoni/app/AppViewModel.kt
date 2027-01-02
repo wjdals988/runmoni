@@ -127,6 +127,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application), Ap
             mutableState.update { it.copy(indoorTimer = timer) }
         } }
         viewModelScope.launch { app.runs.active.collect { active ->
+            // Only the rounded departure forecast is part of the private training journal.
+            // A later return to the app must not attach current weather to an earlier start.
+            if (active.phase == RunPhase.RUNNING && state.value.activeRun.phase == RunPhase.IDLE &&
+                active.id.isNotBlank() && System.currentTimeMillis() - active.startedAtMillis in 0L..15_000L) {
+                val weather = state.value.weather
+                weather.snapshot?.takeIf { weather.phase == WeatherPhase.READY && it.isCurrent(active.startedAtMillis) }
+                    ?.let { forecast ->
+                        TrainingJournal(app).prefs.edit {
+                            putInt("departureC.${active.id}", kotlin.math.round(forecast.temperatureC).toInt())
+                        }
+                    }
+            }
             app.sharingPreference.updateRun(active.id,active.phase == RunPhase.RUNNING)
             mutableState.update { previous ->
                 val startedNewRun = previous.activeRun.phase == RunPhase.IDLE && active.phase == RunPhase.RUNNING

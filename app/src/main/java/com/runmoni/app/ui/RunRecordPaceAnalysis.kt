@@ -54,7 +54,8 @@ internal fun formatResultPace(seconds: Long): String = "${seconds / 60}:${(secon
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilometer: Int, onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier, onOpenSelectedRoute: (() -> Unit)? = null, selectedLapModifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, onOpenSelectedRoute: (() -> Unit)? = null, selectedLapModifier: Modifier = Modifier,
+    routePreview: (@Composable () -> Unit)? = null) {
     val lapDetails = remember { BringIntoViewRequester() }
     var requestedLap by remember { mutableIntStateOf(0) }
     LaunchedEffect(requestedLap, selectedKilometer, analysis.splits) {
@@ -98,6 +99,7 @@ internal fun RunRecordPaceAnalysis(analysis: RunResultAnalysis, selectedKilomete
                     paceComparison("직전 구간", selected.paceSeconds - it.paceSeconds)
                 }
                 Column(selectedLapModifier.fillMaxWidth()) {
+                    routePreview?.invoke()
                     Column(Modifier.fillMaxWidth().background(RunmoniColors.BlueWash, RunmoniShapes.Action)
                         .padding(12.dp).bringIntoViewRequester(lapDetails).testTag("record_selected_split")
                         .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },

@@ -101,6 +101,7 @@ internal fun HomeScreen(state: AppState, onRun: () -> Unit, onCrew: () -> Unit, 
                 HomeHeading(homeClock, compact = false, modifier = Modifier.weight(1.12f))
                 HomeDepartureWeather(state.weather, homeClock, onWeather, Modifier.weight(1f))
             }
+            if (activeRun == null && actions != null) RaceDayRow(today, hideEmpty = true)
             if (meeting != null) HomeMeeting(meeting, homeClock) { onParty(meeting) }
             if (activeRun == null && actions != null && state.preParty == null) TurnHome(state,actions,onRun)
             if (activeRun == null) HomeTrainingCard(state, onRun, if (actions == null) null else ({ page = "plan" }), actions, today, onRecord)

@@ -62,6 +62,13 @@ class SameCourseComparisonTest {
         assertEquals(listOf("run-5", "run-6", "run-7", "run-8", "now"), found.map { it.recordId })
     }
 
+    @Test fun bestCanBeIncludedBeyondMostRecentFourWithoutChangingTheirOrder() = runBlocking {
+        val recent = (9 downTo 2).map { run("run-$it", it, pace = 330) }
+        val olderBest = run("fast", 1, pace = 270)
+        val found = SameCourseComparison.find(run("now", 10), recent + olderBest, includeBest = true)
+        assertEquals(listOf("fast","run-6","run-7","run-8","run-9","now"), found.map { it.recordId })
+    }
+
     @Test fun matchesActualRoutesCrossingTheAntimeridian() = runBlocking {
         val current = run("now", 4, startLongitude = 179.999)
         val prior = run("older", 2, startLongitude = 179.999, spacing = 9.0, offset = 3.0)

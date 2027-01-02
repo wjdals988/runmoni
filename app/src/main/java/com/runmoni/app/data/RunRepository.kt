@@ -99,7 +99,7 @@ class RunRepository internal constructor(
             val detail = hydrate(summary)
             val selected = rows.map { if (it.id == id) detail else it }
             emit(selected)
-            val matches = SameCourseComparison.find(detail, rows) {
+            val matches = SameCourseComparison.find(detail, rows, includeBest = true) {
                 if (dao.pointCount(it.id) in 18..20000) hydrate(it) else it
             }.mapTo(hashSetOf()) { it.recordId }
             if (matches.isNotEmpty()) emit(selected.map { if (it.id in matches) hydrate(it) else it })

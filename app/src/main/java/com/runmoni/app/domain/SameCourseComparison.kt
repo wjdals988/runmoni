@@ -25,6 +25,7 @@ internal object SameCourseComparison {
     private const val NEAR_ROUTE_METERS = 22.0
 
     suspend fun find(current: RunRecord, priorRecordsNewestFirst: List<RunRecord>,
+        includeBest: Boolean = false,
         resolve: suspend (RunRecord) -> RunRecord = { it }): List<CoursePaceEntry> {
         val reference = validatedTrack(current) ?: return emptyList()
         val seenIds = mutableSetOf(current.id)
@@ -43,9 +44,13 @@ internal object SameCourseComparison {
             tracksChecked++
             val track = validatedTrack(candidate)
             if (track != null && matchingShape(reference, track)) matches.add(candidate.paceEntry())
-            if (matches.size >= MAX_PAST_MATCHES || tracksChecked >= MAX_TRACKS_CHECKED) break
+            if ((!includeBest && matches.size >= MAX_PAST_MATCHES) || tracksChecked >= MAX_TRACKS_CHECKED) break
         }
-        return if (matches.isEmpty()) emptyList() else matches.asReversed() + current.paceEntry()
+        if (matches.isEmpty()) return emptyList()
+        // Keep the graph at four predecessors. The optional fifth record is a separate benchmark.
+        val selected = matches.take(MAX_PAST_MATCHES).toMutableList()
+        if (includeBest) matches.minBy { it.paceSeconds }.takeUnless { it in selected }?.let(selected::add)
+        return selected.asReversed() + current.paceEntry()
     }
 
     private fun eligible(record: RunRecord): Boolean = record.id.isNotBlank() && !record.interrupted &&
